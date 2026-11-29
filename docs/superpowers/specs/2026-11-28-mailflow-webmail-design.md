@@ -81,10 +81,8 @@ One host-local file, `modules/hosts/galactica/services/mailflow.nix`
 
 ### Image versions
 
-Both images pinned to the same release tag (`v4.5.1` at time of writing),
-`watchImage = false`. Frontend and backend must move together, and upstream
-releases several times a week; a bump is a deliberate one-line change of a
-single `version` binding shared by both services.
+Both images track `:latest` with `watchImage = true`, so upstream releases
+are picked up without a commit. Frontend and backend are released together.
 
 ### Hardening
 
@@ -193,4 +191,4 @@ group-claim mapping is needed for a single user.
 ## Out of scope
 
 Gmail API / OAuth, a local mail server, Outlook, local models, Authelia
-forward-auth in front, automatic image updates.
+forward-auth in front.

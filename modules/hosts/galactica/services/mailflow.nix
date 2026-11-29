@@ -9,10 +9,9 @@
 # provider live in MailFlow's database and are set in its admin UI.
 {
   configurations.nixos.galactica.module = {config, ...}: let
-    # Frontend and backend must be the same release; upstream ships several a
-    # week, so this is a deliberate bump rather than watchImage.
-    # Image tags have no "v", unlike the git tags.
-    version = "4.5.1";
+    # Both images track :latest with watchImage, so each upstream release is
+    # picked up without a commit. Frontend and backend are released together.
+    version = "latest";
     apiPort = 9877;
     url = "https://mail.arsfeld.one";
   in {
@@ -20,6 +19,7 @@
 
     media.services.mail = {
       image = "ghcr.io/maathimself/mailflow-frontend:${version}";
+      watchImage = true;
       port = 80;
       # Authelia stays in front until the local admin is registered: until then
       # whoever registers first becomes MailFlow's admin.
@@ -39,6 +39,7 @@
 
     media.services.mailflow-api = {
       image = "ghcr.io/maathimself/mailflow-backend:${version}";
+      watchImage = true;
       database.postgres.name = "mailflow";
       container = {
         configDir = null;
