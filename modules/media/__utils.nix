@@ -215,9 +215,17 @@ in rec {
   # generateCaddyGlobalConfig: Returns Caddy global server settings
   # Input: generateCaddyGlobalConfig
   # Output: "servers { max_header_size 5MB }"
+  #
+  # trusted_proxies: on galactica every internet request arrives from cloudflared
+  # over loopback. Without trusting it, Caddy replaces cloudflared's
+  # X-Forwarded-For with its own peer, so every backend (and Authelia's
+  # forward_auth) saw all internet clients as ::1 and shared one rate-limit
+  # bucket. Only loopback is trusted, so tailnet and LAN clients, which connect
+  # directly, still cannot forge the header.
   generateCaddyGlobalConfig = ''
     servers {
       max_header_size 5MB
+      trusted_proxies static 127.0.0.1/8 ::1
     }
   '';
 

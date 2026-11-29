@@ -112,8 +112,10 @@
           PORT = "3000";
           APP_URL = url;
           FRONTEND_URL = url;
-          # galactica's Caddy, then MailFlow's frontend.
-          TRUST_PROXY_HOPS = "2";
+          # cloudflared, galactica's Caddy (which trusts loopback), then MailFlow's
+          # frontend. Tailnet clients skip cloudflared; the extra hop then lands
+          # on the leftmost address, which the gateway wrote itself.
+          TRUST_PROXY_HOPS = "3";
         };
         environmentFiles = [config.sops.secrets.mailflow-env.path];
         # No gateway entry: the frontend reaches it via host.containers.internal.
