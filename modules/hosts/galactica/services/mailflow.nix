@@ -5,25 +5,71 @@
 # /api, /oauth, /auth/oidc, /ws and /carddav to `mailflow-api`, the Node
 # backend, which has no gateway entry and is reached through its host port.
 # The backend's database is the system PostgreSQL (in the nightly dump via
-# ensureDatabases). Mail itself stays on Gmail/IMAP; OIDC providers and the AI
-# provider live in MailFlow's database and are set in its admin UI.
+# ensureDatabases). Mail itself stays on Gmail/IMAP.
+#
+# MailFlow keeps its admin account, OIDC providers and AI provider in its
+# database, not in env vars, so mailflow-setup (_mailflow/setup.py) puts them
+# there through the API after every backend start. It runs before the public
+# frontend starts: the first registration becomes admin, so it must be ours.
+# Mail accounts are added by hand in the UI.
 {
-  configurations.nixos.galactica.module = {config, ...}: let
+  configurations.nixos.galactica.module = {
+    config,
+    pkgs,
+    ...
+  }: let
     # Both images track :latest with watchImage, so each upstream release is
     # picked up without a commit. Frontend and backend are released together.
     version = "latest";
     apiPort = 9877;
     url = "https://webmail.arsfeld.one";
+    backend = config.virtualisation.oci-containers.backend;
+    apiUnit = "${backend}-mailflow-api.service";
   in {
     sops.secrets.mailflow-env = {};
+    # A copy of the `mailflow` client secret inside authelia-secrets.
+    sops.secrets.mailflow-oidc-secret = {};
+    # The local admin's password: the fallback login when Authelia is down.
+    sops.secrets.mailflow-admin-password = {};
+
+    systemd.services.mailflow-setup = {
+      description = "Configure MailFlow's admin, Authelia sign-in and AI";
+      after = [apiUnit];
+      requires = [apiUnit];
+      # Re-run whenever the backend (re)starts, e.g. after an image update.
+      # Ordered before the frontend but only wanted by it: a Requires= would
+      # stop the frontend with every backend restart and never start it again.
+      wantedBy = [apiUnit "${backend}-webmail.service"];
+      before = ["${backend}-webmail.service"];
+      environment = {
+        MAILFLOW_API = "http://127.0.0.1:${toString apiPort}";
+        MAILFLOW_ADMIN = "alex@rosenfeld.one"; # alex's email in LLDAP
+        MAILFLOW_OIDC_SLUG = "authelia";
+        MAILFLOW_OIDC_ISSUER = "https://auth.arsfeld.one";
+        MAILFLOW_OIDC_CLIENT_ID = "mailflow";
+        MAILFLOW_AI_BASE_URL = "https://openrouter.ai/api/v1";
+        MAILFLOW_AI_MODEL = "deepseek/deepseek-v4.1-flash";
+      };
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        DynamicUser = true;
+        LoadCredential = [
+          "admin-password:${config.sops.secrets.mailflow-admin-password.path}"
+          "oidc-secret:${config.sops.secrets.mailflow-oidc-secret.path}"
+          "openrouter-key:${config.sops.secrets.openrouter-api-key.path}"
+        ];
+        ExecStart = "${pkgs.python3}/bin/python3 -I ${./_mailflow/setup.py}";
+      };
+    };
 
     media.services.webmail = {
       image = "ghcr.io/maathimself/mailflow-frontend:${version}";
       watchImage = true;
       port = 80;
-      # Authelia stays in front until the local admin is registered: until then
-      # whoever registers first becomes MailFlow's admin.
-      bypassAuth = false;
+      # MailFlow signs in through Authelia itself (OIDC); a forward-auth redirect
+      # in front would break the PWA, web push and CardDAV.
+      bypassAuth = true;
       container = {
         configDir = null;
         # Without it: "listening on :80: listen tcp :80: bind: permission denied".
