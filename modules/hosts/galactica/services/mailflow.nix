@@ -26,6 +26,8 @@
       bypassAuth = false;
       container = {
         configDir = null;
+        # Without it: "listening on :80: listen tcp :80: bind: permission denied".
+        hardening.caps = ["NET_BIND_SERVICE"];
         environment = {
           # galactica's Caddy holds TLS.
           TLS_MODE = "off";
