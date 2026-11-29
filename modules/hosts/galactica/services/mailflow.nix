@@ -15,6 +15,7 @@
 {
   configurations.nixos.galactica.module = {
     config,
+    lib,
     pkgs,
     ...
   }: let
@@ -22,6 +23,11 @@
     # picked up without a commit. Frontend and backend are released together.
     version = "latest";
     apiPort = 9877;
+    # podman's default bridge gateway (host.containers.internal inside the
+    # frontend). The backend is published only here: on 0.0.0.0, tailnet and LAN
+    # peers could reach it past the frontend and, with TRUST_PROXY_HOPS=2, pick
+    # their own X-Forwarded-For to dodge the login rate limit.
+    bridge = "10.88.0.1";
     url = "https://webmail.arsfeld.one";
     backend = config.virtualisation.oci-containers.backend;
     apiUnit = "${backend}-mailflow-api.service";
@@ -42,7 +48,7 @@
       wantedBy = ["multi-user.target" apiUnit "${backend}-webmail.service"];
       before = ["${backend}-webmail.service"];
       environment = {
-        MAILFLOW_API = "http://127.0.0.1:${toString apiPort}";
+        MAILFLOW_API = "http://${bridge}:${toString apiPort}";
         MAILFLOW_ADMIN = "alex@rosenfeld.one"; # alex's email in LLDAP
         MAILFLOW_OIDC_SLUG = "authelia";
         MAILFLOW_OIDC_ISSUER = "https://auth.arsfeld.one";
@@ -62,6 +68,18 @@
         ExecStart = "${pkgs.python3}/bin/python3 -I ${./_mailflow/setup.py}";
       };
     };
+
+    # The first account to register becomes admin, so the public frontend must
+    # never start on a database without one (fresh install or restore where
+    # mailflow-setup failed): it is only ordered after setup, not bound to it.
+    systemd.services."${backend}-webmail".serviceConfig.ExecStartPre = lib.mkBefore [
+      (pkgs.writeShellScript "mailflow-require-admin" ''
+        n=$(${pkgs.util-linux}/bin/runuser -u postgres -- \
+          ${config.services.postgresql.package}/bin/psql -d mailflow -tAc \
+          'select count(*) from users where is_admin' 2>/dev/null)
+        [ "''${n:-0}" -gt 0 ] || { echo "MailFlow has no admin yet; not exposing registration"; exit 1; }
+      '')
+    ];
 
     media.services.webmail = {
       image = "ghcr.io/maathimself/mailflow-frontend:${version}";
@@ -99,7 +117,7 @@
         };
         environmentFiles = [config.sops.secrets.mailflow-env.path];
         # No gateway entry: the frontend reaches it via host.containers.internal.
-        extraOptions = ["--publish=${toString apiPort}:3000"];
+        extraOptions = ["--publish=${bridge}:${toString apiPort}:3000"];
       };
     };
   };

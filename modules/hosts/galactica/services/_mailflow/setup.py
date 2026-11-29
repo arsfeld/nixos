@@ -90,15 +90,29 @@ def wait_healthy(api):
     sys.exit("mailflow-setup: backend never became healthy")
 
 
+SECOND_FACTOR = ("requiresTOTP", "requiresEmailOTP", "requiresMFAEnrollment")
+
+
 def ensure_admin(api, password):
+    """Sign in as the admin, registering it first on a fresh install.
+
+    Returns False when the admin has a second factor: the login then answers
+    200 without signing in, and setup cannot go further. That is the steady
+    state once TOTP is on, not a failure; the configuration was converged by
+    earlier runs.
+    """
     creds = {"username": ADMIN, "password": password}
-    if api.call("POST", "/api/auth/login", creds)[0] == 200:
-        return
+    status, body = api.call("POST", "/api/auth/login", creds)
+    if status == 200:
+        if isinstance(body, dict) and any(body.get(k) for k in SECOND_FACTOR):
+            return False
+        return True
     # No such user: register it. Only the first registration succeeds while
     # registration is closed, and it is the one that becomes admin.
     must(api.call("POST", "/api/auth/register", creds), "register admin")
     print(f"mailflow-setup: registered admin {ADMIN}")
     must(api.call("POST", "/api/auth/login", creds), "login after register")
+    return True
 
 
 def ensure_private_hosts(api):
@@ -156,7 +170,9 @@ def ensure_ai(api, key):
 def main():
     api = Api()
     wait_healthy(api)
-    ensure_admin(api, cred("admin-password"))
+    if not ensure_admin(api, cred("admin-password")):
+        print(f"mailflow-setup: {ADMIN} has a second factor; leaving configuration as it is")
+        return
     ensure_private_hosts(api)
     ensure_oidc(api, cred("oidc-secret"))
     ensure_ai(api, cred("openrouter-key"))
