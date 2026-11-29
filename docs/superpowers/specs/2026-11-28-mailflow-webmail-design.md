@@ -4,13 +4,17 @@ Date: 2026-11-28
 
 ## Goal
 
-A self-hosted webmail at `https://mail.arsfeld.one`, as close to Gmail as a
+A self-hosted webmail at `https://webmail.arsfeld.one`, as close to Gmail as a
 self-hosted client gets, reading personal Gmail accounts and generic IMAP
 accounts, with AI summaries and triage through a hosted model.
 
 What was asked for: Gmail and generic IMAP accounts; AI for summaries and
-triage; a hosted API is acceptable for the AI; reached at `mail.arsfeld.one`.
+triage; a hosted API is acceptable for the AI; reached at `webmail.arsfeld.one`.
 Not asked for: running a mail server, Outlook/M365, local models.
+
+Not `mail.arsfeld.one`: that name is an OpenTofu-managed grey-cloud A record
+to basestar (`infra/dns/arsfeld-one.nix`) carrying mail routing, so it never
+reaches galactica's tunnel. `webmail` falls through the wildcard.
 
 ## Choice of software
 
@@ -51,7 +55,7 @@ One host-local file, `modules/hosts/galactica/services/mailflow.nix`
 ### `mail` — frontend
 
 - Image `ghcr.io/maathimself/mailflow-frontend:<tag>`, container port 80.
-- Gateway entry at `mail.arsfeld.one`, `bypassAuth = true` (see Sign-in).
+- Gateway entry at `webmail.arsfeld.one`, `bypassAuth = true` (see Sign-in).
 - Environment:
   - `TLS_MODE=off`: HTTP on :80 only; galactica's Caddy holds TLS.
   - `BACKEND_HOST=host.containers.internal`, `BACKEND_PORT=<backend host port>`.
@@ -68,7 +72,7 @@ One host-local file, `modules/hosts/galactica/services/mailflow.nix`
   PostgreSQL, trust auth from the podman bridge, `DATABASE_URL` injected.
 - Environment:
   - `NODE_ENV=production`, `PORT=3000`
-  - `APP_URL=https://mail.arsfeld.one` (also `FRONTEND_URL`); the OIDC
+  - `APP_URL=https://webmail.arsfeld.one` (also `FRONTEND_URL`); the OIDC
     callback is derived from it: `${APP_URL}/auth/oidc/<slug>/callback`.
   - `TRUST_PROXY_HOPS=2` (gateway Caddy + MailFlow's frontend).
   - `FIRST_USER_REGISTRATION` left at its default (`true`). MailFlow never
@@ -98,7 +102,7 @@ In `secrets/sops/galactica.yaml`, generated non-interactively:
 
 - `mailflow-env` (env file): `SESSION_SECRET` (`openssl rand -hex 32`),
   `ENCRYPTION_KEY` (`openssl rand -hex 32`), `VAPID_PUBLIC_KEY`,
-  `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT=https://mail.arsfeld.one`.
+  `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT=https://webmail.arsfeld.one`.
   `ENCRYPTION_KEY` encrypts stored mailbox passwords; losing or changing it
   means re-entering every account, so it is never rotated casually.
 - `dex-clients-mailflow-secret`: the OIDC client secret.
@@ -115,7 +119,7 @@ Authelia redirect in front would break for background requests.
 
 - New Dex static client in `modules/hosts/galactica/services/auth.nix`, next
   to `qui`: id `mailflow`, redirect
-  `https://mail.arsfeld.one/auth/oidc/<slug>/callback` (slug chosen when the
+  `https://webmail.arsfeld.one/auth/oidc/<slug>/callback` (slug chosen when the
   provider is added in the UI; the plan fixes it to `dex`), `secretFile` from
   `dex-clients-mailflow-secret`.
 - The provider itself (issuer, client id, secret) is configured once in
@@ -160,7 +164,7 @@ backend needs a persistent volume for it is checked in the plan.
 
 1. `nix build .#nixosConfigurations.galactica.config.system.build.toplevel`.
 2. `nix develop -c just deploy galactica`.
-3. `curl -sI https://mail.arsfeld.one` → 200; `curl -s https://mail.arsfeld.one/api/health`.
+3. `curl -sI https://webmail.arsfeld.one` → 200; `curl -s https://webmail.arsfeld.one/api/health`.
 4. `podman logs` on both containers: no `EACCES` / `Operation not permitted`.
 5. `psql -U postgres mailflow -c '\dt'` shows MailFlow's tables.
 6. Sign in through Dex; an OIDC login lands in the inbox.

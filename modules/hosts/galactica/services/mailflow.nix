@@ -1,7 +1,7 @@
-# MailFlow: Gmail-like webmail with AI summaries at https://mail.arsfeld.one.
+# MailFlow: Gmail-like webmail with AI summaries at https://webmail.arsfeld.one.
 # Design: docs/superpowers/specs/2026-11-28-mailflow-webmail-design.md
 #
-# Two containers. `mail` is MailFlow's own Caddy, serving the app and proxying
+# Two containers. `webmail` is MailFlow's own Caddy, serving the app and proxying
 # /api, /oauth, /auth/oidc, /ws and /carddav to `mailflow-api`, the Node
 # backend, which has no gateway entry and is reached through its host port.
 # The backend's database is the system PostgreSQL (in the nightly dump via
@@ -13,11 +13,11 @@
     # picked up without a commit. Frontend and backend are released together.
     version = "latest";
     apiPort = 9877;
-    url = "https://mail.arsfeld.one";
+    url = "https://webmail.arsfeld.one";
   in {
     sops.secrets.mailflow-env = {};
 
-    media.services.mail = {
+    media.services.webmail = {
       image = "ghcr.io/maathimself/mailflow-frontend:${version}";
       watchImage = true;
       port = 80;

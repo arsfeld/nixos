@@ -162,7 +162,7 @@
             id = "mailflow";
             name = "MailFlow";
             # MailFlow derives it from APP_URL and the provider slug set in its UI.
-            redirectURIs = ["https://mail.arsfeld.one/auth/oidc/dex/callback"];
+            redirectURIs = ["https://webmail.arsfeld.one/auth/oidc/dex/callback"];
             secretFile = config.sops.secrets.dex-clients-mailflow-secret.path;
           }
         ];

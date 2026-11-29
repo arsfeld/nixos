@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Run MailFlow on galactica at `https://mail.arsfeld.one`, signed in through Dex, with AI summaries through OpenRouter.
+**Goal:** Run MailFlow on galactica at `https://webmail.arsfeld.one`, signed in through Dex, with AI summaries through OpenRouter.
 
 **Architecture:** One host-local module declares two `media.services`: `mail` (MailFlow's Caddy frontend, gateway entry) and `mailflow-api` (Node backend, published on a host port, no gateway entry, system Postgres via `database.postgres`). A Dex static client is added beside qui's. The first deploy keeps Authelia in front until the local admin is registered; a second commit removes it.
 
@@ -14,7 +14,7 @@
 
 - Commit straight to `master`; conventional commits, scope `galactica` (or `secrets`); never mention Claude.
 - Images: `ghcr.io/maathimself/mailflow-frontend` and `ghcr.io/maathimself/mailflow-backend`, both at one shared `version = "v4.5.1"` binding; `watchImage = false`.
-- Public hostname `mail.arsfeld.one`; `APP_URL=https://mail.arsfeld.one`.
+- Public hostname `webmail.arsfeld.one`; `APP_URL=https://webmail.arsfeld.one`.
 - Backend host port `9877` (free in `modules/`); container port 3000. Frontend container port 80.
 - No firewall rules, no `--network=host`, no edits to `media.containers` / `media.gateway.services`.
 - Secrets are written with `sops set` non-interactively; never ask the user to edit sops.
@@ -60,7 +60,7 @@ pub = k.public_key().public_bytes(s.Encoding.X962, s.PublicFormat.UncompressedPo
 priv = k.private_numbers().private_value.to_bytes(32, "big")
 env = (f"SESSION_SECRET={secrets.token_hex(32)}\nENCRYPTION_KEY={secrets.token_hex(32)}\n"
        f"VAPID_PUBLIC_KEY={b64(pub)}\nVAPID_PRIVATE_KEY={b64(priv)}\n"
-       "VAPID_SUBJECT=https://mail.arsfeld.one\n")
+       "VAPID_SUBJECT=https://webmail.arsfeld.one\n")
 open("/tmp/claude-1000/mf-env.json","w").write(json.dumps(env))
 open("/tmp/claude-1000/mf-dex.json","w").write(json.dumps(secrets.token_urlsafe(48)))
 EOF'
@@ -91,7 +91,7 @@ git commit -m "chore(secrets): add MailFlow env and Dex client secret for galact
 
 **Interfaces:**
 - Consumes: sops keys from Task 1.
-- Produces: `media.services.mail` (port 80, `bypassAuth = false` for now), `media.services.mailflow-api` (`port = null`, `--publish=9877:3000`, `database.postgres = true`), Dex client id `mailflow` with redirect `https://mail.arsfeld.one/auth/oidc/dex/callback`.
+- Produces: `media.services.mail` (port 80, `bypassAuth = false` for now), `media.services.mailflow-api` (`port = null`, `--publish=9877:3000`, `database.postgres = true`), Dex client id `mailflow` with redirect `https://webmail.arsfeld.one/auth/oidc/dex/callback`.
 
 - [ ] **Step 1: Write the eval checks (they fail now)**
 
@@ -103,11 +103,11 @@ nix eval --json $G.virtualisation.oci-containers.containers.mailflow-api.image  
 nix eval --json $G.virtualisation.oci-containers.containers.mail.environment --apply 'e: {inherit (e) TLS_MODE BACKEND_HOST BACKEND_PORT;}'
 #   expect {"BACKEND_HOST":"host.containers.internal","BACKEND_PORT":"9877","TLS_MODE":"off"}
 nix eval --json $G.virtualisation.oci-containers.containers.mailflow-api.environment --apply 'e: {inherit (e) APP_URL TRUST_PROXY_HOPS DATABASE_URL;}'
-#   expect APP_URL https://mail.arsfeld.one, TRUST_PROXY_HOPS "2", DATABASE_URL postgresql://mailflow@host.containers.internal:5432/mailflow
+#   expect APP_URL https://webmail.arsfeld.one, TRUST_PROXY_HOPS "2", DATABASE_URL postgresql://mailflow@host.containers.internal:5432/mailflow
 nix eval --json $G.services.postgresql.ensureDatabases --apply 'builtins.elem "mailflow"'   # expect true
 nix eval --json $G.media.gateway.services --apply 'g: builtins.hasAttr "mailflow-api" g'    # expect false
 nix eval --json $G.services.dex.settings.staticClients --apply 'cs: map (c: c.redirectURIs) (builtins.filter (c: c.id == "mailflow") cs)'
-#   expect [["https://mail.arsfeld.one/auth/oidc/dex/callback"]]
+#   expect [["https://webmail.arsfeld.one/auth/oidc/dex/callback"]]
 ```
 
 Run the first one. Expected: error, attribute `mail` missing.
@@ -118,12 +118,12 @@ Run the first one. Expected: error, attribute `mail` missing.
 - A header comment: what MailFlow is, link to the spec, why both images share `version`, and why `bypassAuth` is (for now) false — the registration window (Review Focus 1).
 - `sops.secrets.mailflow-env = {};`
 - `media.services.mail`: `image = "ghcr.io/maathimself/mailflow-frontend:${version}"`, `port = 80`, `bypassAuth = false`, `container = { configDir = null; environment = { TLS_MODE = "off"; BACKEND_HOST = "host.containers.internal"; BACKEND_PORT = toString apiPort; }; }`. Check whether `image` accepts a tag in the name (grep another service using `:tag`); if `media.services` has a separate tag option, use it instead.
-- `media.services.mailflow-api`: `image = "ghcr.io/maathimself/mailflow-backend:${version}"`, `port = null`, `database.postgres = true`, `container = { configDir = null; environment = { NODE_ENV = "production"; PORT = "3000"; APP_URL = "https://mail.arsfeld.one"; FRONTEND_URL = "https://mail.arsfeld.one"; TRUST_PROXY_HOPS = "2"; }; environmentFiles = [config.sops.secrets.mailflow-env.path]; extraOptions = ["--publish=${toString apiPort}:3000"]; }`.
+- `media.services.mailflow-api`: `image = "ghcr.io/maathimself/mailflow-backend:${version}"`, `port = null`, `database.postgres = true`, `container = { configDir = null; environment = { NODE_ENV = "production"; PORT = "3000"; APP_URL = "https://webmail.arsfeld.one"; FRONTEND_URL = "https://webmail.arsfeld.one"; TRUST_PROXY_HOPS = "2"; }; environmentFiles = [config.sops.secrets.mailflow-env.path]; extraOptions = ["--publish=${toString apiPort}:3000"]; }`.
 - If the injected `DATABASE_URL` has no password and MailFlow still requires `DB_PASSWORD`, leave it for Task 3 to discover; do not add one pre-emptively.
 
 - [ ] **Step 3: Add the Dex client in `auth.nix`**
 
-Beside `sops.secrets.dex-clients-qui-secret = {};` add `sops.secrets.dex-clients-mailflow-secret = {};`; append to `staticClients`: `{ id = "mailflow"; name = "MailFlow"; redirectURIs = ["https://mail.arsfeld.one/auth/oidc/dex/callback"]; secretFile = config.sops.secrets.dex-clients-mailflow-secret.path; }`.
+Beside `sops.secrets.dex-clients-qui-secret = {};` add `sops.secrets.dex-clients-mailflow-secret = {};`; append to `staticClients`: `{ id = "mailflow"; name = "MailFlow"; redirectURIs = ["https://webmail.arsfeld.one/auth/oidc/dex/callback"]; secretFile = config.sops.secrets.dex-clients-mailflow-secret.path; }`.
 
 - [ ] **Step 4: Run the eval checks**
 
@@ -139,7 +139,7 @@ Expected: builds.
 
 ```bash
 git add modules/hosts/galactica/services/mailflow.nix modules/hosts/galactica/services/auth.nix
-git commit -m "feat(galactica): MailFlow webmail at mail.arsfeld.one, behind Authelia until bootstrapped"
+git commit -m "feat(galactica): MailFlow webmail at webmail.arsfeld.one, behind Authelia until bootstrapped"
 ```
 
 ---
@@ -171,10 +171,10 @@ For each failure: add the single capability (or env/volume) that fixes it, with 
 - [ ] **Step 4: Check through the public path and the database**
 
 ```bash
-curl -sI https://mail.arsfeld.one | head -1          # expect a redirect to auth.arsfeld.one (Authelia in front)
+curl -sI https://webmail.arsfeld.one | head -1          # expect a redirect to auth.arsfeld.one (Authelia in front)
 ssh galactica sudo -u postgres psql mailflow -c '\dt' | grep -c users   # expect ≥1
 ```
-Then in a browser behind Authelia, `https://mail.arsfeld.one` shows MailFlow's registration page, and the browser's network tab shows `/api/*` returning 2xx (proves frontend → backend).
+Then in a browser behind Authelia, `https://webmail.arsfeld.one` shows MailFlow's registration page, and the browser's network tab shows `/api/*` returning 2xx (proves frontend → backend).
 
 - [ ] **Step 5: Commit any fixes**
 
@@ -214,7 +214,7 @@ Expected: `true`
 
 - [ ] **Step 5: Deploy and verify the login**
 
-Run: `nix develop -c just deploy galactica`, then `curl -sI https://mail.arsfeld.one | head -1` → `HTTP/2 200` (no Authelia redirect).
+Run: `nix develop -c just deploy galactica`, then `curl -sI https://webmail.arsfeld.one | head -1` → `HTTP/2 200` (no Authelia redirect).
 User: sign out, choose the Dex button, log in through LDAP → lands in their admin inbox; open a thread and run "Summarize" → a summary appears.
 
 - [ ] **Step 6: Commit**
