@@ -4,7 +4,7 @@
 
 **Goal:** Run MailFlow on galactica at `https://webmail.arsfeld.one`, signed in through Dex, with AI summaries through OpenRouter.
 
-**Architecture:** One host-local module declares two `media.services`: `mail` (MailFlow's Caddy frontend, gateway entry) and `mailflow-api` (Node backend, published on a host port, no gateway entry, system Postgres via `database.postgres`). A Dex static client is added beside qui's. The first deploy keeps Authelia in front until the local admin is registered; a second commit removes it.
+**Architecture:** One host-local module declares two `media.services`: `mail` (MailFlow's Caddy frontend, gateway entry) and `mailflow-api` (Node backend, published on a host port, no gateway entry, system Postgres via `database.postgres`). A Authelia OIDC client is added beside qui's. The first deploy keeps Authelia in front until the local admin is registered; a second commit removes it.
 
 **Tech Stack:** NixOS (flake-parts, import-tree), `media.services`, podman, sops-nix, Dex, system PostgreSQL.
 
@@ -91,7 +91,7 @@ git commit -m "chore(secrets): add MailFlow env and Dex client secret for galact
 
 **Interfaces:**
 - Consumes: sops keys from Task 1.
-- Produces: `media.services.mail` (port 80, `bypassAuth = false` for now), `media.services.mailflow-api` (`port = null`, `--publish=9877:3000`, `database.postgres = true`), Dex client id `mailflow` with redirect `https://webmail.arsfeld.one/auth/oidc/dex/callback`.
+- Produces: `media.services.mail` (port 80, `bypassAuth = false` for now), `media.services.mailflow-api` (`port = null`, `--publish=9877:3000`, `database.postgres = true`), Dex client id `mailflow` with redirect `https://webmail.arsfeld.one/auth/oidc/authelia/callback`.
 
 - [ ] **Step 1: Write the eval checks (they fail now)**
 
@@ -107,7 +107,7 @@ nix eval --json $G.virtualisation.oci-containers.containers.mailflow-api.environ
 nix eval --json $G.services.postgresql.ensureDatabases --apply 'builtins.elem "mailflow"'   # expect true
 nix eval --json $G.media.gateway.services --apply 'g: builtins.hasAttr "mailflow-api" g'    # expect false
 nix eval --json $G.services.dex.settings.staticClients --apply 'cs: map (c: c.redirectURIs) (builtins.filter (c: c.id == "mailflow") cs)'
-#   expect [["https://webmail.arsfeld.one/auth/oidc/dex/callback"]]
+#   expect [["https://webmail.arsfeld.one/auth/oidc/authelia/callback"]]
 ```
 
 Run the first one. Expected: error, attribute `mail` missing.
@@ -123,7 +123,7 @@ Run the first one. Expected: error, attribute `mail` missing.
 
 - [ ] **Step 3: Add the Dex client in `auth.nix`**
 
-Beside `sops.secrets.dex-clients-qui-secret = {};` add `sops.secrets.dex-clients-mailflow-secret = {};`; append to `staticClients`: `{ id = "mailflow"; name = "MailFlow"; redirectURIs = ["https://webmail.arsfeld.one/auth/oidc/dex/callback"]; secretFile = config.sops.secrets.dex-clients-mailflow-secret.path; }`.
+Beside `sops.secrets.dex-clients-qui-secret = {};` add `sops.secrets.dex-clients-mailflow-secret = {};`; append to `staticClients`: `{ id = "mailflow"; name = "MailFlow"; redirectURIs = ["https://webmail.arsfeld.one/auth/oidc/authelia/callback"]; secretFile = config.sops.secrets.dex-clients-mailflow-secret.path; }`.
 
 - [ ] **Step 4: Run the eval checks**
 

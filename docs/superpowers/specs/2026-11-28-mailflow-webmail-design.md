@@ -105,7 +105,9 @@ In `secrets/sops/galactica.yaml`, generated non-interactively:
   `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT=https://webmail.arsfeld.one`.
   `ENCRYPTION_KEY` encrypts stored mailbox passwords; losing or changing it
   means re-entering every account, so it is never rotated casually.
-- `dex-clients-mailflow-secret`: the OIDC client secret.
+- `mailflow-oidc-secret`: the OIDC client secret, a copy of the one in the
+  `mailflow` client inside `authelia-secrets`, kept so it can be printed for
+  MailFlow's UI. Nothing on galactica reads it.
 
 Reused: `openrouter-api-key` (already used by plab and mydia), entered into
 MailFlow's admin UI rather than wired through nix, because MailFlow keeps its
@@ -117,15 +119,17 @@ AI provider in its database.
 OIDC. This keeps the installable PWA, web push and CardDAV working, which an
 Authelia redirect in front would break for background requests.
 
-- New Dex static client in `modules/hosts/galactica/services/auth.nix`, next
-  to `qui`: id `mailflow`, redirect
-  `https://webmail.arsfeld.one/auth/oidc/<slug>/callback` (slug chosen when the
-  provider is added in the UI; the plan fixes it to `dex`), `secretFile` from
-  `dex-clients-mailflow-secret`.
+- The identity provider is **Authelia** (`https://auth.arsfeld.one`), not Dex,
+  which is being phased out. Authelia's OIDC clients live in the sops value
+  `authelia-secrets` (beside qui, immich, nextcloud, …), so the new client is
+  added there: id `mailflow`, `one_factor`, PKCE S256,
+  `client_secret_post`, scopes `openid profile email groups`, redirect
+  `https://webmail.arsfeld.one/auth/oidc/authelia/callback` (the slug
+  `authelia` is set when the provider is added in MailFlow's UI).
 - The provider itself (issuer, client id, secret) is configured once in
   MailFlow's admin UI: MailFlow stores OIDC providers in its database
   (`oidc_providers`), not in environment variables.
-- MailFlow's local login with TOTP remains as the fallback when Dex is down.
+- MailFlow's local login with TOTP remains as the fallback when Authelia is down.
 
 ## AI
 
@@ -155,7 +159,7 @@ backend needs a persistent volume for it is checked in the plan.
 | Failure | Effect |
 |---|---|
 | Backend down | Frontend health check fails; gateway error page. No mail lost. |
-| Dex down | No OIDC sign-in; local admin login still works. |
+| Authelia down | No OIDC sign-in; local admin login still works. |
 | OpenRouter down | AI actions fail; everything else works. |
 | Gmail revokes app password | That account stops syncing; re-enter a new one. |
 | `ENCRYPTION_KEY` lost | All mailbox credentials unreadable; re-add accounts. Kept in sops. |
@@ -167,7 +171,7 @@ backend needs a persistent volume for it is checked in the plan.
 3. `curl -sI https://webmail.arsfeld.one` → 200; `curl -s https://webmail.arsfeld.one/api/health`.
 4. `podman logs` on both containers: no `EACCES` / `Operation not permitted`.
 5. `psql -U postgres mailflow -c '\dt'` shows MailFlow's tables.
-6. Sign in through Dex; an OIDC login lands in the inbox.
+6. Sign in through Authelia; an OIDC login lands in the inbox.
 
 ## Bootstrap
 
@@ -178,15 +182,15 @@ sets `bypassAuth = true`.
 
 The local admin registers with the same email address LDAP returns as
 `mail`. MailFlow links an OIDC login to an existing user whose username equals
-the verified email, so the Dex login then lands in that admin account; no
+the verified email, so the Authelia login then lands in that admin account; no
 group-claim mapping is needed for a single user.
 
 ## Manual steps after the first deploy (once)
 
 1. Behind Authelia, register the local admin (username = your LDAP email)
    and enable TOTP.
-2. Admin UI → SSO: add the Dex provider (issuer `https://auth.arsfeld.one`,
-   client `mailflow`, slug `dex`, secret from sops, mode: existing accounts
+2. Admin UI → SSO: add the Authelia provider (issuer `https://auth.arsfeld.one`,
+   client `mailflow`, slug `authelia`, secret from sops, mode: existing accounts
    only).
 3. Admin UI → AI: OpenRouter base URL, key, model; allow your user.
 4. Add accounts: each Gmail with an app password (`imap.gmail.com:993`,

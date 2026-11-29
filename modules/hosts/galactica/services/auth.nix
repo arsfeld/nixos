@@ -127,7 +127,6 @@
 
     sops.secrets.dex-clients-tailscale-secret = {};
     sops.secrets.dex-clients-qui-secret = {};
-    sops.secrets.dex-clients-mailflow-secret = {};
     sops.secrets.lldap-env.mode = "0444";
     sops.secrets.lldap-password.mode = "0400";
     sops.secrets.authelia-secrets.mode = "0444";
@@ -157,13 +156,6 @@
             name = "Qui";
             redirectURIs = ["https://qui.arsfeld.one/api/auth/oidc/callback"];
             secretFile = config.sops.secrets.dex-clients-qui-secret.path;
-          }
-          {
-            id = "mailflow";
-            name = "MailFlow";
-            # MailFlow derives it from APP_URL and the provider slug set in its UI.
-            redirectURIs = ["https://webmail.arsfeld.one/auth/oidc/dex/callback"];
-            secretFile = config.sops.secrets.dex-clients-mailflow-secret.path;
           }
         ];
         staticPasswords = [
