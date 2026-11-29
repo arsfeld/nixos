@@ -71,12 +71,12 @@ One host-local file, `modules/hosts/galactica/services/mailflow.nix`
   - `APP_URL=https://mail.arsfeld.one` (also `FRONTEND_URL`); the OIDC
     callback is derived from it: `${APP_URL}/auth/oidc/<slug>/callback`.
   - `TRUST_PROXY_HOPS=2` (gateway Caddy + MailFlow's frontend).
-  - `FIRST_USER_REGISTRATION=false`: registration starts closed and the first
-    account is not auto-admin, so nobody can claim the install before the
-    admin signs in. **The plan must confirm how the first admin is then made**
-    (an OIDC group claim mapped to admin, or a one-off SQL update); if neither
-    works cleanly, fall back to `true` and register the admin immediately
-    after the first deploy.
+  - `FIRST_USER_REGISTRATION` left at its default (`true`). MailFlow never
+    makes an SSO-created account admin except through a group claim, and an
+    SSO provider can only be added by an admin, so upstream says the initial
+    admin must be created through local registration
+    (`backend/src/routes/oidc.js`). The first registration closes
+    registration. See "Bootstrap" for how that window is protected.
 - `environmentFiles`: the sops secret `mailflow-env`.
 
 ### Image versions
@@ -167,11 +167,25 @@ backend needs a persistent volume for it is checked in the plan.
 5. `psql -U postgres mailflow -c '\dt'` shows MailFlow's tables.
 6. Sign in through Dex; an OIDC login lands in the inbox.
 
-## Manual steps after deploy (once)
+## Bootstrap
 
-1. Become admin (per the `FIRST_USER_REGISTRATION` outcome above).
+Until the admin exists, anyone reaching the page could register and become
+admin. So the first deploy ships with `bypassAuth = false` (Authelia in
+front), the admin registers behind Authelia, and only then a second commit
+sets `bypassAuth = true`.
+
+The local admin registers with the same email address LDAP returns as
+`mail`. MailFlow links an OIDC login to an existing user whose username equals
+the verified email, so the Dex login then lands in that admin account; no
+group-claim mapping is needed for a single user.
+
+## Manual steps after the first deploy (once)
+
+1. Behind Authelia, register the local admin (username = your LDAP email)
+   and enable TOTP.
 2. Admin UI → SSO: add the Dex provider (issuer `https://auth.arsfeld.one`,
-   client `mailflow`, slug `dex`, secret from sops).
+   client `mailflow`, slug `dex`, secret from sops, mode: existing accounts
+   only).
 3. Admin UI → AI: OpenRouter base URL, key, model; allow your user.
 4. Add accounts: each Gmail with an app password (`imap.gmail.com:993`,
    `smtp.gmail.com:465`), each IMAP account with its server details.
