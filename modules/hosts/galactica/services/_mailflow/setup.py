@@ -5,7 +5,8 @@ every run converges rather than assumes:
 
 1. the admin account exists (registered through the API if MailFlow has no
    users yet; the first registration becomes admin and closes registration);
-2. the Authelia OIDC provider exists with the declared settings;
+2. private hosts are allowed (Authelia resolves privately here) and the
+   Authelia OIDC provider exists with the declared settings;
 3. the AI provider is OpenRouter with the declared model, and AI is on for
    the admin.
 
@@ -100,6 +101,14 @@ def ensure_admin(api, password):
     must(api.call("POST", "/api/auth/login", creds), "login after register")
 
 
+def ensure_private_hosts(api):
+    # On galactica auth.arsfeld.one resolves to a private address, which
+    # MailFlow's SSRF guard rejects as an OIDC issuer unless this policy is on.
+    # It guards against users aiming MailFlow at internal hosts; here the only
+    # user is the admin.
+    must(api.call("PATCH", "/api/admin/settings", {"allow_private_hosts": True}), "allow private hosts")
+
+
 def ensure_oidc(api, secret):
     want = {
         "name": "Authelia",
@@ -148,6 +157,7 @@ def main():
     api = Api()
     wait_healthy(api)
     ensure_admin(api, cred("admin-password"))
+    ensure_private_hosts(api)
     ensure_oidc(api, cred("oidc-secret"))
     ensure_ai(api, cred("openrouter-key"))
     print("mailflow-setup: configuration converged")

@@ -39,7 +39,7 @@
       # Re-run whenever the backend (re)starts, e.g. after an image update.
       # Ordered before the frontend but only wanted by it: a Requires= would
       # stop the frontend with every backend restart and never start it again.
-      wantedBy = [apiUnit "${backend}-webmail.service"];
+      wantedBy = ["multi-user.target" apiUnit "${backend}-webmail.service"];
       before = ["${backend}-webmail.service"];
       environment = {
         MAILFLOW_API = "http://127.0.0.1:${toString apiPort}";
