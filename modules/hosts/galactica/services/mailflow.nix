@@ -11,7 +11,8 @@
   configurations.nixos.galactica.module = {config, ...}: let
     # Frontend and backend must be the same release; upstream ships several a
     # week, so this is a deliberate bump rather than watchImage.
-    version = "v4.5.1";
+    # Image tags have no "v", unlike the git tags.
+    version = "4.5.1";
     apiPort = 9877;
     url = "https://mail.arsfeld.one";
   in {
