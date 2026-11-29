@@ -115,7 +115,7 @@ AI provider in its database.
 
 ## Sign-in
 
-`bypassAuth = true` on the gateway; MailFlow's own login page signs in through
+`bypassAuth = true` on the gateway from the first deploy; MailFlow's own login page signs in through
 OIDC. This keeps the installable PWA, web push and CardDAV working, which an
 Authelia redirect in front would break for background requests.
 
@@ -173,28 +173,40 @@ backend needs a persistent volume for it is checked in the plan.
 5. `psql -U postgres mailflow -c '\dt'` shows MailFlow's tables.
 6. Sign in through Authelia; an OIDC login lands in the inbox.
 
-## Bootstrap
+## Automatic configuration (mailflow-setup)
 
-Until the admin exists, anyone reaching the page could register and become
-admin. So the first deploy ships with `bypassAuth = false` (Authelia in
-front), the admin registers behind Authelia, and only then a second commit
-sets `bypassAuth = true`.
+MailFlow keeps its admin, OIDC providers and AI provider in its database, so
+nix cannot write them as config. `mailflow-setup.service`
+(`modules/hosts/galactica/services/_mailflow/setup.py`, stdlib Python, a
+DynamicUser oneshot with its secrets as systemd credentials) drives MailFlow's
+own API instead, converging on every run:
 
-The local admin registers with the same email address LDAP returns as
-`mail`. MailFlow links an OIDC login to an existing user whose username equals
-the verified email, so the Authelia login then lands in that admin account; no
-group-claim mapping is needed for a single user.
+1. Log in as the admin `alex@rosenfeld.one` (alex's LLDAP email) with
+   `mailflow-admin-password`; if that user does not exist, register it. The
+   first registration becomes admin and closes registration.
+2. Turn on `allow_private_hosts`: `auth.arsfeld.one` resolves to a private
+   address on galactica, which MailFlow's SSRF guard otherwise rejects as an
+   issuer. With one user, the guard protects nothing.
+3. Create or update the `authelia` OIDC provider (existing accounts only).
+   MailFlow links the Authelia login to the user whose username equals the
+   verified email, so no group-claim mapping is needed.
+4. Set the AI provider (OpenRouter, `deepseek/deepseek-v4.1-flash`) and turn
+   AI on for the admin.
 
-## Manual steps after the first deploy (once)
+It is wanted by `multi-user.target`, by the backend (so it re-runs after each
+image update) and by the frontend, and ordered before the frontend, so on a
+fresh install the admin exists before the public page starts. It is not
+`Requires=` of the frontend: that would stop the frontend on every backend
+restart and never start it again.
 
-1. Behind Authelia, register the local admin (username = your LDAP email)
-   and enable TOTP.
-2. Admin UI → SSO: add the Authelia provider (issuer `https://auth.arsfeld.one`,
-   client `mailflow`, slug `authelia`, secret from sops, mode: existing accounts
-   only).
-3. Admin UI → AI: OpenRouter base URL, key, model; allow your user.
-4. Add accounts: each Gmail with an app password (`imap.gmail.com:993`,
-   `smtp.gmail.com:465`), each IMAP account with its server details.
+The admin's local password lives only in sops, as the fallback login when
+Authelia is down; normal sign-in is Authelia.
+
+## Manual steps
+
+Add mail accounts in the UI: each Gmail with an app password
+(`imap.gmail.com:993`, `smtp.gmail.com:465`), each IMAP account with its
+server details. Accounts are deliberately not managed by mailflow-setup.
 
 ## Out of scope
 
