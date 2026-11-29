@@ -52,7 +52,7 @@ One host-local file, `modules/hosts/galactica/services/mailflow.nix`
 (`configurations.nixos.galactica.module`, loaded by import-tree), declaring two
 `media.services`:
 
-### `mail` — frontend
+### `webmail` — frontend
 
 - Image `ghcr.io/maathimself/mailflow-frontend:<tag>`, container port 80.
 - Gateway entry at `webmail.arsfeld.one`, `bypassAuth = true` (see Sign-in).
@@ -66,8 +66,11 @@ One host-local file, `modules/hosts/galactica/services/mailflow.nix`
 
 - Image `ghcr.io/maathimself/mailflow-backend:<tag>`, container port 3000.
 - No gateway entry: `port = null` and
-  `container.extraOptions = ["--publish=<host port>:3000"]`, so it gets no
-  public hostname. The frontend reaches it via `host.containers.internal`.
+  `container.extraOptions = ["--publish=10.88.0.1:9877:3000"]`, so it gets no
+  public hostname. The frontend reaches it via `host.containers.internal`
+  (the podman bridge gateway, `10.88.0.1`). Publishing on the bridge only keeps
+  tailnet and LAN peers from reaching it past the frontend and forging
+  `X-Forwarded-For` to dodge the login rate limit.
 - `database.postgres = true`: database and role `mailflow` on the system
   PostgreSQL, trust auth from the podman bridge, `DATABASE_URL` injected.
 - Environment:
@@ -109,9 +112,9 @@ In `secrets/sops/galactica.yaml`, generated non-interactively:
   `mailflow` client inside `authelia-secrets`, kept so it can be printed for
   MailFlow's UI. Nothing on galactica reads it.
 
-Reused: `openrouter-api-key` (already used by plab and mydia), entered into
-MailFlow's admin UI rather than wired through nix, because MailFlow keeps its
-AI provider in its database.
+Reused: `openrouter-api-key` (already used by plab and mydia), handed to
+mailflow-setup as a credential, which stores it in MailFlow's database (where
+MailFlow keeps its AI provider).
 
 ## Sign-in
 
@@ -125,15 +128,15 @@ Authelia redirect in front would break for background requests.
   added there: id `mailflow`, `one_factor`, PKCE S256,
   `client_secret_post`, scopes `openid profile email groups`, redirect
   `https://webmail.arsfeld.one/auth/oidc/authelia/callback` (the slug
-  `authelia` is set when the provider is added in MailFlow's UI).
-- The provider itself (issuer, client id, secret) is configured once in
-  MailFlow's admin UI: MailFlow stores OIDC providers in its database
-  (`oidc_providers`), not in environment variables.
+  `authelia` is the provider's slug in MailFlow).
+- The provider itself (issuer, client id, secret) lives in MailFlow's database
+  (`oidc_providers`), not in environment variables, so mailflow-setup writes
+  it through the API (see "Automatic configuration").
 - MailFlow's local login with TOTP remains as the fallback when Authelia is down.
 
 ## AI
 
-Configured in MailFlow's admin UI: OpenAI-compatible provider, base URL
+Written by mailflow-setup: OpenAI-compatible provider, base URL
 `https://openrouter.ai/api/v1`, key `openrouter-api-key`, a DeepSeek flash
 model (same family as mydia's `deepseek/deepseek-v4.1-flash`). Mail content
 leaves galactica only when an AI action runs on it. Inbox tab sorting itself
@@ -192,6 +195,12 @@ own API instead, converging on every run:
    verified email, so no group-claim mapping is needed.
 4. Set the AI provider (OpenRouter, `deepseek/deepseek-v4.1-flash`) and turn
    AI on for the admin.
+
+If the admin turns on TOTP, the login answers with a second-factor challenge
+instead of a session; setup then logs that and exits 0, leaving the
+configuration earlier runs converged. The frontend has an `ExecStartPre` that
+refuses to start while MailFlow has no admin, so a failed setup on a fresh or
+restored database cannot expose first-user registration.
 
 It is wanted by `multi-user.target`, by the backend (so it re-runs after each
 image update) and by the frontend, and ordered before the frontend, so on a
