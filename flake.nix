@@ -41,6 +41,9 @@
     # re-check `GET /v1/toolsets` after every bump. Does not follow our nixpkgs: it builds its own
     # python closure against its own lock.
     hermes-agent.url = "github:NousResearch/hermes-agent";
+    # RecompLauncher (raider): its own flake packages it; we apply its overlay to raider's pkgs.
+    recomplauncher.url = "github:elripalda/RecompLauncher";
+    recomplauncher.inputs.nixpkgs.follows = "nixpkgs-unstable";
     terranix.url = "github:terranix/terranix"; # Nix DSL for OpenTofu/Terraform configuration
     terranix.inputs.nixpkgs.follows = "nixpkgs";
     # ESP-IDF toolchain for firmware/cylon-bot (nixpkgs has none). Does NOT follow our nixpkgs:

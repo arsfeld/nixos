@@ -1397,6 +1397,26 @@
         "type": "github"
       }
     },
+    "recomplauncher": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs-unstable"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796074354,
+        "narHash": "sha256-Fz6oY91pekIstKHSfhiutS6Ss0gcmBPzuB4Kl0QTzfY=",
+        "owner": "elripalda",
+        "repo": "RecompLauncher",
+        "rev": "d1a6d73d9f9954919a4fbc48e15ccf30563948c0",
+        "type": "github"
+      },
+      "original": {
+        "owner": "elripalda",
+        "repo": "RecompLauncher",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "apple-fonts": "apple-fonts",
@@ -1422,6 +1442,7 @@
         "nixpkgs": "nixpkgs_9",
         "nixpkgs-esp-dev": "nixpkgs-esp-dev",
         "nixpkgs-unstable": "nixpkgs-unstable",
+        "recomplauncher": "recomplauncher",
         "sops-nix": "sops-nix_2",
         "terranix": "terranix",
         "vpn-confinement": "vpn-confinement"
