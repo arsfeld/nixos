@@ -60,6 +60,18 @@ pub fn overdue(s: Schedule, last_started: Option<i64>, now: i64) -> bool {
     last_started.is_none_or(|t| t < last_slot(s, now))
 }
 
+/// For a job that must not run at daemon start the first time: when it has never started,
+/// record it as started `now` (in `job_run` only, so the jobs page shows no run), which makes
+/// its first run the next slot instead of an overdue one at once. Auto-tagging uses it, so
+/// a deploy never writes tags before anyone has read a dry run.
+pub fn defer_first_run(db: &Db, name: &str, now: i64) -> anyhow::Result<()> {
+    if db.job_last_started(name)?.is_none() {
+        db.job_started(name, now)?;
+        tracing::info!("{name}: never run; first run at the next slot");
+    }
+    Ok(())
+}
+
 fn unix_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -309,6 +321,50 @@ mod tests {
         assert_eq!(last_slot(AUTOTAG, 10 * day + 6 * 3600), 10 * day + 5 * 3600);
         assert_eq!(next_slot(AUTOTAG, 10 * day + 6 * 3600), 11 * day + 5 * 3600);
         assert_eq!(schedule("autotag").map(|s| s.offset), Some(5 * 3600));
+    }
+
+    #[test]
+    fn defer_first_run_seeds_only_a_never_run_job() {
+        let db = Db::open_in_memory().unwrap();
+        let now = 10 * 86400 + 3 * 3600; // 03:00Z
+        defer_first_run(&db, "autotag", now).unwrap();
+        assert_eq!(db.job_last_started("autotag").unwrap(), Some(now));
+        assert!(!overdue(AUTOTAG, Some(now), now + 3600)); // 04:00Z: not yet
+        assert!(overdue(AUTOTAG, Some(now), now + 2 * 3600)); // 05:00Z: the next slot
+        assert!(db.job_history("autotag", 10).unwrap().is_empty());
+        // A job that has run keeps its record, so a missed slot still runs at once.
+        db.job_started("sweep", 5).unwrap();
+        defer_first_run(&db, "sweep", now).unwrap();
+        assert_eq!(db.job_last_started("sweep").unwrap(), Some(5));
+    }
+
+    /// How many times the autotag loop runs in its first second, on a fresh database,
+    /// seeded with `defer_first_run` or not.
+    fn runs_at_start(deferred: bool) -> usize {
+        paused(async move {
+            let db = Db::open_in_memory().unwrap();
+            if deferred {
+                defer_first_run(&db, "autotag", unix_now()).unwrap();
+            }
+            let n = Arc::new(AtomicUsize::new(0));
+            let n2 = n.clone();
+            tokio::spawn(run_periodic(db, "autotag", AUTOTAG, move || {
+                let n = n2.clone();
+                async move {
+                    n.fetch_add(1, Ordering::SeqCst);
+                    Ok(())
+                }
+            }));
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            n.load(Ordering::SeqCst)
+        })
+    }
+
+    #[test]
+    fn a_never_run_deferred_job_does_not_run_at_daemon_start() {
+        assert_eq!(runs_at_start(true), 0);
+        // Without the seed the same loop runs at once.
+        assert_eq!(runs_at_start(false), 1);
     }
 
     #[test]

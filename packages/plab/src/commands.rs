@@ -367,6 +367,9 @@ pub async fn serve(
                     }
                 }));
                 if let Some(endpoint) = autotag_endpoint.clone() {
+                    // Never at deploy: the first run is the next 05:00, after the dry run.
+                    let now = chrono::Utc::now().timestamp();
+                    jobs::defer_first_run(&auto.db, "autotag", now)?;
                     tokio::spawn(supervise("autotag", move || {
                         let a = auto.clone();
                         let endpoint = endpoint.clone();
