@@ -6,6 +6,7 @@ mod k8s 'just/k8s.just'
 mod eufy 'just/eufy.just'
 mod pantheon 'just/pantheon.just'
 mod board 'just/board.just'
+mod plab 'just/plab.just'
 fmt:
     alejandra .
 
