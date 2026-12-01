@@ -1,6 +1,5 @@
 //! Client for the sprite embed endpoint on Modal (`modal/embed.py`): a Stash sprite sheet
 //! and its cells in, one 1024-float Clipstral `video_multi` embedding out.
-#![allow(dead_code)] // callers land in the auto-tag job
 
 use std::future::Future;
 use std::sync::LazyLock;

@@ -1,6 +1,5 @@
 //! Per-tag logistic regression on sprite embeddings, and the cutoff that
 //! reaches the precision target. Pure numerics; the tagging job is the caller.
-#![allow(dead_code)] // callers land in the auto-tag job
 
 use ndarray::{Array1, Array2, ArrayView2, Axis};
 

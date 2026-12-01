@@ -1,6 +1,5 @@
 //! Which tags the auto-tagger learns, which scenes it trains on and which it fills.
 //! Pure rules over what Stash returned; the job is the caller.
-#![allow(dead_code)] // callers land in the auto-tag job
 
 use std::collections::{HashMap, HashSet};
 

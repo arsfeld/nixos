@@ -14,6 +14,7 @@ mod watchlist;
 
 pub use added::*;
 pub use assistant::*;
+pub use autotag::*;
 pub use downloads::*;
 pub use external::*;
 pub use identify::*;

@@ -1,3 +1,376 @@
+//! The auto-tag job: embed sprites, train on the tagged library, fill the gaps.
+#![allow(dead_code)] // the CLI command and the scheduler slot call `run` (next change)
+
 pub mod embed;
 pub mod select;
 pub mod train;
+
+use std::collections::{HashMap, HashSet};
+
+use anyhow::Context;
+use futures::stream::{self, StreamExt};
+use ndarray::Array2;
+
+use crate::db::{Db, StoredEmbedding};
+use crate::stash::{AutotagStash, TagInfo, TagScene};
+use embed::Embed;
+
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Report {
+    pub embedded: usize,
+    pub embed_failed: usize,
+    pub skipped: usize,
+    pub training: usize,
+    pub vocab: usize,
+    pub cutoff: Option<f32>,
+    pub cv_precision: Option<f64>,
+    pub cv_recall: Option<f64>,
+    pub tagged: usize,
+    pub tags_written: usize,
+    pub stopped: Option<String>,
+}
+
+/// One run: embed what is missing or stale, train on the tagged library, fill the gaps.
+pub async fn run<S: AutotagStash, E: Embed>(
+    stash: &S,
+    embed: &E,
+    db: &Db,
+    dry_run: bool,
+    now: i64,
+) -> anyhow::Result<Report> {
+    let mut report = Report::default();
+    let tags = stash.tags().await?;
+    let scenes = stash.tag_scenes().await?;
+    let defaults = stash.defaults().await?;
+
+    let model = embed_library(stash, embed, db, &scenes, now, &mut report).await?;
+    let vectors: HashMap<String, Vec<f32>> = db
+        .embeddings()?
+        .into_iter()
+        .filter(|e| model.as_deref().is_none_or(|m| e.model == m))
+        .map(|e| (e.scene_id, e.vector))
+        .collect();
+
+    // Identify's skip tags are tag ids; exclude them by the names they carry now.
+    let skip = defaults.skip_tags();
+    let mut excluded: HashSet<String> = tags
+        .iter()
+        .filter(|t| skip.contains(&t.id))
+        .map(|t| t.name.clone())
+        .chain(skip.iter().cloned())
+        .collect();
+    excluded.insert(crate::identify::LLM_TAG.to_string());
+    excluded.insert(select::MARKER.to_string());
+    let vocab = select::vocabulary(&tags, &scenes, &excluded);
+    let marker_id = tags
+        .iter()
+        .find(|t| t.name == select::MARKER)
+        .map(|t| t.id.clone());
+
+    let mut rows: Vec<&TagScene> = select::training(&scenes, &vocab, marker_id.as_deref())
+        .into_iter()
+        .filter(|s| vectors.contains_key(&s.id))
+        .collect();
+    let dim = rows.first().map_or(0, |s| vectors[&s.id].len());
+    rows.retain(|s| vectors[&s.id].len() == dim);
+    report.training = rows.len();
+    // A column needs positives to be learned at all.
+    let labels: Vec<&TagInfo> = vocab
+        .iter()
+        .filter(|t| rows.iter().filter(|s| s.tag_ids.contains(&t.id)).count() >= MIN_POSITIVES)
+        .collect();
+    report.vocab = labels.len();
+
+    if rows.len() < select::MIN_TRAINING {
+        return Ok(stop(
+            report,
+            format!(
+                "{} training scenes, need {}",
+                rows.len(),
+                select::MIN_TRAINING
+            ),
+            dry_run,
+        ));
+    }
+    if labels.is_empty() {
+        return Ok(stop(
+            report,
+            format!("no tag on {MIN_POSITIVES} training scenes"),
+            dry_run,
+        ));
+    }
+
+    let x = matrix(rows.iter().map(|s| &vectors[&s.id]), dim)?;
+    let mut y = Array2::<f32>::zeros((rows.len(), labels.len()));
+    for (i, s) in rows.iter().enumerate() {
+        for (j, t) in labels.iter().enumerate() {
+            if s.tag_ids.contains(&t.id) {
+                y[[i, j]] = 1.0;
+            }
+        }
+    }
+    let Some(trained) =
+        tokio::task::spawn_blocking(move || train::train(x.view(), y.view())).await?
+    else {
+        return Ok(stop(
+            report,
+            format!("no cutoff reaches precision {}", train::TARGET_PRECISION),
+            dry_run,
+        ));
+    };
+    report.cutoff = Some(trained.cutoff);
+    report.cv_precision = Some(trained.cv_precision);
+    report.cv_recall = Some(trained.cv_recall);
+
+    let has_vector: HashSet<String> = vectors
+        .iter()
+        .filter(|(_, v)| v.len() == dim)
+        .map(|(k, _)| k.clone())
+        .collect();
+    let gaps = select::gaps(&scenes, &vocab, marker_id.as_deref(), &has_vector);
+    let p = trained
+        .model
+        .predict(matrix(gaps.iter().map(|s| &vectors[&s.id]), dim)?.view());
+    let mut marker: Option<Option<String>> = None;
+    let mut write_failed = 0usize;
+    for (i, scene) in gaps.iter().enumerate() {
+        let predicted: Vec<&TagInfo> = labels
+            .iter()
+            .enumerate()
+            .filter(|(j, t)| p[[i, *j]] >= trained.cutoff && !scene.tag_ids.contains(&t.id))
+            .map(|(_, t)| *t)
+            .collect();
+        if predicted.is_empty() {
+            continue;
+        }
+        let names: Vec<String> = predicted.iter().map(|t| t.name.clone()).collect();
+        if dry_run {
+            tracing::info!(
+                "scene {}: +{} tags: {}",
+                scene.id,
+                names.len(),
+                names.join(", ")
+            );
+            report.tagged += 1;
+            report.tags_written += names.len();
+            continue;
+        }
+        if marker.is_none() {
+            marker = Some(stash.tag_id(select::MARKER, true).await?);
+        }
+        let marker = marker
+            .clone()
+            .flatten()
+            .with_context(|| format!("Stash has no {:?} tag", select::MARKER))?;
+        let mut ids = scene.tag_ids.clone();
+        for id in predicted.iter().map(|t| &t.id).chain([&marker]) {
+            if !ids.contains(id) {
+                ids.push(id.clone());
+            }
+        }
+        if let Err(e) = stash.set_tags(&scene.id, &ids).await {
+            tracing::warn!("autotag: scene {}: Stash write failed: {e:#}", scene.id);
+            write_failed += 1;
+            continue;
+        }
+        db.record_autotag(
+            &scene.id,
+            &names,
+            f64::from(trained.cutoff),
+            trained.cv_precision,
+            now,
+        )?;
+        report.tagged += 1;
+        report.tags_written += names.len();
+    }
+    if write_failed > 0 {
+        tracing::warn!("autotag: {write_failed} Stash write(s) failed");
+    }
+    summary(&report, dry_run);
+    Ok(report)
+}
+
+/// Columns with fewer positives among the training rows are not trained.
+const MIN_POSITIVES: usize = 5;
+const EMBED_CONCURRENCY: usize = 4;
+
+fn stop(report: Report, why: String, dry_run: bool) -> Report {
+    let report = Report {
+        stopped: Some(why),
+        ..report
+    };
+    summary(&report, dry_run);
+    report
+}
+
+fn summary(r: &Report, dry_run: bool) {
+    tracing::info!(
+        "autotag{}: embedded={} embed_failed={} skipped={} training={} vocab={} cutoff={:?} \
+         cv_precision={:?} cv_recall={:?} tagged={} tags_written={} stopped={:?}",
+        if dry_run { " (dry run)" } else { "" },
+        r.embedded,
+        r.embed_failed,
+        r.skipped,
+        r.training,
+        r.vocab,
+        r.cutoff,
+        r.cv_precision,
+        r.cv_recall,
+        r.tagged,
+        r.tags_written,
+        r.stopped
+    );
+}
+
+fn matrix<'a>(rows: impl Iterator<Item = &'a Vec<f32>>, dim: usize) -> anyhow::Result<Array2<f32>> {
+    let flat: Vec<f32> = rows.flat_map(|v| v.iter().copied()).collect();
+    Ok(Array2::from_shape_vec(
+        (flat.len() / dim.max(1), dim),
+        flat,
+    )?)
+}
+
+/// One scene to embed, owned so the embed stream's future stays `Send`.
+struct EmbedJob {
+    scene_id: String,
+    vtt: Option<String>,
+    sprite: String,
+    key: String,
+}
+
+enum Outcome {
+    Embedded(StoredEmbedding),
+    Skipped,
+    Failed,
+}
+
+/// Fetch a scene's vtt and sprite and embed them. A missing file or a vtt with no cells
+/// is a skip; an endpoint error is a failure.
+async fn embed_scene<S: AutotagStash, E: Embed>(stash: &S, embed: &E, job: EmbedJob) -> Outcome {
+    let Some(vtt) = job.vtt.as_deref() else {
+        return Outcome::Skipped;
+    };
+    let cells = match stash.fetch(vtt).await {
+        Ok(b) => embed::vtt_cells(&String::from_utf8_lossy(&b)),
+        Err(e) => {
+            tracing::debug!("autotag: scene {}: {e:#}", job.scene_id);
+            return Outcome::Skipped;
+        }
+    };
+    if cells.is_empty() {
+        return Outcome::Skipped;
+    }
+    let bytes = match stash.fetch(&job.sprite).await {
+        Ok(b) => b,
+        Err(e) => {
+            tracing::debug!("autotag: scene {}: {e:#}", job.scene_id);
+            return Outcome::Skipped;
+        }
+    };
+    match embed.embed(&bytes, &cells).await {
+        Ok(e) => Outcome::Embedded(StoredEmbedding {
+            scene_id: job.scene_id,
+            model: e.model,
+            sprite_key: job.key,
+            vector: e.vector,
+        }),
+        Err(e) => {
+            tracing::warn!("autotag: scene {}: {e:#}", job.scene_id);
+            Outcome::Failed
+        }
+    }
+}
+
+/// Embeds `todo`, storing each success; the model the answers reported, if any.
+async fn embed_batch<S: AutotagStash, E: Embed>(
+    stash: &S,
+    embed: &E,
+    db: &Db,
+    todo: Vec<EmbedJob>,
+    now: i64,
+    report: &mut Report,
+) -> anyhow::Result<Option<String>> {
+    let mut model = None;
+    let mut out = stream::iter(todo)
+        .map(|job| embed_scene(stash, embed, job))
+        .buffer_unordered(EMBED_CONCURRENCY);
+    while let Some(o) = out.next().await {
+        match o {
+            Outcome::Embedded(e) => {
+                db.put_embedding(&e, now)?;
+                report.embedded += 1;
+                model = Some(e.model);
+            }
+            Outcome::Skipped => report.skipped += 1,
+            Outcome::Failed => report.embed_failed += 1,
+        }
+    }
+    Ok(model)
+}
+
+/// Embeds every scene with a sprite whose vector is missing, whose sprite changed, or
+/// (once an answer reports the current model) whose vector came from another model.
+/// Returns the current model, when this run learned it.
+async fn embed_library<S: AutotagStash, E: Embed>(
+    stash: &S,
+    embed: &E,
+    db: &Db,
+    scenes: &[TagScene],
+    now: i64,
+    report: &mut Report,
+) -> anyhow::Result<Option<String>> {
+    let stored: HashMap<String, StoredEmbedding> = db
+        .embeddings()?
+        .into_iter()
+        .map(|e| (e.scene_id.clone(), e))
+        .collect();
+    let with_sprite: Vec<EmbedJob> = scenes
+        .iter()
+        .filter_map(|s| {
+            let sprite = s.sprite.as_deref()?;
+            Some(EmbedJob {
+                scene_id: s.id.clone(),
+                vtt: s.vtt.clone(),
+                sprite: sprite.to_string(),
+                key: embed::sprite_key(sprite)?.to_string(),
+            })
+        })
+        .collect();
+    let (todo, current): (Vec<_>, Vec<_>) = with_sprite.into_iter().partition(|j| {
+        stored
+            .get(&j.scene_id)
+            .is_none_or(|e| e.sprite_key != j.key)
+    });
+    let mut model = embed_batch(stash, embed, db, todo, now, report).await?;
+    if let Some(m) = model.clone() {
+        let stale: Vec<_> = current
+            .into_iter()
+            .filter(|j| stored[&j.scene_id].model != m)
+            .collect();
+        if let Some(m2) = embed_batch(stash, embed, db, stale, now, report).await? {
+            model = Some(m2);
+        }
+    }
+    let attempted = report.embedded + report.embed_failed;
+    if attempted > 0 && report.embedded == 0 {
+        anyhow::bail!(
+            "every embed failed ({} of {attempted})",
+            report.embed_failed
+        );
+    }
+    Ok(model.or_else(|| most_common_model(stored.values())))
+}
+
+fn most_common_model<'a>(stored: impl Iterator<Item = &'a StoredEmbedding>) -> Option<String> {
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for e in stored {
+        *counts.entry(&e.model).or_default() += 1;
+    }
+    counts
+        .into_iter()
+        .max_by(|a, b| a.1.cmp(&b.1).then(b.0.cmp(a.0)))
+        .map(|(m, _)| m.to_string())
+}
+
+#[cfg(test)]
+mod tests;
