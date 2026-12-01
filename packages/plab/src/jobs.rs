@@ -37,6 +37,12 @@ pub const CURATED: Schedule = Schedule {
     offset: 7 * 3600,
 };
 
+/// Daily at 05:00 UTC: after the 04:00 sweep has identified and tagged what it will.
+pub const AUTOTAG: Schedule = Schedule {
+    period: 24 * 3600,
+    offset: 5 * 3600,
+};
+
 /// The greatest slot at or before `now`.
 pub fn last_slot(s: Schedule, now: i64) -> i64 {
     now - (now - s.offset).rem_euclid(s.period)
@@ -106,6 +112,7 @@ pub fn schedule(name: &str) -> Option<Schedule> {
     match name {
         "sweep" => Some(SWEEP),
         "curated" => Some(CURATED),
+        "autotag" => Some(AUTOTAG),
         "refresh" => Some(REFRESH),
         "grab" => Some(GRAB),
         "prune" => Some(PRUNE),
@@ -294,6 +301,14 @@ mod tests {
             Some(10 * day + 6 * 3600),
             10 * day + 7 * 3600
         ));
+    }
+
+    #[test]
+    fn autotag_slot_is_0500() {
+        let day = 86400;
+        assert_eq!(last_slot(AUTOTAG, 10 * day + 6 * 3600), 10 * day + 5 * 3600);
+        assert_eq!(next_slot(AUTOTAG, 10 * day + 6 * 3600), 11 * day + 5 * 3600);
+        assert_eq!(schedule("autotag").map(|s| s.offset), Some(5 * 3600));
     }
 
     #[test]

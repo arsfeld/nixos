@@ -18,6 +18,7 @@
 #   sudo -u media plab grab --dry-run       what grab would add
 #   sudo -u media plab identify --dry-run --scene <id>
 #   sudo -u media plab refresh
+#   sudo -u media plab autotag --dry-run    which gap scenes auto-tagging would tag
 # prune keeps a finished video torrent until its files are recorded (state.db's
 # download_file table): grabs are removed as soon as they finish, and the file list goes with them.
 # If a login ever hits a captcha: log in once in a browser and run
@@ -47,6 +48,8 @@
 # untagged, a whole word of its title) and no keep term is; a man in a Stash cast always
 # keeps it. An [always] term hides regardless of the rest (VR, for one).
 # Design: docs/superpowers/specs/2026-11-03-plab-hide-rule-design.md.
+#
+# Auto-tagging: docs/superpowers/specs/2026-12-01-plab-autotag-design.md
 #
 # Rollback: revert this commit. The legacy JSON state under /var/lib/{plab,stash-identify,
 # vault-grab} is never modified by the daemon, so the Python resumes where it stopped.
@@ -90,6 +93,8 @@
         export PLAB_SITE_FILE="''${PLAB_SITE_FILE:-${secrets.plab-site.path}}"
         export PLAB_OPENROUTER_KEY_FILE="''${PLAB_OPENROUTER_KEY_FILE:-${secrets.openrouter-api-key.path}}"
         export PLAB_GRAB_RULES_FILE="''${PLAB_GRAB_RULES_FILE:-${secrets.vault-grab-rules.path}}"
+        export PLAB_EMBED_URL="https://arsfeld--plab-embed-embedder-embed.us-east.modal.run"
+        export PLAB_EMBED_TOKEN_FILE="''${PLAB_EMBED_TOKEN_FILE:-${secrets.plab-embed-token.path}}"
         export PLAB_PROWLARR_URL="http://127.0.0.1:9696"
         # Where the browser reaches Stash (the page links downloads to their scenes);
         # the daemon itself talks to Stash on localhost.
@@ -115,6 +120,7 @@
     sops.secrets.plab-site.owner = vars.user;
     sops.secrets.openrouter-api-key.owner = vars.user;
     sops.secrets.vault-grab-rules.owner = vars.user;
+    sops.secrets.plab-embed-token.owner = vars.user;
 
     environment.systemPackages = [plab];
 

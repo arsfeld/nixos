@@ -1,6 +1,5 @@
 //! Sprite embeddings and the auto-tag records.
 //! The sprite client and the tagging job (later tasks) are the callers.
-#![allow(dead_code)]
 
 use super::*;
 
@@ -60,6 +59,7 @@ impl Db {
     }
 
     /// Scene ids the auto-tag job has already written.
+    #[cfg(test)]
     pub fn autotagged(&self) -> Result<HashSet<String>> {
         self.with(|c| {
             let mut s = c.prepare("SELECT scene_id FROM autotag")?;

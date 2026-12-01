@@ -40,6 +40,10 @@ pub struct Config {
     pub rqbit_url: Option<String>,
     /// Where the browser reaches the tailnet stream listener.
     pub stream_public_url: Option<String>,
+    /// The Modal sprite-embedding endpoint; None turns auto-tagging off.
+    pub embed_url: Option<String>,
+    /// The file holding that endpoint's bearer token.
+    pub embed_token_file: Option<PathBuf>,
 }
 
 impl Config {
@@ -76,6 +80,8 @@ impl Config {
             prowlarr_config: path("PLAB_PROWLARR_CONFIG"),
             rqbit_url: var("PLAB_RQBIT_URL"),
             stream_public_url: var("PLAB_STREAM_PUBLIC_URL"),
+            embed_url: var("PLAB_EMBED_URL"),
+            embed_token_file: path("PLAB_EMBED_TOKEN_FILE"),
             legacy: LegacyPaths {
                 plab: path("PLAB_LEGACY_PLAB_DIR").unwrap_or_else(|| state_dir.clone()),
                 stash_identify: PathBuf::from(or(
@@ -140,6 +146,7 @@ mod tests {
             PathBuf::from("/var/lib/stash-identify")
         );
         assert_eq!(c.legacy.vault_grab, PathBuf::from("/var/lib/vault-grab"));
+        assert!(c.embed_url.is_none() && c.embed_token_file.is_none());
         assert!(c.username_file.is_none() && c.games_dir.is_none() && c.stash_api_key.is_none());
     }
 
@@ -169,6 +176,8 @@ mod tests {
             ("PLAB_GRAB_RULES_FILE", "/rules"),
             ("PLAB_PROWLARR_URL", "http://prowlarr"),
             ("PLAB_PROWLARR_CONFIG", "/config.xml"),
+            ("PLAB_EMBED_URL", "https://embed.example"),
+            ("PLAB_EMBED_TOKEN_FILE", "/embed-token"),
             ("PLAB_LEGACY_PLAB_DIR", "/old/plab"),
             ("PLAB_LEGACY_STASH_IDENTIFY_DIR", "/old/si"),
             ("PLAB_LEGACY_VAULT_GRAB_DIR", "/old/vg"),
@@ -197,6 +206,8 @@ mod tests {
         assert_eq!(c.grab_rules_file, Some(p("/rules")));
         assert_eq!(c.prowlarr_url, "http://prowlarr");
         assert_eq!(c.prowlarr_config, Some(p("/config.xml")));
+        assert_eq!(c.embed_url.as_deref(), Some("https://embed.example"));
+        assert_eq!(c.embed_token_file, Some(p("/embed-token")));
         assert_eq!(c.legacy.plab, p("/old/plab"));
         assert_eq!(c.legacy.stash_identify, p("/old/si"));
         assert_eq!(c.legacy.vault_grab, p("/old/vg"));

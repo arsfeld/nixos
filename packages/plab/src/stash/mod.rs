@@ -13,7 +13,6 @@ use anyhow::Context;
 use serde_json::{Value, json};
 
 use crate::http;
-#[allow(unused_imports)] // the auto-tag job is the user
 pub use autotag::{AutotagStash, TagInfo, TagScene};
 pub use types::*;
 

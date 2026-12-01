@@ -6,6 +6,7 @@ use std::sync::Arc;
 use anyhow::Context;
 use tokio::sync::Semaphore;
 
+use crate::autotag::embed::Endpoint;
 use crate::codedb::CodeDb;
 use crate::config::Config;
 use crate::db::Db;
@@ -100,6 +101,16 @@ pub fn prowlarr(cfg: &Config) -> Option<crate::prowlarr::Prowlarr> {
 
 pub fn stash(cfg: &Config) -> Stash {
     Stash::new(&cfg.stash_url, cfg.stash_api_key.clone())
+}
+
+/// The sprite-embedding client, or None unless both `PLAB_EMBED_URL` and
+/// `PLAB_EMBED_TOKEN_FILE` are set: auto-tagging is then off.
+pub fn embed_endpoint(cfg: &Config) -> anyhow::Result<Option<Endpoint>> {
+    let (Some(url), Some(_)) = (&cfg.embed_url, &cfg.embed_token_file) else {
+        return Ok(None);
+    };
+    let token = Config::secret(&cfg.embed_token_file, "PLAB_EMBED_TOKEN_FILE")?;
+    Ok(Some(Endpoint::new(url, token)))
 }
 
 pub fn paths(cfg: &Config) -> Paths {
@@ -243,6 +254,24 @@ mod tests {
     fn identify_needs_the_key() {
         let e = require_openrouter(&None).err().unwrap();
         assert!(e.to_string().contains("PLAB_OPENROUTER_KEY_FILE"));
+    }
+
+    #[test]
+    fn embed_endpoint_needs_both_variables_and_trims_the_token() {
+        assert!(embed_endpoint(&cfg(vec![])).unwrap().is_none());
+        let u = ("PLAB_EMBED_URL", "https://embed.example".to_string());
+        assert!(embed_endpoint(&cfg(vec![u.clone()])).unwrap().is_none());
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("token");
+        std::fs::write(&f, "tok\n").unwrap();
+        let t = ("PLAB_EMBED_TOKEN_FILE", f.display().to_string());
+        assert!(embed_endpoint(&cfg(vec![t.clone()])).unwrap().is_none());
+        assert!(embed_endpoint(&cfg(vec![u.clone(), t])).unwrap().is_some());
+        let missing = dir.path().join("missing").display().to_string();
+        let e = embed_endpoint(&cfg(vec![u, ("PLAB_EMBED_TOKEN_FILE", missing)]))
+            .err()
+            .unwrap();
+        assert!(format!("{e:#}").contains("PLAB_EMBED_TOKEN_FILE"));
     }
 
     #[test]

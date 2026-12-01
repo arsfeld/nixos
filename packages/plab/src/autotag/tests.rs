@@ -45,6 +45,8 @@ struct FakeStash {
     files: Mutex<HashMap<String, Vec<u8>>>,
     writes: Mutex<Vec<(String, Vec<String>)>>,
     created: Mutex<Vec<String>>,
+    /// Every `set_tags` fails, as a Stash that rejects the write.
+    fail_writes: bool,
 }
 
 impl FakeStash {
@@ -129,6 +131,9 @@ impl AutotagStash for FakeStash {
     }
 
     async fn set_tags(&self, scene_id: &str, tag_ids: &[String]) -> anyhow::Result<()> {
+        if self.fail_writes {
+            anyhow::bail!("Stash refused the write");
+        }
         self.writes
             .lock()
             .unwrap()
@@ -269,6 +274,17 @@ async fn job_tags_gap_scenes() {
 }
 
 #[tokio::test]
+async fn a_failed_stash_write_is_counted_and_not_recorded() {
+    let (mut stash, embed) = library(210);
+    stash.fail_writes = true;
+    let db = Db::open_in_memory().unwrap();
+    let r = run(&stash, &embed, &db, false, 1).await.unwrap();
+    assert_eq!(r.write_failed, 2);
+    assert_eq!(r.tagged, 0);
+    assert!(db.autotagged().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn job_keeps_existing_tags() {
     let (stash, embed) = library(210);
     let db = Db::open_in_memory().unwrap();
@@ -402,7 +418,7 @@ async fn job_nothing_to_embed_uses_stored() {
 }
 
 /// The scheduler spawns the job, so its future must be `Send` with the real clients.
-#[allow(dead_code)]
+#[allow(dead_code)] // compile-time check only
 fn job_future_is_send(s: &crate::stash::Stash, e: &embed::Endpoint, db: &Db) {
     fn send<T: Send>(_: T) {}
     send(run(s, e, db, false, 0));

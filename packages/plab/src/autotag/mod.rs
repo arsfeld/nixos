@@ -1,5 +1,4 @@
 //! The auto-tag job: embed sprites, train on the tagged library, fill the gaps.
-#![allow(dead_code)] // the CLI command and the scheduler slot call `run` (next change)
 
 pub mod embed;
 pub mod select;
@@ -27,6 +26,8 @@ pub struct Report {
     pub cv_recall: Option<f64>,
     pub tagged: usize,
     pub tags_written: usize,
+    /// Scenes whose Stash write failed; they stay gaps and are tried again next run.
+    pub write_failed: usize,
     pub stopped: Option<String>,
 }
 
@@ -183,9 +184,7 @@ pub async fn run<S: AutotagStash, E: Embed>(
         report.tagged += 1;
         report.tags_written += names.len();
     }
-    if write_failed > 0 {
-        tracing::warn!("autotag: {write_failed} Stash write(s) failed");
-    }
+    report.write_failed = write_failed;
     summary(&report, dry_run);
     Ok(report)
 }
@@ -206,7 +205,7 @@ fn stop(report: Report, why: String, dry_run: bool) -> Report {
 fn summary(r: &Report, dry_run: bool) {
     tracing::info!(
         "autotag{}: embedded={} embed_failed={} skipped={} training={} vocab={} cutoff={:?} \
-         cv_precision={:?} cv_recall={:?} tagged={} tags_written={} stopped={:?}",
+         cv_precision={:?} cv_recall={:?} tagged={} tags_written={} write_failed={} stopped={:?}",
         if dry_run { " (dry run)" } else { "" },
         r.embedded,
         r.embed_failed,
@@ -218,6 +217,7 @@ fn summary(r: &Report, dry_run: bool) {
         r.cv_recall,
         r.tagged,
         r.tags_written,
+        r.write_failed,
         r.stopped
     );
 }

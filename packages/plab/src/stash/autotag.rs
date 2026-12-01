@@ -1,6 +1,5 @@
 //! Stash access for the auto-tag job: the tag list, every scene's tags and sprite paths,
 //! and the sprite/vtt downloads.
-#![allow(dead_code)] // callers land in the auto-tag job
 
 use std::future::Future;
 

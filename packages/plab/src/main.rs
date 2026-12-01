@@ -77,6 +77,11 @@ enum Cmd {
     /// Search the curated terms (the tracker, and other indexers for terms marked @), then
     /// rebuild the video list.
     Curated,
+    /// Tag gap scenes from their sprites.
+    Autotag {
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Take finished Vault and Games torrents out of Transmission.
     Prune {
         #[arg(long)]
@@ -135,6 +140,7 @@ async fn main() -> anyhow::Result<ExitCode> {
         }
         Cmd::Refresh => commands::refresh(&cfg).await?,
         Cmd::Curated => commands::curated(&cfg).await?,
+        Cmd::Autotag { dry_run } => commands::autotag(&cfg, dry_run).await?,
         Cmd::Prune { dry_run } => {
             commands::prune(&cfg, dry_run).await?;
         }

@@ -48,6 +48,7 @@ pub trait Embed: Send + Sync {
     ) -> impl Future<Output = anyhow::Result<Embedding>> + Send;
 }
 
+#[derive(Clone)]
 pub struct Endpoint {
     http: reqwest::Client,
     url: String,

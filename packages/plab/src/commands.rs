@@ -14,7 +14,7 @@ use crate::db::Db;
 use crate::identify::watch::watch;
 use crate::identify::{Clients, PassOpts, Paths, locked_pass, run_pass};
 use crate::images::ImageCache;
-use crate::jobs::{self, CURATED, GRAB, PRUNE, REFRESH, SWEEP, run_periodic, supervise};
+use crate::jobs::{self, AUTOTAG, CURATED, GRAB, PRUNE, REFRESH, SWEEP, run_periodic, supervise};
 use crate::llm::{self, OpenRouter};
 use crate::prowlarr::{self, Prowlarr};
 use crate::stash::StashApi;
@@ -263,6 +263,9 @@ pub async fn serve(
     if let Err(e) = app.db.close_interrupted() {
         tracing::warn!("closing interrupted job runs: {e:#}");
     }
+    // Auto-tagging runs with the sweep, when the embedding endpoint is configured.
+    let autotag_endpoint = app::embed_endpoint(&app.cfg)?;
+    let autotag_on = autotag_endpoint.is_some();
     // Only the jobs this daemon runs are listed on the jobs page.
     let mon = crate::monitor::global();
     for task in &tasks {
@@ -270,6 +273,9 @@ pub async fn serve(
             Task::Identify => {
                 mon.register("identify");
                 mon.register("sweep");
+                if autotag_on {
+                    mon.register("autotag");
+                }
             }
             Task::Refresh => {
                 mon.register("refresh");
@@ -352,6 +358,7 @@ pub async fn serve(
                         watch(&clients(&a, &paths, codedb.as_ref())?, &a.db, &a.pass_lock).await
                     }
                 }));
+                let auto = b.clone();
                 tokio::spawn(supervise("sweep", move || {
                     let a = b.clone();
                     async move {
@@ -359,6 +366,19 @@ pub async fn serve(
                         run_periodic(a.db.clone(), "sweep", SWEEP, || sweep(a)).await
                     }
                 }));
+                if let Some(endpoint) = autotag_endpoint.clone() {
+                    tokio::spawn(supervise("autotag", move || {
+                        let a = auto.clone();
+                        let endpoint = endpoint.clone();
+                        async move {
+                            let a: &App = &a;
+                            run_periodic(a.db.clone(), "autotag", AUTOTAG, || async {
+                                autotag_with(&a.stash, &endpoint, &a.db, false).await
+                            })
+                            .await
+                        }
+                    }));
+                }
             }
             Task::Refresh => {
                 let a_curated = a.clone();
@@ -488,6 +508,37 @@ pub async fn curated(cfg: &Config) -> anyhow::Result<()> {
     jobs::record(&db, "curated", job).await
 }
 
+/// One auto-tag run, its report logged by the job itself.
+async fn autotag_with(
+    stash: &crate::stash::Stash,
+    endpoint: &crate::autotag::embed::Endpoint,
+    db: &Db,
+    dry_run: bool,
+) -> anyhow::Result<()> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    crate::autotag::run(stash, endpoint, db, dry_run, now)
+        .await
+        .map(|_| ())
+}
+
+/// The `autotag` job once. A dry run writes nothing to Stash and is not recorded as the
+/// slot's run; the report is in the log either way.
+pub async fn autotag(cfg: &Config, dry_run: bool) -> anyhow::Result<()> {
+    Config::require(&cfg.embed_url, "PLAB_EMBED_URL")?;
+    Config::require(&cfg.embed_token_file, "PLAB_EMBED_TOKEN_FILE")?;
+    let endpoint = app::embed_endpoint(cfg)?.expect("both variables are set");
+    let db = app::open_db(cfg)?;
+    let stash = app::stash(cfg);
+    let job = autotag_with(&stash, &endpoint, &db, dry_run);
+    if dry_run {
+        job.await
+    } else {
+        jobs::record(&db, "autotag", job).await
+    }
+}
+
 /// The `prune` job once: Transmission only, no tracker login. A dry run touches no state,
 /// so it never counts as the slot's prune.
 pub async fn prune(cfg: &Config, dry_run: bool) -> anyhow::Result<Vec<(i64, String, String)>> {
@@ -572,6 +623,18 @@ mod tests {
     use crate::db::Db;
     use serde_json::{Value, json};
     use wiremock::{Mock, MockServer, Request, ResponseTemplate, matchers::method};
+
+    #[tokio::test]
+    async fn autotag_requires_embed_url() {
+        let dir = tempfile::tempdir().unwrap();
+        let e = autotag(&cfg(dir.path(), vec![]), true).await.unwrap_err();
+        assert!(e.to_string().contains("PLAB_EMBED_URL"));
+        let url = ("PLAB_EMBED_URL", "https://embed.example".to_string());
+        let e = autotag(&cfg(dir.path(), vec![url]), true)
+            .await
+            .unwrap_err();
+        assert!(e.to_string().contains("PLAB_EMBED_TOKEN_FILE"));
+    }
 
     /// A config over a temp dir: state and legacy dirs never touch a real path.
     fn cfg(dir: &std::path::Path, vars: Vec<(&'static str, String)>) -> Config {

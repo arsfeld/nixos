@@ -1289,7 +1289,7 @@ Opt-in modules that hosts compose by importing them; `nix eval --json .#nixosMod
 
 Host-local modules (see the rule above), under `modules/hosts/`: galactica —
 `backup/rustic.nix`, and under `services/` `pia`, `opencloud`, `home-assistant`,
-`tablet-sync`, `vpn-exit-nodes`, `immich-pixel-sync/`, `plab/` (plab is a Rust daemon in `packages/plab`, with its Svelte app in `packages/plab/ui`), `media-apps`, `media-automation`,
+`tablet-sync`, `vpn-exit-nodes`, `immich-pixel-sync/`, `plab/` (plab is a Rust daemon in `packages/plab`, with its Svelte app in `packages/plab/ui`; daily auto-tagging embeds scene sprites on a Modal endpoint, `just plab::embed-deploy` deploys it, `plab autotag --dry-run` previews a run, and removing a scene's `auto-tagged` tag re-queues it), `media-apps`, `media-automation`,
 `media-streaming`, `home-apps`, `network-tools`, `cylon-bot-voice`, `pia-exits`, `mailflow` (+ `_mailflow/setup.py`, which configures MailFlow through its API: webmail.arsfeld.one; mail.arsfeld.one is basestar's mail record); basestar — `k3s.nix`, `sites/`, `tailscale-exit-node.nix`;
 raider — `docker.nix`, `project-vms.nix`, `codeman.nix`; pegasus — `media-sync.nix`.
 

@@ -16,7 +16,7 @@ use tracing_subscriber::registry::LookupSpan;
 /// Lines kept per job.
 pub const RING: usize = 20;
 /// The jobs page's order; a job not here is never listed.
-pub const ORDER: [&str; 5] = ["identify", "sweep", "refresh", "grab", "prune"];
+pub const ORDER: [&str; 6] = ["identify", "sweep", "autotag", "refresh", "grab", "prune"];
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct Line {
