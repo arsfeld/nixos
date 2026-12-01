@@ -245,6 +245,15 @@ async fn reap_streams(a: &App) -> anyhow::Result<()> {
     }
 }
 
+/// The daemon's embedding endpoint: an unreadable token costs auto-tagging only (logged,
+/// left unscheduled), never the rest of the daemon. `plab autotag` still fails on it.
+fn daemon_embed_endpoint(cfg: &Config) -> Option<crate::autotag::embed::Endpoint> {
+    app::embed_endpoint(cfg).unwrap_or_else(|e| {
+        tracing::error!("autotag: not scheduled: {e:#}");
+        None
+    })
+}
+
 // --- serve ------------------------------------------------------------------------------
 
 /// The daemon: each task under the supervisor until SIGTERM or Ctrl-C.
@@ -264,7 +273,7 @@ pub async fn serve(
         tracing::warn!("closing interrupted job runs: {e:#}");
     }
     // Auto-tagging runs with the sweep, when the embedding endpoint is configured.
-    let autotag_endpoint = app::embed_endpoint(&app.cfg)?;
+    let autotag_endpoint = daemon_embed_endpoint(&app.cfg);
     let autotag_on = autotag_endpoint.is_some();
     // Only the jobs this daemon runs are listed on the jobs page.
     let mon = crate::monitor::global();
@@ -637,6 +646,23 @@ mod tests {
             .await
             .unwrap_err();
         assert!(e.to_string().contains("PLAB_EMBED_TOKEN_FILE"));
+    }
+
+    #[tokio::test]
+    async fn unreadable_embed_token_unschedules_autotag_but_fails_the_command() {
+        let dir = tempfile::tempdir().unwrap();
+        let vars = || {
+            vec![
+                ("PLAB_EMBED_URL", "https://embed.example".to_string()),
+                (
+                    "PLAB_EMBED_TOKEN_FILE",
+                    dir.path().join("missing").display().to_string(),
+                ),
+            ]
+        };
+        assert!(daemon_embed_endpoint(&cfg(dir.path(), vars())).is_none());
+        let e = autotag(&cfg(dir.path(), vars()), true).await.unwrap_err();
+        assert!(format!("{e:#}").contains("PLAB_EMBED_TOKEN_FILE"));
     }
 
     /// A config over a temp dir: state and legacy dirs never touch a real path.
