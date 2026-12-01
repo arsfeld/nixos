@@ -9,6 +9,11 @@ under 16 is dropped; fewer than 16 cells make one clip of 16 indices spread over
 repeats allowed), each clip embedded as a video, the clip embeddings averaged and
 L2-normalized. The token comes from the Modal secret `plab-embed`. Deploy with
 `just plab::embed-deploy`.
+
+The endpoint's URL is not in this (public) repository: its label is `plab-embed-<suffix>`
+with a random suffix from `PLAB_EMBED_LABEL` (sops `plab-embed-label` in raider.yaml), so
+nobody can call it, and keep a GPU container warm, without being told the URL. The bearer
+token still guards it; the label only keeps unauthenticated calls from reaching it at all.
 """
 
 from __future__ import annotations  # the FastAPI annotations below resolve only in the container
@@ -18,12 +23,21 @@ import binascii
 import hmac
 import io
 import os
+import re
 from typing import Annotated
 
 import modal
 
 MODEL = "mistralai/mistral-multimodal-embed-1B"
 FRAMES = 16  # the video encoder is trained on 16-frame clips
+
+# Read where `modal deploy` runs (the recipe exports it) and in the container (it is in the
+# `plab-embed` secret too). A subdomain is `<workspace>--<label>`, at most 63 characters, so
+# the suffix is capped at 40 hex chars.
+_suffix = os.environ.get("PLAB_EMBED_LABEL", "")
+if not re.fullmatch(r"[0-9a-f]{20,40}", _suffix):
+    raise RuntimeError("PLAB_EMBED_LABEL must be 20 to 40 lowercase hex chars")
+LABEL = f"plab-embed-{_suffix}"
 
 app = modal.App("plab-embed")
 hf_cache = modal.Volume.from_name("hf-cache", create_if_missing=True)
@@ -71,7 +85,7 @@ class Embedder:
         if len(self.token) < 32:
             raise RuntimeError("PLAB_EMBED_TOKEN is missing or shorter than 32 chars")
 
-    @modal.fastapi_endpoint(method="POST")
+    @modal.fastapi_endpoint(method="POST", label=LABEL)
     def embed(self, body: dict, authorization: Annotated[str | None, Header()] = None):
         import torch
         from PIL import Image

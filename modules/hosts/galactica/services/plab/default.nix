@@ -93,7 +93,11 @@
         export PLAB_SITE_FILE="''${PLAB_SITE_FILE:-${secrets.plab-site.path}}"
         export PLAB_OPENROUTER_KEY_FILE="''${PLAB_OPENROUTER_KEY_FILE:-${secrets.openrouter-api-key.path}}"
         export PLAB_GRAB_RULES_FILE="''${PLAB_GRAB_RULES_FILE:-${secrets.vault-grab-rules.path}}"
-        export PLAB_EMBED_URL="https://arsfeld--plab-embed-embedder-embed.us-east.modal.run"
+        # The URL is a secret: its random label is what keeps the endpoint uncallable.
+        if [[ -z "''${PLAB_EMBED_URL:-}" ]]; then
+          PLAB_EMBED_URL="$(< ${secrets.plab-embed-url.path})"
+        fi
+        export PLAB_EMBED_URL
         export PLAB_EMBED_TOKEN_FILE="''${PLAB_EMBED_TOKEN_FILE:-${secrets.plab-embed-token.path}}"
         export PLAB_PROWLARR_URL="http://127.0.0.1:9696"
         # Where the browser reaches Stash (the page links downloads to their scenes);
@@ -121,6 +125,7 @@
     sops.secrets.openrouter-api-key.owner = vars.user;
     sops.secrets.vault-grab-rules.owner = vars.user;
     sops.secrets.plab-embed-token.owner = vars.user;
+    sops.secrets.plab-embed-url.owner = vars.user;
 
     environment.systemPackages = [plab];
 
