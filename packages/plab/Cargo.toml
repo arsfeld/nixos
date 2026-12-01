@@ -27,6 +27,7 @@ form_urlencoded = "1"
 url = "2"
 futures = "0.3"
 html-escape = "0.3.0"
+ndarray = "0.16"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }

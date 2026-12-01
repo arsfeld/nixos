@@ -2,6 +2,7 @@ mod albums;
 mod api;
 mod app;
 mod assistant;
+mod autotag;
 mod backends;
 mod candidates;
 mod codedb;
