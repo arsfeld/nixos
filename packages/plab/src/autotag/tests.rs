@@ -8,6 +8,7 @@ use crate::db::{Db, StoredEmbedding};
 use crate::stash::{AutotagStash, Defaults, TagInfo, TagScene};
 
 const DIMS: usize = 8;
+static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 const VTT: &str = "WEBVTT\n\n00:00:00.000 --> 00:00:05.000\nx_sprite.jpg#xywh=0,0,160,90\n";
 
 struct Lcg(u64);
@@ -47,6 +48,11 @@ struct FakeStash {
     created: Mutex<Vec<String>>,
     /// Every `set_tags` fails, as a Stash that rejects the write.
     fail_writes: bool,
+    /// `tag_scenes` calls so far.
+    reads: Mutex<usize>,
+    /// Applied just before the second `tag_scenes` answers: what identify or a person
+    /// changed while the job embedded and trained.
+    meanwhile: Mutex<Vec<TagScene>>,
 }
 
 impl FakeStash {
@@ -100,7 +106,17 @@ impl AutotagStash for FakeStash {
     }
 
     async fn tag_scenes(&self) -> anyhow::Result<Vec<TagScene>> {
-        Ok(self.scenes.lock().unwrap().clone())
+        let mut reads = self.reads.lock().unwrap();
+        *reads += 1;
+        let mut scenes = self.scenes.lock().unwrap();
+        if *reads == 2 {
+            for changed in self.meanwhile.lock().unwrap().drain(..) {
+                if let Some(s) = scenes.iter_mut().find(|s| s.id == changed.id) {
+                    *s = changed;
+                }
+            }
+        }
+        Ok(scenes.clone())
     }
 
     async fn fetch(&self, url: &str) -> anyhow::Result<Vec<u8>> {
@@ -254,7 +270,7 @@ fn ids(v: &[&str]) -> Vec<String> {
 async fn job_tags_gap_scenes() {
     let (stash, embed) = library(210);
     let db = Db::open_in_memory().unwrap();
-    let r = run(&stash, &embed, &db, false, 1).await.unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
     assert_eq!(r.stopped, None);
     assert_eq!(r.embedded, 212);
     assert_eq!(r.embed_failed, 0);
@@ -278,17 +294,66 @@ async fn a_failed_stash_write_is_counted_and_not_recorded() {
     let (mut stash, embed) = library(210);
     stash.fail_writes = true;
     let db = Db::open_in_memory().unwrap();
-    let r = run(&stash, &embed, &db, false, 1).await.unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
     assert_eq!(r.write_failed, 2);
     assert_eq!(r.tagged, 0);
     assert!(db.autotagged().unwrap().is_empty());
 }
 
 #[tokio::test]
+async fn a_failed_record_is_counted_after_the_write() {
+    let (stash, embed) = library(210);
+    let db = Db::open_in_memory().unwrap();
+    db.exec("DROP TABLE autotag").unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
+    assert_eq!(r.record_failed, 2);
+    assert_eq!(r.tagged, 2);
+    assert_eq!(stash.writes().len(), 2);
+}
+
+/// A scene as `library` built it, then changed.
+fn changed(stash: &FakeStash, id: &str, f: impl FnOnce(&mut TagScene)) -> TagScene {
+    let mut s = stash
+        .scenes
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|s| s.id == id)
+        .unwrap()
+        .clone();
+    f(&mut s);
+    s
+}
+
+#[tokio::test]
+async fn a_tag_added_during_the_run_is_kept() {
+    let (stash, embed) = library(210);
+    // Identify writes its marker on g1 while the job embeds and trains.
+    let g1 = changed(&stash, "g1", |s| s.tag_ids.push("50".into()));
+    stash.meanwhile.lock().unwrap().push(g1);
+    let db = Db::open_in_memory().unwrap();
+    run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
+    let marker = stash.marker_id().unwrap();
+    assert_eq!(sorted(stash.written("g1")), ids(&["1", "2", "50", &marker]));
+}
+
+#[tokio::test]
+async fn a_scene_that_stopped_being_a_gap_is_not_written() {
+    let (stash, embed) = library(210);
+    let g2 = changed(&stash, "g2", |s| s.has_stash_id = true);
+    stash.meanwhile.lock().unwrap().push(g2);
+    let db = Db::open_in_memory().unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
+    assert_eq!(r.tagged, 1);
+    assert_eq!(stash.writes().len(), 1);
+    assert!(stash.writes().iter().all(|(s, _)| s != "g2"));
+}
+
+#[tokio::test]
 async fn job_keeps_existing_tags() {
     let (stash, embed) = library(210);
     let db = Db::open_in_memory().unwrap();
-    run(&stash, &embed, &db, false, 1).await.unwrap();
+    run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
     let marker = stash.marker_id().unwrap();
     assert_eq!(sorted(stash.written("g2")), ids(&["1", "99", &marker]));
 }
@@ -297,7 +362,7 @@ async fn job_keeps_existing_tags() {
 async fn job_dry_run_writes_nothing() {
     let (stash, embed) = library(210);
     let db = Db::open_in_memory().unwrap();
-    let r = run(&stash, &embed, &db, true, 1).await.unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, true, 1).await.unwrap();
     assert_eq!(r.tagged, 2);
     assert!(stash.writes().is_empty());
     assert!(db.autotagged().unwrap().is_empty());
@@ -310,7 +375,7 @@ async fn job_dry_run_writes_nothing() {
 async fn job_stops_below_min_training() {
     let (stash, embed) = library(150);
     let db = Db::open_in_memory().unwrap();
-    let r = run(&stash, &embed, &db, false, 1).await.unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
     assert!(r.stopped.is_some());
     assert_eq!(r.training, 150);
     assert_eq!(r.tagged, 0);
@@ -323,7 +388,7 @@ async fn job_fails_when_every_embed_fails() {
     let (stash, mut embed) = library(210);
     embed.fail = true;
     let db = Db::open_in_memory().unwrap();
-    assert!(run(&stash, &embed, &db, false, 1).await.is_err());
+    assert!(run(&stash, &embed, &db, &LOCK, false, 1).await.is_err());
     assert!(stash.writes().is_empty());
     assert!(db.autotagged().unwrap().is_empty());
     assert!(db.embeddings().unwrap().is_empty());
@@ -334,7 +399,7 @@ async fn job_skips_scene_without_cells() {
     let (stash, embed) = library(210);
     stash.add_scene("blank", &[], false, "WEBVTT\n");
     let db = Db::open_in_memory().unwrap();
-    let r = run(&stash, &embed, &db, false, 1).await.unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
     assert_eq!(r.skipped, 1);
     assert_eq!(r.embedded, 212);
     assert!(!embed.calls().contains(&sprite_url("blank")));
@@ -344,11 +409,11 @@ async fn job_skips_scene_without_cells() {
 async fn job_writes_ids_from_this_run() {
     let (stash, embed) = library(210);
     let db = Db::open_in_memory().unwrap();
-    run(&stash, &embed, &db, false, 1).await.unwrap();
+    run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
     stash.rename("1", "open air");
     stash.add_scene("g3", &[], false, VTT);
     embed.set("g3", gap_vector(0.9, -0.9));
-    let r = run(&stash, &embed, &db, false, 2).await.unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, false, 2).await.unwrap();
     assert_eq!(r.embedded, 1);
     assert_eq!(r.tagged, 1);
     let marker = stash.marker_id().unwrap();
@@ -385,7 +450,7 @@ async fn job_reembeds_changed_sprite() {
         .unwrap();
     e.sprite_key = "old_sprite.jpg".into();
     db.put_embedding(&e, 0).unwrap();
-    let r = run(&stash, &embed, &db, true, 1).await.unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, true, 1).await.unwrap();
     assert_eq!(embed.calls(), vec![sprite_url("s5")]);
     assert_eq!(r.embedded, 1);
     let stored = db.embeddings().unwrap();
@@ -400,7 +465,7 @@ async fn job_reembeds_other_model() {
     store_all(&db, &stash, &embed, "old");
     stash.add_scene("g3", &[], false, VTT);
     embed.set("g3", gap_vector(0.9, -0.9));
-    let r = run(&stash, &embed, &db, true, 1).await.unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, true, 1).await.unwrap();
     assert_eq!(r.embedded, 213);
     assert!(db.embeddings().unwrap().iter().all(|e| e.model == "m"));
 }
@@ -410,7 +475,7 @@ async fn job_nothing_to_embed_uses_stored() {
     let (stash, embed) = library(210);
     let db = Db::open_in_memory().unwrap();
     store_all(&db, &stash, &embed, "m");
-    let r = run(&stash, &embed, &db, true, 1).await.unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, true, 1).await.unwrap();
     assert!(embed.calls().is_empty());
     assert_eq!(r.embedded, 0);
     assert_eq!(r.training, 210);
@@ -421,5 +486,5 @@ async fn job_nothing_to_embed_uses_stored() {
 #[allow(dead_code)] // compile-time check only
 fn job_future_is_send(s: &crate::stash::Stash, e: &embed::Endpoint, db: &Db) {
     fn send<T: Send>(_: T) {}
-    send(run(s, e, db, false, 0));
+    send(run(s, e, db, &LOCK, false, 0));
 }

@@ -385,7 +385,7 @@ pub async fn serve(
                         async move {
                             let a: &App = &a;
                             run_periodic(a.db.clone(), "autotag", AUTOTAG, || async {
-                                autotag_with(&a.stash, &endpoint, &a.db, false).await
+                                autotag_with(&a.stash, &endpoint, &a.db, &a.pass_lock, false).await
                             })
                             .await
                         }
@@ -525,12 +525,13 @@ async fn autotag_with(
     stash: &crate::stash::Stash,
     endpoint: &crate::autotag::embed::Endpoint,
     db: &Db,
+    pass_lock: &tokio::sync::Mutex<()>,
     dry_run: bool,
 ) -> anyhow::Result<()> {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
-    crate::autotag::run(stash, endpoint, db, dry_run, now)
+    crate::autotag::run(stash, endpoint, db, pass_lock, dry_run, now)
         .await
         .map(|_| ())
 }
@@ -543,7 +544,10 @@ pub async fn autotag(cfg: &Config, dry_run: bool) -> anyhow::Result<()> {
     let endpoint = app::embed_endpoint(cfg)?.expect("both variables are set");
     let db = app::open_db(cfg)?;
     let stash = app::stash(cfg);
-    let job = autotag_with(&stash, &endpoint, &db, dry_run);
+    // A separate process cannot take the daemon's pass lock: this one guards nothing
+    // beyond the re-read the job does before writing.
+    let pass_lock = tokio::sync::Mutex::new(());
+    let job = autotag_with(&stash, &endpoint, &db, &pass_lock, dry_run);
     if dry_run {
         job.await
     } else {

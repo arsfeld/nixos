@@ -28,14 +28,24 @@ pub struct Report {
     pub tags_written: usize,
     /// Scenes whose Stash write failed; they stay gaps and are tried again next run.
     pub write_failed: usize,
+    /// Scenes written to Stash whose `autotag` row could not be stored: they carry the
+    /// marker, but which of their tags were machine-written is not on record.
+    pub record_failed: usize,
     pub stopped: Option<String>,
 }
 
 /// One run: embed what is missing or stale, train on the tagged library, fill the gaps.
+///
+/// A write replaces a scene's whole tag list, and the first read can be half an hour old by
+/// then, so the gaps are read again under `pass_lock`, the identify passes' lock, and the
+/// lock is held through the writes: tags identify or a person added in the meantime are
+/// kept, and a scene that stopped being a gap is left alone. The daemon passes its own
+/// lock; `plab autotag`, a separate process, cannot reach it and passes a fresh one.
 pub async fn run<S: AutotagStash, E: Embed>(
     stash: &S,
     embed: &E,
     db: &Db,
+    pass_lock: &tokio::sync::Mutex<()>,
     dry_run: bool,
     now: i64,
 ) -> anyhow::Result<Report> {
@@ -128,7 +138,14 @@ pub async fn run<S: AutotagStash, E: Embed>(
         .filter(|(_, v)| v.len() == dim)
         .map(|(k, _)| k.clone())
         .collect();
-    let gaps = select::gaps(&scenes, &vocab, marker_id.as_deref(), &has_vector);
+    // A dry run writes nothing, so it need not wait for an identify pass.
+    let _pass = if dry_run {
+        None
+    } else {
+        Some(pass_lock.lock().await)
+    };
+    let fresh = stash.tag_scenes().await?;
+    let gaps = select::gaps(&fresh, &vocab, marker_id.as_deref(), &has_vector);
     let p = trained
         .model
         .predict(matrix(gaps.iter().map(|s| &vectors[&s.id]), dim)?.view());
@@ -174,13 +191,20 @@ pub async fn run<S: AutotagStash, E: Embed>(
             write_failed += 1;
             continue;
         }
-        db.record_autotag(
+        // The write happened: count it, and a lost row is logged, not the run's end.
+        if let Err(e) = db.record_autotag(
             &scene.id,
             &names,
             f64::from(trained.cutoff),
             trained.cv_precision,
             now,
-        )?;
+        ) {
+            tracing::error!(
+                "autotag: scene {}: written to Stash, but not recorded: {e:#}",
+                scene.id
+            );
+            report.record_failed += 1;
+        }
         report.tagged += 1;
         report.tags_written += names.len();
     }
@@ -205,7 +229,8 @@ fn stop(report: Report, why: String, dry_run: bool) -> Report {
 fn summary(r: &Report, dry_run: bool) {
     tracing::info!(
         "autotag{}: embedded={} embed_failed={} skipped={} training={} vocab={} cutoff={:?} \
-         cv_precision={:?} cv_recall={:?} tagged={} tags_written={} write_failed={} stopped={:?}",
+         cv_precision={:?} cv_recall={:?} tagged={} tags_written={} write_failed={} \
+         record_failed={} stopped={:?}",
         if dry_run { " (dry run)" } else { "" },
         r.embedded,
         r.embed_failed,
@@ -218,6 +243,7 @@ fn summary(r: &Report, dry_run: bool) {
         r.tagged,
         r.tags_written,
         r.write_failed,
+        r.record_failed,
         r.stopped
     );
 }
