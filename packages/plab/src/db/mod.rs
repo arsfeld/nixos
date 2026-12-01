@@ -1,5 +1,6 @@
 mod added;
 mod assistant;
+mod autotag;
 mod deleted;
 mod downloads;
 mod external;
@@ -42,6 +43,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("schema_v10.sql"),
     include_str!("schema_v11.sql"),
     include_str!("schema_v12.sql"),
+    include_str!("schema_v13.sql"),
 ];
 const USER_VERSION: i64 = MIGRATIONS.len() as i64;
 
