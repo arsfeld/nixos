@@ -105,8 +105,9 @@ After the 04:00 identify sweep, clear of the 06:00 refresh and the 07:00 curated
 `plab autotag` runs it once (recorded like any job); `--dry-run` does everything but the
 writes and prints what it would write.
 
-1. Embed every scene with a sprite whose vector is missing or whose sprite changed (sha1 of
-   the sprite bytes differs from the stored one).
+1. Embed every scene with a sprite whose vector is missing or whose sprite changed: the
+   stored `sprite_key` differs from the last path segment of the sprite URL Stash reports
+   (`<oshash>_sprite.jpg`, so it changes with the file). Nothing is downloaded to check.
 2. Build the vocabulary and training set. Fewer than 200 training scenes: stop, write
    nothing, record why.
 3. Train; if no cutoff reaches the target, stop, write nothing, record why.
@@ -127,7 +128,7 @@ if wanted, the tags); the next run treats it as a gap again.
 CREATE TABLE scene_embedding (
     scene_id    TEXT PRIMARY KEY,
     model       TEXT NOT NULL,
-    sprite_sha1 TEXT NOT NULL,
+    sprite_key  TEXT NOT NULL,   -- last path segment of the sprite URL
     vector      BLOB NOT NULL,   -- 1024 little-endian f32
     embedded_at INTEGER NOT NULL
 );
