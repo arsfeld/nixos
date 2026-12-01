@@ -1,5 +1,6 @@
 //! Thin Stash GraphQL client for identify.
 
+mod autotag;
 pub mod de;
 pub mod library;
 pub mod types;
@@ -12,6 +13,8 @@ use anyhow::Context;
 use serde_json::{Value, json};
 
 use crate::http;
+#[allow(unused_imports)] // the auto-tag job is the user
+pub use autotag::{AutotagStash, TagInfo, TagScene};
 pub use types::*;
 
 const SCENE_FIELDS: &str =
@@ -747,7 +750,7 @@ mod tests {
             .mount(&server)
             .await;
         let s = Stash::new(&server.uri(), None);
-        let d = s.defaults().await.unwrap();
+        let d = StashApi::defaults(&s).await.unwrap();
         assert_eq!(
             json!(d),
             json!({"scan": {"scanGenerateCovers": true}, "generate": {},
