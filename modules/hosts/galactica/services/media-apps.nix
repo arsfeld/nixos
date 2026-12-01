@@ -9,8 +9,6 @@
     vars = config.media.config;
     pia = config.constellation.pia;
     mydiaVpnEnv = "/run/mydia/vpn.env";
-    # podman's default bridge gateway, as seen from the mydia container.
-    mydiaGarageProxy = "10.88.0.1:3900";
   in {
     config = lib.mkMerge [
       {
@@ -108,13 +106,14 @@
           # DAC_OVERRIDE: usermod/groupmod edit /etc files and dirs owned by media.
           # FOWNER: precautionary alongside DAC_OVERRIDE.
           # SETUID, SETGID: precautionary (the entrypoint changes the mydia user to PUID/PGID, then ends with `exec su-exec mydia`).
-          # NET_ADMIN, NET_RAW: the built-in VPN's gluetun builds the tunnel, its iptables rules and policy routing.
-          # NET_BIND_SERVICE: gluetun's DNS server listens on 127.0.0.1:53.
+          # NET_ADMIN, NET_RAW: the built-in VPN's gluetun builds the tunnel and its firewall inside the VPN namespace.
+          # SYS_ADMIN: the entrypoint's root loop creates the VPN's network namespace, and vpn-exec (file cap cap_sys_admin) enters it.
+          # SETFCAP: PUID/PGID differ from the image's 1000, so the entrypoint re-applies vpn-exec's file capability after its chgrp.
+          # NET_BIND_SERVICE: gluetun's DNS server listens on 127.0.0.1:53 inside the VPN namespace.
           # KILL: the entrypoint's root loop stops and restarts gluetun.
           #
           # Hardening is applied by hand below because the module's version adds
-          # no-new-privileges, and the built-in torrent engine is a setgid binary
-          # (group mydia-torrent, which the VPN's split tunnel keys on).
+          # no-new-privileges, which would void vpn-exec's file capability.
           container.hardening.enable = false;
           port = 4000;
           image = "ghcr.io/getmydia/mydia:master";
@@ -122,27 +121,18 @@
           container = {
             exposePort = 4000;
             mediaVolumes = true;
-            # Its own network namespace, not the host's: the built-in VPN's
-            # gluetun installs routes and iptables rules in whatever namespace
-            # it runs in, and its control (127.0.0.1:8000) and health (9999)
-            # servers collide with rest-server and stash on the host. It sits
-            # on podman's default bridge (rootful podman has no pasta), so
-            # host services are addressed as host.containers.internal, and
-            # garage, which listens on loopback only, through the proxy below.
-            network = null;
+            # Host networking, the documented exception to "no host networking
+            # for containers": remote access (iroh) needs the host's IPv6
+            # addresses, UPnP/PCP on the router and a single NAT to make direct
+            # connections, and on podman's bridge it was relay-only. The
+            # built-in VPN no longer touches the host namespace: since
+            # getmydia/mydia#1557 gluetun and the tunneled rqbit run in their
+            # own network namespace inside the container (linked out by pasta,
+            # with its kill switch inside that namespace), so host routes,
+            # rules and firewall stay untouched. Host services are reached on
+            # loopback, garage included.
+            network = "host";
             devices = ["/dev/dri:/dev/dri" "/dev/net/tun:/dev/net/tun"];
-            volumes = [
-              # gluetun's own lookups (health check, PIA API) are tunneled,
-              # and its kill switch lets tunneled traffic leave only on lo or
-              # tun0, so podman's bridge resolver (10.88.0.1) is blocked for
-              # them. A public resolver is reached either way: through the
-              # tunnel for gluetun, directly for the rest of mydia. (--dns
-              # only sets aardvark's upstream; resolv.conf stays 10.88.0.1.)
-              "${pkgs.writeText "mydia-resolv.conf" ''
-                nameserver 1.1.1.1
-                nameserver 9.9.9.9
-              ''}:/etc/resolv.conf:ro"
-            ];
             extraOptions = [
               "--cap-drop=ALL"
               "--cap-add=CHOWN"
@@ -150,13 +140,14 @@
               "--cap-add=FOWNER"
               "--cap-add=SETUID"
               "--cap-add=SETGID"
+              "--cap-add=SETFCAP"
               "--cap-add=KILL"
               "--cap-add=NET_ADMIN"
               "--cap-add=NET_RAW"
               "--cap-add=NET_BIND_SERVICE"
+              "--cap-add=SYS_ADMIN"
               # Reaps an OpenVPN child left behind when gluetun restarts.
               "--init"
-              "--sysctl=net.ipv4.conf.all.src_valid_mark=1"
             ];
             environment = {
               PHX_HOST = "mydia.arsfeld.one";
@@ -165,11 +156,12 @@
               MOVIES_PATH = "/media/Movies";
               OIDC_REDIRECT_URI = "https://mydia.arsfeld.one/auth/oidc/callback";
               FLARESOLVERR_ENABLED = "true";
-              FLARESOLVERR_URL = "http://host.containers.internal:8191";
+              FLARESOLVERR_URL = "http://127.0.0.1:8191";
               # The indexers are set in the mydia-env secret with localhost
-              # URLs, which the bridge no longer reaches; these override them.
-              INDEXER_1_BASE_URL = "http://host.containers.internal:9696";
-              INDEXER_2_BASE_URL = "http://host.containers.internal:3333/torznab/";
+              # URLs; these pin IPv4 loopback, where Prowlarr and the
+              # Cardigann bridge listen, since localhost can resolve to ::1.
+              INDEXER_1_BASE_URL = "http://127.0.0.1:9696";
+              INDEXER_2_BASE_URL = "http://127.0.0.1:3333/torznab/";
               ENABLE_REMOTE_ACCESS = "true";
               # Built-in torrent client (rqbit), tunneled through PIA by the
               # image's gluetun. OpenVPN, since gluetun has no PIA WireGuard.
@@ -187,8 +179,8 @@
               MYDIA_VPN_VPN_PORT_FORWARDING = "on";
               # The PIA-confined Transmission (galactica's transmission-vpn.nix),
               # kept behind the built-in client (priority 10) so grabs already
-              # in it finish there. The bridge sends this address out through
-              # the host, where the namespace's DNAT rules apply.
+              # in it finish there. Reached from the host namespace, where the
+              # PIA namespace's DNAT rules apply.
               DOWNLOAD_CLIENT_1_NAME = "transmission";
               DOWNLOAD_CLIENT_1_TYPE = "transmission";
               DOWNLOAD_CLIENT_1_ENABLED = "true";
@@ -202,7 +194,7 @@
               # An extra movies library in S3, served by the local Garage
               # (garage.nix), to test mydia's S3 storage end to end.
               STORAGE_BACKEND_1_NAME = "garage";
-              STORAGE_BACKEND_1_ENDPOINT = "http://${mydiaGarageProxy}";
+              STORAGE_BACKEND_1_ENDPOINT = "http://127.0.0.1:3900";
               STORAGE_BACKEND_1_REGION = "garage";
               STORAGE_BACKEND_1_BUCKET = "mydia";
               STORAGE_BACKEND_1_PATH_STYLE = "true";
@@ -233,26 +225,6 @@
         systemd.tmpfiles.rules = [
           "d ${vars.storageDir}/media/Downloads/mydia 0775 ${vars.user} ${vars.group} -"
         ];
-
-        # Garage's S3 API listens on loopback only; expose it on podman's
-        # bridge gateway, where the mydia container can reach it and the LAN
-        # cannot. FreeBind lets the socket come up before podman0 exists.
-        systemd.sockets.mydia-garage-proxy = {
-          wantedBy = ["sockets.target"];
-          socketConfig = {
-            ListenStream = mydiaGarageProxy;
-            FreeBind = true;
-          };
-        };
-        systemd.services.mydia-garage-proxy = {
-          requires = ["mydia-garage-proxy.socket"];
-          after = ["mydia-garage-proxy.socket"];
-          serviceConfig = {
-            ExecStart = "${config.systemd.package}/lib/systemd/systemd-socket-proxyd 127.0.0.1:3900";
-            DynamicUser = true;
-            PrivateNetwork = false;
-          };
-        };
       }
     ];
   };
