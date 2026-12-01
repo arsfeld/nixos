@@ -13,7 +13,15 @@ embed-deploy:
     env_file="$(mktemp)"
     trap 'rm -f "$env_file"' EXIT
     chmod 600 "$env_file"
-    printf 'PLAB_EMBED_TOKEN=%s\n' "$(sops -d --extract '["plab-embed-token"]' secrets/sops/galactica.yaml)" > "$env_file"
+    # Assigned first so `set -e` sees a failed decrypt; an empty or malformed token would
+    # otherwise be uploaded and the endpoint would answer anyone.
+    token="$(sops -d --extract '["plab-embed-token"]' secrets/sops/galactica.yaml)"
+    if [[ ! "$token" =~ ^[0-9a-f]{64}$ ]]; then
+        echo "plab-embed-token in galactica.yaml is not 64 hex chars; refusing to deploy" >&2
+        exit 1
+    fi
+    printf 'PLAB_EMBED_TOKEN=%s\n' "$token" > "$env_file"
+    unset token
     uvx --with python-dotenv modal==1.7.0 secret create --force plab-embed --from-dotenv "$env_file"
     rm -f "$env_file"
     uvx modal==1.7.0 deploy packages/plab/modal/embed.py

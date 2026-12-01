@@ -53,6 +53,9 @@ with image.imports():  # FastAPI exists only in the image, not where `modal depl
     volumes={"/root/.cache/huggingface": hf_cache},
     secrets=[modal.Secret.from_name("plab-embed")],
     scaledown_window=120,
+    # The token check runs inside the GPU container, so cap the scale-out an unauthenticated
+    # caller could cause; plab's few in-flight requests queue (~1.3 s each when warm).
+    max_containers=1,
 )
 class Embedder:
     @modal.enter()
@@ -63,7 +66,10 @@ class Embedder:
         self.model = AutoModel.from_pretrained(MODEL, trust_remote_code=True, dtype=torch.bfloat16).eval().to("cuda")
         # Sprite cells are ~160 px wide; 224 is the smallest tested size and plenty.
         self.proc = AutoImageProcessor.from_pretrained(MODEL, trust_remote_code=True, size=224)
-        self.token = os.environ["PLAB_EMBED_TOKEN"].encode()
+        # Fail closed: a missing or short token would make the bearer check trivially passable.
+        self.token = os.environ.get("PLAB_EMBED_TOKEN", "").encode()
+        if len(self.token) < 32:
+            raise RuntimeError("PLAB_EMBED_TOKEN is missing or shorter than 32 chars")
 
     @modal.fastapi_endpoint(method="POST")
     def embed(self, body: dict, authorization: Annotated[str | None, Header()] = None):
@@ -71,7 +77,12 @@ class Embedder:
         from PIL import Image
 
         scheme, _, given = (authorization or "").partition(" ")
-        if scheme != "Bearer" or not hmac.compare_digest(given.encode(), self.token):
+        if (
+            scheme != "Bearer"
+            or not given
+            or len(self.token) < 32
+            or not hmac.compare_digest(given.encode(), self.token)
+        ):
             raise HTTPException(status_code=401, detail="unauthorized")
 
         cells = body.get("cells") or []
