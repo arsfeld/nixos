@@ -249,4 +249,67 @@ mod tests {
         let t = train(x.view(), y.view()).expect("separable data meets the target");
         assert!(t.cv_precision >= TARGET_PRECISION && t.cv_recall > 0.5);
     }
+
+    fn matrix(v: &serde_json::Value) -> Array2<f32> {
+        let rows = v.as_array().unwrap();
+        let d = rows[0].as_array().unwrap().len();
+        let flat: Vec<f32> = rows
+            .iter()
+            .flat_map(|r| {
+                r.as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|x| x.as_f64().unwrap() as f32)
+            })
+            .collect();
+        Array2::from_shape_vec((rows.len(), d), flat).unwrap()
+    }
+
+    /// Needs the PoC split written by `poc/parity.py`; run with
+    /// `PLAB_PARITY_JSON=<file> cargo test --release parity_with_sklearn -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn parity_with_sklearn() {
+        let path = std::env::var("PLAB_PARITY_JSON").expect("PLAB_PARITY_JSON");
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        let (x, y) = (matrix(&v["x_train"]), matrix(&v["y_train"]));
+        let (xt, yt) = (matrix(&v["x_test"]), matrix(&v["y_test"]));
+        let started = std::time::Instant::now();
+        let t = train(x.view(), y.view()).expect("cutoff reaches the target");
+        let elapsed = started.elapsed();
+        let p = t.model.predict(xt.view());
+        let (mut sel, mut hits) = (0usize, 0usize);
+        for (&pv, &yv) in p.iter().zip(yt.iter()) {
+            if pv >= t.cutoff {
+                sel += 1;
+                if yv > 0.5 {
+                    hits += 1;
+                }
+            }
+        }
+        let precision = hits as f64 / sel as f64;
+        let recall = hits as f64 / yt.iter().filter(|&&q| q > 0.5).count() as f64;
+        let sk = &v["sk"];
+        let (sp, sr, sc) = (
+            sk["precision"].as_f64().unwrap(),
+            sk["recall"].as_f64().unwrap(),
+            sk["cutoff"].as_f64().unwrap(),
+        );
+        println!(
+            "train wall time {elapsed:?}, train {:?} tags {}",
+            x.dim(),
+            y.ncols()
+        );
+        println!("cv precision {} recall {}", t.cv_precision, t.cv_recall);
+        println!("sklearn precision {sp:.4} recall {sr:.4} cutoff {sc:.3}");
+        println!(
+            "rust    precision {precision:.4} recall {recall:.4} cutoff {:.3}",
+            t.cutoff
+        );
+        assert!(
+            (precision - sp).abs() <= 0.01,
+            "precision {precision} vs {sp}"
+        );
+        assert!((recall - sr).abs() <= 0.01, "recall {recall} vs {sr}");
+    }
 }
