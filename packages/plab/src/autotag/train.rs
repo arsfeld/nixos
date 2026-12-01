@@ -236,11 +236,11 @@ mod tests {
     #[test]
     fn train_returns_none_when_unlearnable() {
         let mut r = Lcg(7);
-        let x = Array2::from_shape_fn((200, 8), |_| r.next());
-        let y = Array2::from_shape_fn((200, 2), |_| if r.next() > 0.0 { 1.0 } else { 0.0 });
-        if let Some(t) = train(x.view(), y.view()) {
-            assert!(t.cv_precision >= TARGET_PRECISION);
-        }
+        let x = Array2::from_shape_fn((300, 8), |_| r.next());
+        // Labels independent of x, ~30% positive: CV precision sits near the
+        // base rate, far below the target, so no cutoff qualifies.
+        let y = Array2::from_shape_fn((300, 1), |_| if r.next() > 0.4 { 1.0 } else { 0.0 });
+        assert!(train(x.view(), y.view()).is_none());
     }
 
     #[test]
