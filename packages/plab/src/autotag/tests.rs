@@ -670,8 +670,13 @@ async fn the_job_never_writes_an_ineligible_tag() {
     add_noisy_tag(&stash);
     let db = Db::open_in_memory().unwrap();
     let r = run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
-    assert!(!stat(&r, "dusk").eligible, "{:?}", stat(&r, "dusk"));
-    assert!(stat(&r, "outdoor").eligible);
+    assert_eq!(
+        stat(&r, "dusk").eligible,
+        Some(false),
+        "{:?}",
+        stat(&r, "dusk")
+    );
+    assert_eq!(stat(&r, "outdoor").eligible, Some(true));
     assert_eq!(r.tagged, 2);
     assert!(
         stash
@@ -680,7 +685,11 @@ async fn the_job_never_writes_an_ineligible_tag() {
             .all(|(_, t)| !t.contains(&"5".to_string()))
     );
     let stored = db.autotag_latest_stats().unwrap();
-    assert!(stored.iter().any(|t| t.name == "dusk" && !t.eligible));
+    assert!(
+        stored
+            .iter()
+            .any(|t| t.name == "dusk" && t.eligible == Some(false))
+    );
     assert!(
         db.autotag_rows()
             .unwrap()

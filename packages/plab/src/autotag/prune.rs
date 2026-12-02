@@ -46,6 +46,8 @@ pub async fn prune<S: AutotagStash>(
     let tags = stash.tags().await?;
     let scenes = stash.tag_scenes().await?;
     let defaults = stash.defaults().await?;
+    // The job trains on the model its endpoint reports; with no embedding here, the most
+    // common stored model stands in (the same one unless a model change is half re-embedded).
     let stored = db.embeddings()?;
     let vectors = stored_vectors(db, most_common_model(stored.iter()).as_deref())?;
     let mut report = Report::default();

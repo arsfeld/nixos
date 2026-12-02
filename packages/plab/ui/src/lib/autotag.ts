@@ -4,6 +4,7 @@ import type { AutotagScene, AutotagTag, AutotagTagStat, ServerEvent } from './ty
 
 export interface Totals {
   scenes: number;
+  /** Written and not pruned. */
   written: number;
   removed: number;
   /** Taken back by a prune (not counted as removed). */
@@ -12,20 +13,20 @@ export interface Totals {
   share: number | null;
 }
 
-/** Scenes tagged, tags written, and how many of those were removed by hand. */
+/** Scenes tagged, tags written (pruned ones apart), and how many were removed by hand. */
 export function totals(scenes: AutotagScene[]): Totals {
   let written = 0;
   let removed = 0;
   let pruned = 0;
   for (const s of scenes) {
-    written += s.tags.length;
-    removed += s.tags.filter((t) => t.removed).length;
     pruned += s.tags.filter((t) => t.pruned).length;
+    written += s.tags.filter((t) => !t.pruned).length;
+    removed += s.tags.filter((t) => t.removed).length;
   }
   return { scenes: scenes.length, written, removed, pruned, share: written ? removed / written : null };
 }
 
-export type TagKey = 'name' | 'written' | 'removed' | 'precision' | 'recall' | 'support' | 'eligible';
+export type TagKey = 'name' | 'written' | 'removed' | 'pruned' | 'precision' | 'recall' | 'support' | 'eligible';
 
 /** A column's value as a number (eligible counts as 1), null when absent. */
 const value = (t: AutotagTagStat, key: Exclude<TagKey, 'name'>): number | null => {

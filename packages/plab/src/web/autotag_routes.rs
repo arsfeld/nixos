@@ -88,10 +88,13 @@ struct TagStatDto {
     precision: Option<f64>,
     recall: Option<f64>,
     /// Whether the job writes it now (its own CV precision clears the floor); None when the
-    /// newest trained run did not train it.
+    /// newest trained run did not train it, or was recorded before the floor existed.
     eligible: Option<bool>,
+    /// Written and not pruned.
     written: usize,
     removed: usize,
+    /// Taken back by a prune.
+    pruned: usize,
 }
 
 #[derive(Serialize)]
@@ -132,12 +135,19 @@ fn written_tags(row: &AutotagRow, found: Option<&LibScene>) -> Vec<WrittenTagDto
             removed: found.is_some_and(|s| !s.tags.iter().any(|t| &t.name == name)),
             pruned: false,
         })
-        .chain(row.pruned.iter().map(|name| WrittenTagDto {
-            name: name.clone(),
-            score: score(name),
-            removed: false,
-            pruned: true,
-        }))
+        // A name pruned and written again by a later run (it became eligible) shows once,
+        // as written.
+        .chain(
+            row.pruned
+                .iter()
+                .filter(|n| !row.tags.contains(n))
+                .map(|name| WrittenTagDto {
+                    name: name.clone(),
+                    score: score(name),
+                    removed: false,
+                    pruned: true,
+                }),
+        )
         .collect()
 }
 
@@ -145,36 +155,38 @@ fn tag_stats(
     latest: Vec<crate::autotag::TagStat>,
     scenes: &[Vec<WrittenTagDto>],
 ) -> Vec<TagStatDto> {
-    let mut counts: HashMap<&str, (usize, usize)> = HashMap::new();
+    let mut counts: HashMap<&str, (usize, usize, usize)> = HashMap::new();
     let mut order: Vec<&str> = vec![];
     for t in scenes.iter().flatten() {
         let c = counts.entry(&t.name).or_insert_with(|| {
             order.push(&t.name);
-            (0, 0)
+            (0, 0, 0)
         });
-        c.0 += 1;
+        c.0 += usize::from(!t.pruned);
         c.1 += usize::from(t.removed);
+        c.2 += usize::from(t.pruned);
     }
-    let count = |name: &str| counts.get(name).copied().unwrap_or((0, 0));
+    let count = |name: &str| counts.get(name).copied().unwrap_or((0, 0, 0));
     let mut out: Vec<TagStatDto> = latest
         .iter()
         .map(|s| {
-            let (written, removed) = count(&s.name);
+            let (written, removed, pruned) = count(&s.name);
             TagStatDto {
                 tag_id: Some(s.tag_id.clone()),
                 name: s.name.clone(),
                 support: Some(s.support),
                 precision: s.precision,
                 recall: Some(s.recall),
-                eligible: Some(s.eligible),
+                eligible: s.eligible,
                 written,
                 removed,
+                pruned,
             }
         })
         .collect();
     for name in order {
         if latest.iter().all(|s| s.name != name) {
-            let (written, removed) = count(name);
+            let (written, removed, pruned) = count(name);
             out.push(TagStatDto {
                 tag_id: None,
                 name: name.to_string(),
@@ -184,6 +196,7 @@ fn tag_stats(
                 eligible: None,
                 written,
                 removed,
+                pruned,
             });
         }
     }
@@ -242,4 +255,27 @@ pub async fn autotag<B: Backends>(st: &WebState<B>) -> Response<Body> {
         scenes,
         error,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_pruned_then_written_again_shows_once_as_written() {
+        let row = AutotagRow {
+            scene_id: "a".into(),
+            tags: vec!["outdoor".into()],
+            scores: None,
+            run_id: Some(2),
+            written_at: 30,
+            pruned: vec!["outdoor".into(), "dusk".into()],
+            pruned_at: Some(20),
+        };
+        let got: Vec<(String, bool)> = written_tags(&row, None)
+            .into_iter()
+            .map(|t| (t.name, t.pruned))
+            .collect();
+        assert_eq!(got, vec![("outdoor".into(), false), ("dusk".into(), true)]);
+    }
 }

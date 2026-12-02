@@ -49,10 +49,10 @@ pub struct TagStat {
     /// None when the tag is never predicted at the cutoff.
     pub precision: Option<f64>,
     pub recall: f64,
-    /// Whether the job writes it (`train::TagCv::eligible`); false in runs recorded before
+    /// Whether the job writes it (`train::TagCv::eligible`); None in runs recorded before
     /// the precision floor existed.
     #[serde(default)]
-    pub eligible: bool,
+    pub eligible: Option<bool>,
 }
 
 /// One run: embed what is missing or stale, train on the tagged library, fill the gaps.
@@ -329,7 +329,7 @@ async fn learn(
             support: cv.support,
             precision: cv.precision,
             recall: cv.recall,
-            eligible: cv.eligible,
+            eligible: Some(cv.eligible),
         })
         .collect();
     Ok(Ok(Learned {

@@ -574,11 +574,19 @@ pub async fn autotag_prune(cfg: &Config, dry_run: bool) -> anyhow::Result<()> {
         if let Some(why) = r.stopped {
             anyhow::bail!("nothing pruned: {why}");
         }
+        // Unlike the daily job, a prune is a one-off whose rows are its only audit trail, and
+        // a re-run cannot repair a lost row (the tag is already off the scene): either
+        // failure fails the recorded run.
         anyhow::ensure!(
             r.write_failed == 0,
             "{} of {} scene writes failed",
             r.write_failed,
             r.scenes + r.write_failed
+        );
+        anyhow::ensure!(
+            r.record_failed == 0,
+            "{} scenes pruned in Stash but not recorded",
+            r.record_failed
         );
         Ok(())
     };

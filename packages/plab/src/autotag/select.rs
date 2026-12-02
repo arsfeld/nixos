@@ -102,7 +102,10 @@ pub struct PrunePlan {
 /// carries. Tags the scene had before auto-tagging or got by hand are never in `written`,
 /// so never touched. None when there is nothing to remove, or the scene no longer carries
 /// the marker (a person asked for it to be re-tagged; it is not ours to edit). `ids` maps
-/// tag names to their current ids.
+/// tag names to their current ids. The marker goes only when every other written name
+/// resolves to a current tag the scene no longer carries: a name Stash no longer has (a
+/// renamed tag) may still be on the scene, and dropping the marker would leave it
+/// unattributable to the job.
 pub fn prune_plan(
     scene: &TagScene,
     written: &[String],
@@ -125,7 +128,7 @@ pub fn prune_plan(
     if pruned.is_empty() {
         return None;
     }
-    let marker_removed = kept.is_empty();
+    let marker_removed = kept.is_empty() && written.iter().all(|n| ids.contains_key(n));
     let tag_ids = scene
         .tag_ids
         .iter()
@@ -315,5 +318,19 @@ mod tests {
         assert_eq!(plan(&["M"], &["dusk"]), None);
         // A written name Stash no longer has (renamed or deleted) is never matched.
         assert_eq!(plan(&["7", "M"], &["fog"]), None);
+    }
+
+    #[test]
+    fn prune_keeps_the_marker_while_a_renamed_written_tag_may_remain() {
+        // `fog` was written, then renamed in Stash (now id 7 under another name), still on
+        // the scene: dusk goes, the marker stays.
+        assert_eq!(
+            plan(&["7", "5", "M"], &["fog", "dusk"]),
+            Some(PrunePlan {
+                pruned: names(&["dusk"]),
+                tag_ids: names(&["7", "M"]),
+                marker_removed: false,
+            })
+        );
     }
 }

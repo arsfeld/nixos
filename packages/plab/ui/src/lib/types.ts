@@ -298,8 +298,11 @@ export interface AutotagTagStat {
   recall: number | null;
   /** Whether the job writes it now (its own CV precision clears the floor). */
   eligible: boolean | null;
+  /** Written and not pruned. */
   written: number;
   removed: number;
+  /** Taken back by a prune. */
+  pruned: number;
 }
 
 export interface AutotagTag {

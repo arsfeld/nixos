@@ -30,6 +30,7 @@
     ['eligible', 'Eligible'],
     ['written', 'Written'],
     ['removed', 'Removed by hand'],
+    ['pruned', 'Pruned'],
     ['precision', 'CV precision'],
     ['recall', 'CV recall'],
     ['support', 'Support'],
@@ -146,6 +147,7 @@
                   <td class={[t.eligible === false && 'text-base-content/50']} title="written by the job: own CV precision at least 70%, predicted at least 5 times">{yesNo(t.eligible)}</td>
                   <td>{t.written}</td>
                   <td>{t.removed}</td>
+                  <td>{t.pruned}</td>
                   <td>{pct(t.precision)}</td>
                   <td>{pct(t.recall)}</td>
                   <td>{t.support ?? '–'}</td>

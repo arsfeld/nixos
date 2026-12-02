@@ -18,7 +18,7 @@ it('totals scenes, written tags and the share removed by hand', () => {
 
 it('counts pruned tags apart from those removed by hand', () => {
   const t = totals([scene('a', [['outdoor', false], ['dusk', false, true], ['night', true]])]);
-  expect(t).toEqual({ scenes: 1, written: 3, removed: 1, pruned: 1, share: 1 / 3 });
+  expect(t).toEqual({ scenes: 1, written: 2, removed: 1, pruned: 1, share: 0.5 });
 });
 
 it('styles pruned, removed and kept pills apart', () => {
@@ -52,6 +52,7 @@ const stat = (
   eligible,
   written,
   removed,
+  pruned: 0,
 });
 
 it('sorts tags by a column, nulls last either way, ties by name', () => {

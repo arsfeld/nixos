@@ -147,9 +147,15 @@ impl Db {
         let scores = serde_json::to_string(&scores)?;
         self.with(|c| {
             c.execute(
-                "INSERT OR REPLACE INTO autotag
+                // An upsert, not a replace: a scene re-tagged after a prune keeps the record
+                // of what was pruned from it.
+                "INSERT INTO autotag
                    (scene_id, tags, cutoff, cv_precision, written_at, run_id, scores)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT(scene_id) DO UPDATE SET tags = excluded.tags,
+                   cutoff = excluded.cutoff, cv_precision = excluded.cv_precision,
+                   written_at = excluded.written_at, run_id = excluded.run_id,
+                   scores = excluded.scores",
                 params![scene_id, names, cutoff, cv_precision, now, run_id, scores],
             )?;
             Ok(())
@@ -349,7 +355,7 @@ mod tests {
             support: 12,
             precision,
             recall: 0.25,
-            eligible: precision.is_some_and(|p| p >= 0.7),
+            eligible: Some(precision.is_some_and(|p| p >= 0.7)),
         }
     }
 
@@ -491,6 +497,33 @@ mod tests {
         // Scores of pruned tags are kept, for the page.
         assert_eq!(row.scores.as_ref().unwrap().len(), 3);
         assert!(db.prune_autotag("missing", &["dusk".into()], 1).is_err());
+    }
+
+    #[test]
+    fn stats_recorded_before_the_floor_have_no_eligibility() {
+        let db = Db::open_in_memory().unwrap();
+        let id = db.save_autotag_run(None, 1, &Report::default()).unwrap();
+        db.exec(&format!(
+            "UPDATE autotag_run SET tag_stats = '[{{\"tag_id\": \"1\", \"name\": \"outdoor\", \
+             \"support\": 12, \"precision\": 0.8, \"recall\": 0.25}}]' WHERE id = {id}"
+        ))
+        .unwrap();
+        assert_eq!(db.autotag_latest_stats().unwrap()[0].eligible, None);
+    }
+
+    #[test]
+    fn a_retag_after_a_prune_keeps_the_pruned_record() {
+        let db = Db::open_in_memory().unwrap();
+        db.record_autotag("7", &[("dusk".into(), 0.5)], 0.4, 0.7, 1, 1)
+            .unwrap();
+        db.prune_autotag("7", &["dusk".into()], 20).unwrap();
+        db.record_autotag("7", &[("outdoor".into(), 0.8)], 0.45, 0.72, 2, 30)
+            .unwrap();
+        let row = &db.autotag_rows().unwrap()[0];
+        assert_eq!(row.tags, ["outdoor"]);
+        assert_eq!((row.run_id, row.written_at), (Some(2), 30));
+        assert_eq!(row.pruned, ["dusk"]);
+        assert_eq!(row.pruned_at, Some(20));
     }
 
     #[test]
