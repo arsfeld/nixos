@@ -226,7 +226,6 @@ async fn tag_library<S: AutotagStash, E: Embed>(
         .model
         .predict(matrix(gaps.iter().map(|s| &vectors[&s.id]), dim)?.view());
     let mut marker: Option<Option<String>> = None;
-    let mut write_failed = 0usize;
     for (i, scene) in gaps.iter().enumerate() {
         let predicted: Vec<(&TagInfo, f32)> = labels
             .iter()
@@ -263,6 +262,9 @@ async fn tag_library<S: AutotagStash, E: Embed>(
             }
         }
         // The run's row exists before its first write, so every written scene names it.
+        // When it cannot be inserted the run fails here, before writing anything: tags
+        // written with no record of the run that wrote them cannot be audited, which is
+        // worse than skipping a day (the gaps are tried again at the next slot).
         let run_id = match progress.run_id {
             Some(id) => id,
             None => *progress
@@ -271,7 +273,7 @@ async fn tag_library<S: AutotagStash, E: Embed>(
         };
         if let Err(e) = stash.set_tags(&scene.id, &ids).await {
             tracing::warn!("autotag: scene {}: Stash write failed: {e:#}", scene.id);
-            write_failed += 1;
+            report.write_failed += 1;
             continue;
         }
         // The write happened: count it, and a lost row is logged, not the run's end.
@@ -296,7 +298,6 @@ async fn tag_library<S: AutotagStash, E: Embed>(
         report.tagged += 1;
         report.tags_written += names.len();
     }
-    report.write_failed = write_failed;
     summary(report, dry_run);
     Ok(())
 }

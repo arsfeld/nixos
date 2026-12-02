@@ -197,7 +197,9 @@ pub async fn autotag<B: Backends>(st: &WebState<B>) -> Response<Body> {
         (None, Some("Stash is not configured".to_string()))
     };
     let web = st.stash_web_url.as_deref();
-    let lookup = |id: &str| found.as_ref().and_then(|f| f.iter().find(|s| s.id == id));
+    let by_id: HashMap<&str, &LibScene> =
+        found.iter().flatten().map(|s| (s.id.as_str(), s)).collect();
+    let lookup = |id: &str| by_id.get(id).copied();
     let tags: Vec<Vec<WrittenTagDto>> = rows
         .iter()
         .map(|r| written_tags(r, lookup(&r.scene_id)))

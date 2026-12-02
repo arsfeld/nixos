@@ -2281,8 +2281,8 @@ async fn autotag_marks_tags_removed_in_stash_and_scenes_deleted_from_it() {
     assert_eq!(
         scenes[0]["tags"],
         json!([
-            {"name": "outdoor", "score": 0.8999999761581421, "removed": false},
-            {"name": "night", "score": 0.6000000238418579, "removed": true}
+            {"name": "outdoor", "score": 0.9, "removed": false},
+            {"name": "night", "score": 0.6, "removed": true}
         ])
     );
     // Deleted from Stash: listed without a scene, nothing marked removed.

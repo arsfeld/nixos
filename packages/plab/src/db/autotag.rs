@@ -63,6 +63,11 @@ pub struct StoredEmbedding {
     pub vector: Vec<f32>,
 }
 
+/// Four decimals: an f32 probability widened to f64 carries noise digits (0.8999999761…).
+fn round4(x: f64) -> f64 {
+    (x * 10_000.0).round() / 10_000.0
+}
+
 fn to_bytes(v: &[f32]) -> Vec<u8> {
     v.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
@@ -132,7 +137,7 @@ impl Db {
         let names: Vec<&str> = tags.iter().map(|(n, _)| n.as_str()).collect();
         let scores: BTreeMap<&str, f64> = tags
             .iter()
-            .map(|(n, p)| (n.as_str(), f64::from(*p)))
+            .map(|(n, p)| (n.as_str(), round4(f64::from(*p))))
             .collect();
         let names = serde_json::to_string(&names)?;
         let scores = serde_json::to_string(&scores)?;
@@ -375,7 +380,7 @@ mod tests {
         .unwrap();
         db.record_autotag(
             "new",
-            &[("outdoor".into(), 0.75), ("night".into(), 0.5)],
+            &[("outdoor".into(), 0.75), ("night".into(), 0.123456)],
             0.4,
             0.7,
             9,
@@ -390,7 +395,7 @@ mod tests {
                     scene_id: "new".into(),
                     tags: vec!["outdoor".into(), "night".into()],
                     scores: Some(BTreeMap::from([
-                        ("night".into(), 0.5),
+                        ("night".into(), 0.1235),
                         ("outdoor".into(), 0.75)
                     ])),
                     run_id: Some(9),

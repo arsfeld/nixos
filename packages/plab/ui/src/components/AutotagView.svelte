@@ -47,7 +47,13 @@
     limit = PAGE;
   }
 
-  const when = (t: number) => new Date(t * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const when = (t: number) =>
+    new Date(t * 1000).toLocaleString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
   const cutoff = (c: number | null) => (c === null ? '–' : c.toFixed(3));
 </script>
 

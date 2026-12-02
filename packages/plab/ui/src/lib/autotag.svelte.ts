@@ -7,7 +7,8 @@ class Autotag {
   data = $state<AutotagReply | null>(null);
   error = $state('');
   private latest = new Latest<'load'>();
-  /** When the autotag job's latest run finished, as the last job event said. */
+  /** When the autotag job's latest run finished, as the last job event said; undefined
+   * until one arrives, so the first event only sets it (the page loads on mount). */
   private finished: number | null | undefined = undefined;
 
   async load() {
@@ -29,7 +30,7 @@ class Autotag {
     if (f === undefined) return;
     const before = this.finished;
     this.finished = f;
-    if (shown && f !== null && f !== before) void this.load();
+    if (shown && before !== undefined && f !== null && f !== before) void this.load();
   }
 }
 

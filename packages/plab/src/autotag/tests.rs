@@ -526,7 +526,7 @@ async fn written_rows_carry_the_run_and_scores() {
             sorted(row.tags.clone())
         );
         assert!(
-            scores.values().all(|&p| p >= cutoff - 1e-6 && p <= 1.0),
+            scores.values().all(|&p| p >= cutoff - 1e-4 && p <= 1.0),
             "{scores:?}"
         );
     }
@@ -572,6 +572,25 @@ async fn a_run_failing_after_embedding_is_recorded_with_the_error() {
         runs[0].report.stopped.as_deref(),
         Some("Stash: connection refused")
     );
+}
+
+#[tokio::test]
+async fn a_run_whose_row_cannot_be_stored_writes_nothing() {
+    let (stash, embed) = library(210);
+    let db = Db::open_in_memory().unwrap();
+    db.exec("DROP TABLE autotag_run").unwrap();
+    assert!(run(&stash, &embed, &db, &LOCK, false, 1).await.is_err());
+    assert!(stash.writes().is_empty());
+    assert!(db.autotagged().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn failed_writes_are_counted_in_the_run_row() {
+    let (mut stash, embed) = library(210);
+    stash.fail_writes = true;
+    let db = Db::open_in_memory().unwrap();
+    run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
+    assert_eq!(db.autotag_runs(30).unwrap()[0].report.write_failed, 2);
 }
 
 /// The scheduler spawns the job, so its future must be `Send` with the real clients.
