@@ -1,6 +1,7 @@
 //! The auto-tag job: embed sprites, train on the tagged library, fill the gaps.
 
 pub mod embed;
+pub mod prune;
 pub mod select;
 pub mod train;
 
@@ -8,12 +9,13 @@ use std::collections::{HashMap, HashSet};
 
 use anyhow::Context;
 use futures::stream::{self, StreamExt};
-use ndarray::Array2;
+use ndarray::{Array2, ArrayView1};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{Db, StoredEmbedding};
-use crate::stash::{AutotagStash, TagInfo, TagScene};
+use crate::stash::{AutotagStash, Defaults, TagInfo, TagScene};
 use embed::Embed;
+pub use prune::prune;
 
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Report {
@@ -47,6 +49,10 @@ pub struct TagStat {
     /// None when the tag is never predicted at the cutoff.
     pub precision: Option<f64>,
     pub recall: f64,
+    /// Whether the job writes it (`train::TagCv::eligible`); false in runs recorded before
+    /// the precision floor existed.
+    #[serde(default)]
+    pub eligible: bool,
 }
 
 /// One run: embed what is missing or stale, train on the tagged library, fill the gaps.
@@ -117,97 +123,21 @@ async fn tag_library<S: AutotagStash, E: Embed>(
     let report = &mut progress.report;
 
     let model = embed_library(stash, embed, db, &scenes, now, report).await?;
-    let vectors: HashMap<String, Vec<f32>> = db
-        .embeddings()?
-        .into_iter()
-        .filter(|e| model.as_deref().is_none_or(|m| e.model == m))
-        .map(|e| (e.scene_id, e.vector))
-        .collect();
-
-    // Identify's skip tags are tag ids; exclude them by the names they carry now.
-    let skip = defaults.skip_tags();
-    let mut excluded: HashSet<String> = tags
-        .iter()
-        .filter(|t| skip.contains(&t.id))
-        .map(|t| t.name.clone())
-        .chain(skip.iter().cloned())
-        .collect();
-    excluded.insert(crate::identify::LLM_TAG.to_string());
-    excluded.insert(select::MARKER.to_string());
-    let vocab = select::vocabulary(&tags, &scenes, &excluded);
-    let marker_id = tags
-        .iter()
-        .find(|t| t.name == select::MARKER)
-        .map(|t| t.id.clone());
-
-    let mut rows: Vec<&TagScene> = select::training(&scenes, &vocab, marker_id.as_deref())
-        .into_iter()
-        .filter(|s| vectors.contains_key(&s.id))
-        .collect();
-    let dim = rows.first().map_or(0, |s| vectors[&s.id].len());
-    rows.retain(|s| vectors[&s.id].len() == dim);
-    report.training = rows.len();
-    // A column needs positives to be learned at all.
-    let labels: Vec<&TagInfo> = vocab
-        .iter()
-        .filter(|t| rows.iter().filter(|s| s.tag_ids.contains(&t.id)).count() >= MIN_POSITIVES)
-        .collect();
-    report.vocab = labels.len();
-
-    if rows.len() < select::MIN_TRAINING {
-        stop(
-            report,
-            format!(
-                "{} training scenes, need {}",
-                rows.len(),
-                select::MIN_TRAINING
-            ),
-            dry_run,
-        );
-        return Ok(());
-    }
-    if labels.is_empty() {
-        stop(
-            report,
-            format!("no tag on {MIN_POSITIVES} training scenes"),
-            dry_run,
-        );
-        return Ok(());
-    }
-
-    let x = matrix(rows.iter().map(|s| &vectors[&s.id]), dim)?;
-    let mut y = Array2::<f32>::zeros((rows.len(), labels.len()));
-    for (i, s) in rows.iter().enumerate() {
-        for (j, t) in labels.iter().enumerate() {
-            if s.tag_ids.contains(&t.id) {
-                y[[i, j]] = 1.0;
-            }
+    let vectors = stored_vectors(db, model.as_deref())?;
+    let learned = match learn(&tags, &scenes, &defaults, &vectors, report).await? {
+        Ok(l) => l,
+        Err(why) => {
+            stop(report, why, dry_run);
+            return Ok(());
         }
-    }
-    let Some(trained) =
-        tokio::task::spawn_blocking(move || train::train(x.view(), y.view())).await?
-    else {
-        stop(
-            report,
-            format!("no cutoff reaches precision {}", train::TARGET_PRECISION),
-            dry_run,
-        );
-        return Ok(());
     };
-    report.cutoff = Some(trained.cutoff);
-    report.cv_precision = Some(trained.cv_precision);
-    report.cv_recall = Some(trained.cv_recall);
-    report.tag_stats = labels
-        .iter()
-        .zip(&trained.per_tag)
-        .map(|(t, cv)| TagStat {
-            tag_id: t.id.clone(),
-            name: t.name.clone(),
-            support: cv.support,
-            precision: cv.precision,
-            recall: cv.recall,
-        })
-        .collect();
+    let Learned {
+        vocab,
+        marker_id,
+        labels,
+        dim,
+        trained,
+    } = learned;
 
     let has_vector: HashSet<String> = vectors
         .iter()
@@ -227,12 +157,8 @@ async fn tag_library<S: AutotagStash, E: Embed>(
         .predict(matrix(gaps.iter().map(|s| &vectors[&s.id]), dim)?.view());
     let mut marker: Option<Option<String>> = None;
     for (i, scene) in gaps.iter().enumerate() {
-        let predicted: Vec<(&TagInfo, f32)> = labels
-            .iter()
-            .enumerate()
-            .filter(|(j, t)| p[[i, *j]] >= trained.cutoff && !scene.tag_ids.contains(&t.id))
-            .map(|(j, t)| (*t, p[[i, j]]))
-            .collect();
+        let predicted = eligible_predictions(p.row(i), &labels, &trained, scene);
+        // Nothing eligible clears the cutoff: the scene stays a gap for the next run.
         if predicted.is_empty() {
             continue;
         }
@@ -300,6 +226,138 @@ async fn tag_library<S: AutotagStash, E: Embed>(
     }
     summary(report, dry_run);
     Ok(())
+}
+
+/// Stored vectors from `model` (every stored vector when the model is unknown).
+fn stored_vectors(db: &Db, model: Option<&str>) -> anyhow::Result<HashMap<String, Vec<f32>>> {
+    Ok(db
+        .embeddings()?
+        .into_iter()
+        .filter(|e| model.is_none_or(|m| e.model == m))
+        .map(|e| (e.scene_id, e.vector))
+        .collect())
+}
+
+/// What one training pass learned.
+struct Learned {
+    vocab: Vec<TagInfo>,
+    marker_id: Option<String>,
+    /// The trained columns, in column order.
+    labels: Vec<TagInfo>,
+    dim: usize,
+    trained: train::Trained,
+}
+
+/// Builds the vocabulary and the training set from what Stash returned and trains on
+/// them, filling the report's training numbers and per-tag stats. `Ok(Err(why))` when the
+/// run must stop without writing.
+async fn learn(
+    tags: &[TagInfo],
+    scenes: &[TagScene],
+    defaults: &Defaults,
+    vectors: &HashMap<String, Vec<f32>>,
+    report: &mut Report,
+) -> anyhow::Result<Result<Learned, String>> {
+    // Identify's skip tags are tag ids; exclude them by the names they carry now.
+    let skip = defaults.skip_tags();
+    let mut excluded: HashSet<String> = tags
+        .iter()
+        .filter(|t| skip.contains(&t.id))
+        .map(|t| t.name.clone())
+        .chain(skip.iter().cloned())
+        .collect();
+    excluded.insert(crate::identify::LLM_TAG.to_string());
+    excluded.insert(select::MARKER.to_string());
+    let vocab = select::vocabulary(tags, scenes, &excluded);
+    let marker_id = tags
+        .iter()
+        .find(|t| t.name == select::MARKER)
+        .map(|t| t.id.clone());
+
+    let mut rows: Vec<&TagScene> = select::training(scenes, &vocab, marker_id.as_deref())
+        .into_iter()
+        .filter(|s| vectors.contains_key(&s.id))
+        .collect();
+    let dim = rows.first().map_or(0, |s| vectors[&s.id].len());
+    rows.retain(|s| vectors[&s.id].len() == dim);
+    report.training = rows.len();
+    // A column needs positives to be learned at all.
+    let labels: Vec<TagInfo> = vocab
+        .iter()
+        .filter(|t| rows.iter().filter(|s| s.tag_ids.contains(&t.id)).count() >= MIN_POSITIVES)
+        .cloned()
+        .collect();
+    report.vocab = labels.len();
+
+    if rows.len() < select::MIN_TRAINING {
+        return Ok(Err(format!(
+            "{} training scenes, need {}",
+            rows.len(),
+            select::MIN_TRAINING
+        )));
+    }
+    if labels.is_empty() {
+        return Ok(Err(format!("no tag on {MIN_POSITIVES} training scenes")));
+    }
+
+    let x = matrix(rows.iter().map(|s| &vectors[&s.id]), dim)?;
+    let mut y = Array2::<f32>::zeros((rows.len(), labels.len()));
+    for (i, s) in rows.iter().enumerate() {
+        for (j, t) in labels.iter().enumerate() {
+            if s.tag_ids.contains(&t.id) {
+                y[[i, j]] = 1.0;
+            }
+        }
+    }
+    let Some(trained) =
+        tokio::task::spawn_blocking(move || train::train(x.view(), y.view())).await?
+    else {
+        return Ok(Err(format!(
+            "no cutoff reaches precision {}",
+            train::TARGET_PRECISION
+        )));
+    };
+    report.cutoff = Some(trained.cutoff);
+    report.cv_precision = Some(trained.cv_precision);
+    report.cv_recall = Some(trained.cv_recall);
+    report.tag_stats = labels
+        .iter()
+        .zip(&trained.per_tag)
+        .map(|(t, cv)| TagStat {
+            tag_id: t.id.clone(),
+            name: t.name.clone(),
+            support: cv.support,
+            precision: cv.precision,
+            recall: cv.recall,
+            eligible: cv.eligible,
+        })
+        .collect();
+    Ok(Ok(Learned {
+        vocab,
+        marker_id,
+        labels,
+        dim,
+        trained,
+    }))
+}
+
+/// The tags to write on `scene` from its probabilities `p` (one per label): eligible, at
+/// or above the cutoff, and not already on the scene; each with its probability.
+fn eligible_predictions<'a>(
+    p: ArrayView1<f32>,
+    labels: &'a [TagInfo],
+    trained: &train::Trained,
+    scene: &TagScene,
+) -> Vec<(&'a TagInfo, f32)> {
+    labels
+        .iter()
+        .zip(&trained.per_tag)
+        .zip(p.iter().copied())
+        .filter(|((t, cv), pv)| {
+            cv.eligible && *pv >= trained.cutoff && !scene.tag_ids.contains(&t.id)
+        })
+        .map(|((t, _), pv)| (t, pv))
+        .collect()
 }
 
 /// Columns with fewer positives among the training rows are not trained.

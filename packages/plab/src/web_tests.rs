@@ -2240,25 +2240,42 @@ async fn autotag_marks_tags_removed_in_stash_and_scenes_deleted_from_it() {
         cutoff: Some(0.5),
         tagged: 2,
         tags_written: 3,
-        tag_stats: vec![crate::autotag::TagStat {
-            tag_id: "1".into(),
-            name: "outdoor".into(),
-            support: 40,
-            precision: Some(0.8),
-            recall: 0.4,
-        }],
+        tag_stats: vec![
+            crate::autotag::TagStat {
+                tag_id: "1".into(),
+                name: "outdoor".into(),
+                support: 40,
+                precision: Some(0.8),
+                recall: 0.4,
+                eligible: true,
+            },
+            crate::autotag::TagStat {
+                tag_id: "5".into(),
+                name: "dusk".into(),
+                support: 30,
+                precision: Some(0.4),
+                recall: 0.2,
+                eligible: false,
+            },
+        ],
         ..Default::default()
     };
     let run = db.save_autotag_run(None, 500, &report).unwrap();
     db.record_autotag(
         "a",
-        &[("outdoor".into(), 0.9), ("night".into(), 0.6)],
+        &[
+            ("outdoor".into(), 0.9),
+            ("night".into(), 0.6),
+            ("dusk".into(), 0.55),
+        ],
         0.5,
         0.7,
         run,
         300,
     )
     .unwrap();
+    // dusk fell under the precision floor and was pruned (Stash no longer has it on `a`).
+    db.prune_autotag("a", &["dusk".into()], 400).unwrap();
     db.record_autotag("gone", &[("outdoor".into(), 0.7)], 0.5, 0.7, run, 200)
         .unwrap();
     // Written before v14: no run, no scores.
@@ -2281,8 +2298,9 @@ async fn autotag_marks_tags_removed_in_stash_and_scenes_deleted_from_it() {
     assert_eq!(
         scenes[0]["tags"],
         json!([
-            {"name": "outdoor", "score": 0.9, "removed": false},
-            {"name": "night", "score": 0.6, "removed": true}
+            {"name": "outdoor", "score": 0.9, "removed": false, "pruned": false},
+            {"name": "night", "score": 0.6, "removed": true, "pruned": false},
+            {"name": "dusk", "score": 0.55, "removed": false, "pruned": true}
         ])
     );
     // Deleted from Stash: listed without a scene, nothing marked removed.
@@ -2293,17 +2311,19 @@ async fn autotag_marks_tags_removed_in_stash_and_scenes_deleted_from_it() {
     assert!(scenes[2]["runId"].is_null());
     assert_eq!(
         scenes[2]["tags"],
-        json!([{"name": "indoor", "score": null, "removed": false}])
+        json!([{"name": "indoor", "score": null, "removed": false, "pruned": false}])
     );
     assert_eq!(
         v["tagStats"],
         json!([
             {"tagId": "1", "name": "outdoor", "support": 40, "precision": 0.8, "recall": 0.4,
-             "written": 2, "removed": 0},
+             "eligible": true, "written": 2, "removed": 0},
+            {"tagId": "5", "name": "dusk", "support": 30, "precision": 0.4, "recall": 0.2,
+             "eligible": false, "written": 1, "removed": 0},
             {"tagId": null, "name": "night", "support": null, "precision": null, "recall": null,
-             "written": 1, "removed": 1},
+             "eligible": null, "written": 1, "removed": 1},
             {"tagId": null, "name": "indoor", "support": null, "precision": null, "recall": null,
-             "written": 1, "removed": 0}
+             "eligible": null, "written": 1, "removed": 0}
         ])
     );
 }

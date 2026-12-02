@@ -86,6 +86,60 @@ pub fn gaps<'a>(
         .collect()
 }
 
+/// What pruning does to one auto-tagged scene.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PrunePlan {
+    /// Names of the tags removed: auto-written, now ineligible, and still on the scene.
+    pub pruned: Vec<String>,
+    /// The scene's whole tag list after the removal.
+    pub tag_ids: Vec<String>,
+    /// No auto-written tag is left on the scene, so the marker goes too.
+    pub marker_removed: bool,
+}
+
+/// The removal for one scene, from a fresh read of it: of `written` (the names its
+/// `autotag` row says the job wrote), the ones in `ineligible` that the scene still
+/// carries. Tags the scene had before auto-tagging or got by hand are never in `written`,
+/// so never touched. None when there is nothing to remove, or the scene no longer carries
+/// the marker (a person asked for it to be re-tagged; it is not ours to edit). `ids` maps
+/// tag names to their current ids.
+pub fn prune_plan(
+    scene: &TagScene,
+    written: &[String],
+    ineligible: &HashSet<String>,
+    ids: &HashMap<String, String>,
+    marker_id: &str,
+) -> Option<PrunePlan> {
+    if !scene.tag_ids.iter().any(|t| t == marker_id) {
+        return None;
+    }
+    // Auto-written names still on the scene, with their ids.
+    let on_scene: Vec<(&String, &String)> = written
+        .iter()
+        .filter_map(|n| Some((n, ids.get(n)?)))
+        .filter(|(_, id)| scene.tag_ids.contains(id))
+        .collect();
+    let (pruned, kept): (Vec<_>, Vec<_>) = on_scene
+        .into_iter()
+        .partition(|(n, _)| ineligible.contains(*n));
+    if pruned.is_empty() {
+        return None;
+    }
+    let marker_removed = kept.is_empty();
+    let tag_ids = scene
+        .tag_ids
+        .iter()
+        .filter(|t| !pruned.iter().any(|(_, id)| id == t))
+        .filter(|t| !(marker_removed && *t == marker_id))
+        .cloned()
+        .collect();
+    Some(PrunePlan {
+        pruned: pruned.into_iter().map(|(n, _)| n.clone()).collect(),
+        tag_ids,
+        marker_removed,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,5 +249,71 @@ mod tests {
             .map(|s| s.id.as_str())
             .collect();
         assert_eq!(g, ["ok"]);
+    }
+
+    fn names(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    /// Tag ids: 1 outdoor, 5 dusk, 6 rain (both ineligible now), 99 pre-existing, 3 by
+    /// hand, M the marker.
+    fn plan(scene_tags: &[&str], written: &[&str]) -> Option<PrunePlan> {
+        let ineligible: HashSet<String> = names(&["dusk", "rain"]).into_iter().collect();
+        let ids: HashMap<String, String> = [("outdoor", "1"), ("dusk", "5"), ("rain", "6")]
+            .iter()
+            .map(|(n, i)| (n.to_string(), i.to_string()))
+            .collect();
+        prune_plan(
+            &scene("s", scene_tags),
+            &names(written),
+            &ineligible,
+            &ids,
+            "M",
+        )
+    }
+
+    #[test]
+    fn prune_removes_only_written_ineligible_tags_still_on_the_scene() {
+        // Pre-existing 99 and hand-added 3 stay; dusk goes; outdoor (eligible) stays.
+        assert_eq!(
+            plan(&["99", "1", "5", "3", "M"], &["outdoor", "dusk"]),
+            Some(PrunePlan {
+                pruned: names(&["dusk"]),
+                tag_ids: names(&["99", "1", "3", "M"]),
+                marker_removed: false,
+            })
+        );
+        // rain was written but removed by hand already: only dusk is pruned.
+        assert_eq!(
+            plan(&["5", "1", "M"], &["outdoor", "dusk", "rain"])
+                .unwrap()
+                .pruned,
+            names(&["dusk"])
+        );
+    }
+
+    #[test]
+    fn prune_drops_the_marker_when_nothing_written_remains() {
+        // outdoor was written but removed by hand: nothing auto-written is left after dusk.
+        assert_eq!(
+            plan(&["99", "5", "3", "M"], &["outdoor", "dusk"]),
+            Some(PrunePlan {
+                pruned: names(&["dusk"]),
+                tag_ids: names(&["99", "3"]),
+                marker_removed: true,
+            })
+        );
+    }
+
+    #[test]
+    fn prune_leaves_hand_tags_unmarked_scenes_and_nothing_to_do() {
+        // dusk on the scene by hand (not in the row): untouched.
+        assert_eq!(plan(&["1", "5", "M"], &["outdoor"]), None);
+        // The marker was removed: not an auto-tagged scene any more.
+        assert_eq!(plan(&["5", "1"], &["outdoor", "dusk"]), None);
+        // Every ineligible written tag is already gone: no write, marker kept.
+        assert_eq!(plan(&["M"], &["dusk"]), None);
+        // A written name Stash no longer has (renamed or deleted) is never matched.
+        assert_eq!(plan(&["7", "M"], &["fog"]), None);
     }
 }

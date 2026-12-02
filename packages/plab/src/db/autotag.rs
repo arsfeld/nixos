@@ -19,10 +19,14 @@ pub struct AutotagRun {
 #[derive(Debug, Clone, PartialEq)]
 pub struct AutotagRow {
     pub scene_id: String,
+    /// Written and not pruned.
     pub tags: Vec<String>,
     pub scores: Option<BTreeMap<String, f64>>,
     pub run_id: Option<i64>,
     pub written_at: i64,
+    /// Written, then removed by `plab autotag --prune`; empty until a prune touched the row.
+    pub pruned: Vec<String>,
+    pub pruned_at: Option<i64>,
 }
 
 const RUN_COLUMNS: &str = "id, finished_at, embedded, embed_failed, skipped, training, vocab, \
@@ -156,31 +160,75 @@ impl Db {
     pub fn autotag_rows(&self) -> Result<Vec<AutotagRow>> {
         let raw = self.with(|c| {
             let mut s = c.prepare(
-                "SELECT scene_id, tags, scores, run_id, written_at FROM autotag
-                 ORDER BY written_at DESC, scene_id",
+                "SELECT scene_id, tags, scores, run_id, written_at, pruned, pruned_at
+                 FROM autotag ORDER BY written_at DESC, scene_id",
             )?;
             let rows = s.query_map([], |r| {
                 Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, String>(1)?,
-                    r.get::<_, Option<String>>(2)?,
-                    r.get::<_, Option<i64>>(3)?,
-                    r.get::<_, i64>(4)?,
+                    (
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                        r.get::<_, Option<i64>>(3)?,
+                        r.get::<_, i64>(4)?,
+                    ),
+                    (r.get::<_, Option<String>>(5)?, r.get::<_, Option<i64>>(6)?),
                 ))
             })?;
             all(rows)
         })?;
         raw.into_iter()
-            .map(|(scene_id, tags, scores, run_id, written_at)| {
-                Ok(AutotagRow {
-                    scene_id,
-                    tags: serde_json::from_str(&tags)?,
-                    scores: scores.map(|s| serde_json::from_str(&s)).transpose()?,
-                    run_id,
-                    written_at,
-                })
-            })
+            .map(
+                |((scene_id, tags, scores, run_id, written_at), (pruned, pruned_at))| {
+                    Ok(AutotagRow {
+                        scene_id,
+                        tags: serde_json::from_str(&tags)?,
+                        scores: scores.map(|s| serde_json::from_str(&s)).transpose()?,
+                        run_id,
+                        written_at,
+                        pruned: pruned
+                            .map(|p| serde_json::from_str(&p))
+                            .transpose()?
+                            .unwrap_or_default(),
+                        pruned_at,
+                    })
+                },
+            )
             .collect()
+    }
+
+    /// Moves `names` from the scene's written `tags` to its `pruned` list, stamped `now`.
+    pub fn prune_autotag(&self, scene_id: &str, names: &[String], now: i64) -> Result<()> {
+        self.with(|c| {
+            let tx = c.transaction()?;
+            let (tags, pruned): (String, Option<String>) = tx.query_row(
+                "SELECT tags, pruned FROM autotag WHERE scene_id = ?1",
+                [scene_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            let mut tags: Vec<String> = serde_json::from_str(&tags)?;
+            let mut pruned: Vec<String> = match pruned {
+                Some(p) => serde_json::from_str(&p)?,
+                None => vec![],
+            };
+            tags.retain(|t| !names.contains(t));
+            for n in names {
+                if !pruned.contains(n) {
+                    pruned.push(n.clone());
+                }
+            }
+            tx.execute(
+                "UPDATE autotag SET tags = ?2, pruned = ?3, pruned_at = ?4 WHERE scene_id = ?1",
+                params![
+                    scene_id,
+                    serde_json::to_string(&tags)?,
+                    serde_json::to_string(&pruned)?,
+                    now
+                ],
+            )?;
+            tx.commit()?;
+            Ok(())
+        })
     }
 
     /// Store a run: a new row when `id` is None, else that row replaced. Returns its id.
@@ -301,6 +349,7 @@ mod tests {
             support: 12,
             precision,
             recall: 0.25,
+            eligible: precision.is_some_and(|p| p >= 0.7),
         }
     }
 
@@ -400,6 +449,8 @@ mod tests {
                     ])),
                     run_id: Some(9),
                     written_at: 10,
+                    pruned: vec![],
+                    pruned_at: None,
                 },
                 AutotagRow {
                     scene_id: "old".into(),
@@ -407,8 +458,67 @@ mod tests {
                     scores: None,
                     run_id: None,
                     written_at: 5,
+                    pruned: vec![],
+                    pruned_at: None,
                 },
             ]
         );
+    }
+
+    #[test]
+    fn prune_moves_names_from_tags_to_pruned() {
+        let db = Db::open_in_memory().unwrap();
+        db.record_autotag(
+            "7",
+            &[
+                ("outdoor".into(), 0.9),
+                ("dusk".into(), 0.5),
+                ("rain".into(), 0.6),
+            ],
+            0.4,
+            0.7,
+            1,
+            1,
+        )
+        .unwrap();
+        db.prune_autotag("7", &["dusk".into()], 20).unwrap();
+        db.prune_autotag("7", &["rain".into(), "dusk".into()], 30)
+            .unwrap();
+        let row = &db.autotag_rows().unwrap()[0];
+        assert_eq!(row.tags, ["outdoor"]);
+        assert_eq!(row.pruned, ["dusk", "rain"]);
+        assert_eq!(row.pruned_at, Some(30));
+        // Scores of pruned tags are kept, for the page.
+        assert_eq!(row.scores.as_ref().unwrap().len(), 3);
+        assert!(db.prune_autotag("missing", &["dusk".into()], 1).is_err());
+    }
+
+    #[test]
+    fn a_v14_autotag_row_migrates() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("v14.db");
+        {
+            let c = rusqlite::Connection::open(&path).unwrap();
+            for m in &super::super::MIGRATIONS[..14] {
+                c.execute_batch(m).unwrap();
+            }
+            c.execute(
+                "INSERT INTO autotag (scene_id, tags, cutoff, cv_precision, written_at, run_id, scores)
+                 VALUES ('a', '[\"outdoor\"]', 0.4, 0.66, 5, 2, '{\"outdoor\": 0.5}')",
+                [],
+            )
+            .unwrap();
+            c.pragma_update(None, "user_version", 14).unwrap();
+        }
+        let db = Db::open(&path).unwrap();
+        assert_eq!(db.user_version().unwrap(), 15);
+        let rows = db.autotag_rows().unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].tags, ["outdoor"]);
+        assert_eq!(rows[0].run_id, Some(2));
+        assert!(rows[0].pruned.is_empty());
+        assert_eq!(rows[0].pruned_at, None);
+        db.prune_autotag("a", &["outdoor".into()], 9).unwrap();
+        assert_eq!(db.autotag_rows().unwrap()[0].pruned, ["outdoor"]);
     }
 }

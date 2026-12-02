@@ -558,6 +558,37 @@ pub async fn autotag(cfg: &Config, dry_run: bool) -> anyhow::Result<()> {
     }
 }
 
+/// `plab autotag --prune`: take back the auto-written tags now under the per-tag precision
+/// floor. Needs no embed endpoint: it trains on the stored vectors. Recorded as the job
+/// run `autotag-prune`, except a dry run, which writes nothing anywhere.
+pub async fn autotag_prune(cfg: &Config, dry_run: bool) -> anyhow::Result<()> {
+    let db = app::open_db(cfg)?;
+    let stash = app::stash(cfg);
+    // As for `plab autotag`: a separate process cannot take the daemon's pass lock.
+    let pass_lock = tokio::sync::Mutex::new(());
+    let job = async {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64);
+        let r = crate::autotag::prune(&stash, &db, &pass_lock, dry_run, now).await?;
+        if let Some(why) = r.stopped {
+            anyhow::bail!("nothing pruned: {why}");
+        }
+        anyhow::ensure!(
+            r.write_failed == 0,
+            "{} of {} scene writes failed",
+            r.write_failed,
+            r.scenes + r.write_failed
+        );
+        Ok(())
+    };
+    if dry_run {
+        job.await
+    } else {
+        jobs::record(&db, "autotag-prune", job).await
+    }
+}
+
 /// The `prune` job once: Transmission only, no tracker login. A dry run touches no state,
 /// so it never counts as the slot's prune.
 pub async fn prune(cfg: &Config, dry_run: bool) -> anyhow::Result<Vec<(i64, String, String)>> {
@@ -785,6 +816,26 @@ mod tests {
         let c = cfg(dir.path(), vec![("PLAB_DOWNLOAD_DIR", "/v".into())]);
         let e = prune(&c, true).await.unwrap_err();
         assert_eq!(e.to_string(), "PLAB_TRANSMISSION_URL is not set");
+    }
+
+    #[tokio::test]
+    async fn autotag_prune_records_a_run_except_when_dry() {
+        let dir = tempfile::tempdir().unwrap();
+        // An unreachable Stash: the prune fails at its first read, writing nothing.
+        let c = cfg(
+            dir.path(),
+            vec![("PLAB_STASH_URL", "http://127.0.0.1:1/graphql".into())],
+        );
+        assert!(autotag_prune(&c, true).await.is_err());
+        let db = app::open_db(&c).unwrap();
+        assert!(db.job_history("autotag-prune", 10).unwrap().is_empty());
+        drop(db);
+        assert!(autotag_prune(&c, false).await.is_err());
+        let db = app::open_db(&c).unwrap();
+        let runs = db.job_history("autotag-prune", 10).unwrap();
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].ok, Some(false));
+        assert!(db.job_history("autotag", 10).unwrap().is_empty());
     }
 
     #[tokio::test]

@@ -6,6 +6,11 @@ use ndarray::{Array1, Array2, ArrayView2, Axis};
 pub const C: f64 = 0.01;
 pub const TARGET_PRECISION: f64 = 0.65;
 pub const FOLDS: usize = 5;
+/// A tag is written only when its own CV precision at the cutoff reaches this
+/// (spec addendum 2026-12-02: one floor for every tag).
+pub const TAG_PRECISION_FLOOR: f64 = 0.7;
+/// ... and it was predicted at least this often, so that precision means something.
+pub const TAG_MIN_PREDICTED: usize = 5;
 
 /// A fitted model for all tags at once.
 pub struct Model {
@@ -29,13 +34,18 @@ pub struct Trained {
 pub struct TagCv {
     /// Positives among the training rows.
     pub support: usize,
+    /// Rows predicted at the cutoff.
+    pub predicted: usize,
     /// None when the column is never predicted at the cutoff.
     pub precision: Option<f64>,
     pub recall: f64,
+    /// Predicted at least `TAG_MIN_PREDICTED` times with precision at least
+    /// `TAG_PRECISION_FLOOR`: the job writes eligible tags only.
+    pub eligible: bool,
 }
 
-/// Per-column support, precision and recall of probabilities `p` against labels `y` at
-/// `cutoff`. A column with no positives has recall 0.
+/// Per-column support, precision, recall and eligibility of probabilities `p` against
+/// labels `y` at `cutoff`. A column with no positives has recall 0.
 pub fn per_tag(y: ArrayView2<f32>, p: ArrayView2<f32>, cutoff: f32) -> Vec<TagCv> {
     (0..y.ncols())
         .map(|j| {
@@ -48,14 +58,18 @@ pub fn per_tag(y: ArrayView2<f32>, p: ArrayView2<f32>, cutoff: f32) -> Vec<TagCv
                     hits += usize::from(positive);
                 }
             }
+            let precision = (selected > 0).then(|| hits as f64 / selected as f64);
             TagCv {
                 support,
-                precision: (selected > 0).then(|| hits as f64 / selected as f64),
+                predicted: selected,
+                precision,
                 recall: if support == 0 {
                     0.0
                 } else {
                     hits as f64 / support as f64
                 },
+                eligible: selected >= TAG_MIN_PREDICTED
+                    && precision.is_some_and(|p| p >= TAG_PRECISION_FLOOR),
             }
         })
         .collect()
@@ -281,13 +295,17 @@ mod tests {
             vec![
                 TagCv {
                     support: 2,
+                    predicted: 2,
                     precision: Some(0.5),
-                    recall: 0.5
+                    recall: 0.5,
+                    eligible: false,
                 },
                 TagCv {
                     support: 2,
+                    predicted: 1,
                     precision: Some(1.0),
-                    recall: 0.5
+                    recall: 0.5,
+                    eligible: false,
                 },
             ]
         );
@@ -297,16 +315,48 @@ mod tests {
             vec![
                 TagCv {
                     support: 2,
+                    predicted: 0,
                     precision: None,
-                    recall: 0.0
+                    recall: 0.0,
+                    eligible: false,
                 },
                 TagCv {
                     support: 2,
+                    predicted: 0,
                     precision: None,
-                    recall: 0.0
+                    recall: 0.0,
+                    eligible: false,
                 },
             ]
         );
+    }
+
+    /// Column 0: 5 of 7 predicted rows positive (0.714, eligible). Column 1: 7 of 10
+    /// (exactly 0.7, eligible). Column 2: 6 of 9 (0.667, under the floor). Column 3: 4 of 4
+    /// (precision 1, but predicted under 5 times).
+    #[test]
+    fn eligibility_needs_the_floor_and_enough_predictions() {
+        let col = |pos: usize, neg: usize| -> Vec<(f32, f32)> {
+            let mut v = vec![(1.0f32, 0.9f32); pos];
+            v.extend(vec![(0.0, 0.9); neg]);
+            v
+        };
+        let cols = [col(5, 2), col(7, 3), col(6, 3), col(4, 0)];
+        let n = cols.iter().map(Vec::len).max().unwrap() + 2;
+        let mut y = Array2::<f32>::zeros((n, cols.len()));
+        let mut p = Array2::<f32>::zeros((n, cols.len()));
+        for (j, c) in cols.iter().enumerate() {
+            for (i, &(yv, pv)) in c.iter().enumerate() {
+                y[[i, j]] = yv;
+                p[[i, j]] = pv;
+            }
+        }
+        // An unpredicted positive in every column, so recall is not 1.
+        y.row_mut(n - 1).fill(1.0);
+        let t = per_tag(y.view(), p.view(), 0.5);
+        let got: Vec<(usize, bool)> = t.iter().map(|c| (c.predicted, c.eligible)).collect();
+        assert_eq!(got, vec![(7, true), (10, true), (9, false), (4, false)]);
+        assert_eq!(t[3].precision, Some(1.0));
     }
 
     #[test]

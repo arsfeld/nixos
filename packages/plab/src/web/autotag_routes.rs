@@ -1,6 +1,8 @@
 //! The auto-tag page's data (`/api/autotag`): the job's runs, per-tag quality, and the
-//! scenes it tagged, each written tag marked when it was later removed by hand in Stash.
-//! Design: docs/superpowers/specs/2026-12-02-plab-autotag-page-design.md.
+//! scenes it tagged, each written tag marked when it was later removed by hand in Stash or
+//! pruned under the per-tag precision floor.
+//! Design: docs/superpowers/specs/2026-12-02-plab-autotag-page-design.md, and the addendum
+//! of docs/superpowers/specs/2026-12-01-plab-autotag-design.md.
 
 use std::collections::HashMap;
 
@@ -85,6 +87,9 @@ struct TagStatDto {
     support: Option<usize>,
     precision: Option<f64>,
     recall: Option<f64>,
+    /// Whether the job writes it now (its own CV precision clears the floor); None when the
+    /// newest trained run did not train it.
+    eligible: Option<bool>,
     written: usize,
     removed: usize,
 }
@@ -109,19 +114,30 @@ struct WrittenTagDto {
     score: Option<f64>,
     /// The scene no longer carries the tag in Stash (or the tag is gone from Stash).
     removed: bool,
+    /// Taken back by `plab autotag --prune` for falling under the precision floor (never
+    /// also `removed`).
+    pruned: bool,
 }
 
 /// Each row's tags, marked removed when its scene (found in Stash) no longer carries a tag
 /// by that name. A scene Stash does not have, or every scene when Stash could not be
-/// asked (`found` None), has nothing marked.
+/// asked (`found` None), has nothing marked. Pruned tags follow, marked pruned.
 fn written_tags(row: &AutotagRow, found: Option<&LibScene>) -> Vec<WrittenTagDto> {
+    let score = |name: &String| row.scores.as_ref().and_then(|s| s.get(name).copied());
     row.tags
         .iter()
         .map(|name| WrittenTagDto {
             name: name.clone(),
-            score: row.scores.as_ref().and_then(|s| s.get(name).copied()),
+            score: score(name),
             removed: found.is_some_and(|s| !s.tags.iter().any(|t| &t.name == name)),
+            pruned: false,
         })
+        .chain(row.pruned.iter().map(|name| WrittenTagDto {
+            name: name.clone(),
+            score: score(name),
+            removed: false,
+            pruned: true,
+        }))
         .collect()
 }
 
@@ -150,6 +166,7 @@ fn tag_stats(
                 support: Some(s.support),
                 precision: s.precision,
                 recall: Some(s.recall),
+                eligible: Some(s.eligible),
                 written,
                 removed,
             }
@@ -164,6 +181,7 @@ fn tag_stats(
                 support: None,
                 precision: None,
                 recall: None,
+                eligible: None,
                 written,
                 removed,
             });
