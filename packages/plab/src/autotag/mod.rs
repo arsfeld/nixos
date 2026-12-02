@@ -69,8 +69,9 @@ pub struct TagStat {
 /// A write replaces a scene's whole tag list, and the first read can be half an hour old by
 /// then, so the scenes are read again under `pass_lock`, the identify passes' lock, and the
 /// lock is held through the writes: tags identify or a person added in the meantime are
-/// kept, and a scene that stopped being a gap (or lost its marker) is left alone. The daemon passes its own
-/// lock; `plab autotag`, a separate process, cannot reach it and passes a fresh one.
+/// kept, and a scene that stopped being a gap (or lost its marker) is left alone. The daemon
+/// passes its own lock; `plab autotag`, a separate process, cannot reach it and passes a
+/// fresh one.
 pub async fn run<S: AutotagStash, E: Embed>(
     stash: &S,
     embed: &E,

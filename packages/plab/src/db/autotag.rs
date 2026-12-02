@@ -205,8 +205,9 @@ impl Db {
 
     /// A top-up of an auto-tagged scene by run `run_id`: `tags` appended to its written
     /// `tags` (each once), their scores merged in, the row stamped with the run and `now`.
-    /// `pruned` is left as it is, so a pruned name written again is listed in both, and
-    /// shown as written. The row's cutoff and CV precision stay those it was created with.
+    /// A pruned name written again moves back: out of `pruned` (and `pruned_at` cleared once
+    /// `pruned` is empty), into `tags`. The row's cutoff and CV precision stay those it was
+    /// created with.
     pub fn append_autotag(
         &self,
         scene_id: &str,
@@ -216,11 +217,18 @@ impl Db {
     ) -> Result<()> {
         self.with(|c| {
             let tx = c.transaction()?;
-            let (names, scores): (String, Option<String>) = tx.query_row(
-                "SELECT tags, scores FROM autotag WHERE scene_id = ?1",
+            let (names, scores, pruned, pruned_at): (
+                String,
+                Option<String>,
+                Option<String>,
+                Option<i64>,
+            ) = tx.query_row(
+                "SELECT tags, scores, pruned, pruned_at FROM autotag WHERE scene_id = ?1",
                 [scene_id],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
             )?;
+            let mut pruned: Option<Vec<String>> =
+                pruned.map(|p| serde_json::from_str(&p)).transpose()?;
             let mut names: Vec<String> = serde_json::from_str(&names)?;
             let mut scores: BTreeMap<String, f64> = match scores {
                 Some(s) => serde_json::from_str(&s)?,
@@ -231,16 +239,28 @@ impl Db {
                     names.push(n.clone());
                 }
                 scores.insert(n.clone(), round4(f64::from(*p)));
+                if let Some(pr) = pruned.as_mut() {
+                    pr.retain(|x| x != n);
+                }
             }
+            let pruned_at = pruned
+                .as_ref()
+                .is_some_and(|p| !p.is_empty())
+                .then_some(pruned_at)
+                .flatten();
+            let pruned = pruned.map(|p| serde_json::to_string(&p)).transpose()?;
             tx.execute(
-                "UPDATE autotag SET tags = ?2, scores = ?3, run_id = ?4, written_at = ?5
+                "UPDATE autotag SET tags = ?2, scores = ?3, run_id = ?4, written_at = ?5,
+                   pruned = ?6, pruned_at = ?7
                  WHERE scene_id = ?1",
                 params![
                     scene_id,
                     serde_json::to_string(&names)?,
                     serde_json::to_string(&scores)?,
                     run_id,
-                    now
+                    now,
+                    pruned,
+                    pruned_at
                 ],
             )?;
             tx.commit()?;
@@ -556,23 +576,29 @@ mod tests {
     }
 
     #[test]
-    fn append_adds_names_merges_scores_and_keeps_pruned() {
+    fn append_adds_names_merges_scores_and_moves_pruned_names_back() {
         let db = Db::open_in_memory().unwrap();
         db.record_autotag(
             "7",
-            &[("outdoor".into(), 0.9), ("dusk".into(), 0.5)],
+            &[
+                ("outdoor".into(), 0.9),
+                ("dusk".into(), 0.5),
+                ("rain".into(), 0.5),
+            ],
             0.4,
             0.7,
             1,
             1,
         )
         .unwrap();
-        db.prune_autotag("7", &["dusk".into()], 20).unwrap();
+        db.prune_autotag("7", &["dusk".into(), "rain".into()], 20)
+            .unwrap();
         db.append_autotag("7", &[("night".into(), 0.8), ("dusk".into(), 0.75)], 2, 30)
             .unwrap();
         let row = &db.autotag_rows().unwrap()[0];
         assert_eq!(row.tags, ["outdoor", "night", "dusk"]);
-        assert_eq!(row.pruned, ["dusk"]);
+        // dusk moved back; rain is still pruned, so the stamp stays.
+        assert_eq!(row.pruned, ["rain"]);
         assert_eq!(row.pruned_at, Some(20));
         assert_eq!((row.run_id, row.written_at), (Some(2), 30));
         assert_eq!(
@@ -580,9 +606,17 @@ mod tests {
             BTreeMap::from([
                 ("dusk".into(), 0.75),
                 ("night".into(), 0.8),
-                ("outdoor".into(), 0.9)
+                ("outdoor".into(), 0.9),
+                ("rain".into(), 0.5)
             ])
         );
+        // The last pruned name written again: nothing pruned, no stamp.
+        db.append_autotag("7", &[("rain".into(), 0.72)], 3, 40)
+            .unwrap();
+        let row = &db.autotag_rows().unwrap()[0];
+        assert_eq!(row.tags, ["outdoor", "night", "dusk", "rain"]);
+        assert!(row.pruned.is_empty());
+        assert_eq!(row.pruned_at, None);
         assert!(db.append_autotag("missing", &[], 2, 30).is_err());
     }
 

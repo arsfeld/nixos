@@ -969,11 +969,9 @@ async fn top_up_may_re_add_a_pruned_tag_now_eligible() {
     assert_eq!(sorted(stash.written("t3")), ids(&["1", "2", M]));
     let t3 = row(&db, "t3");
     assert_eq!(t3.tags, ["night", "outdoor"]);
-    // The prune stays on record; the page shows the name once, as written.
-    assert_eq!(
-        (t3.pruned, t3.pruned_at),
-        (vec!["outdoor".to_string()], Some(2))
-    );
+    // Moved back out of `pruned`; nothing else was pruned, so the stamp goes too.
+    assert!(t3.pruned.is_empty());
+    assert_eq!(t3.pruned_at, None);
 }
 
 #[tokio::test]
