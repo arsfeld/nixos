@@ -221,6 +221,7 @@ impl Fx {
             sources_file: None,
             assistant: None,
             stash: None,
+            autotag_enabled: false,
         };
         setup(dir.path(), &mut state);
         Fx {
@@ -2208,4 +2209,113 @@ async fn recent_leaves_out_deleted_scenes() {
         .map(|s| s["id"].as_str().unwrap().to_string())
         .collect();
     assert_eq!(ids, ["b"]);
+}
+
+#[tokio::test]
+async fn autotag_empty_database_lists_nothing() {
+    let v = Fx::new().get("/api/autotag").await.json();
+    assert_eq!(v["enabled"], false);
+    assert!(v["nextRun"].as_i64().unwrap() > now());
+    assert_eq!(v["runs"], json!([]));
+    assert_eq!(v["tagStats"], json!([]));
+    assert_eq!(v["scenes"], json!([]));
+    assert!(v["error"].is_null());
+}
+
+#[tokio::test]
+async fn autotag_marks_tags_removed_in_stash_and_scenes_deleted_from_it() {
+    let server = wiremock::MockServer::start().await;
+    let fx = watch_fx(
+        &server,
+        200,
+        json!([
+            {"id": "a", "title": "A", "tags": [{"id": "1", "name": "outdoor"}, {"id": "7", "name": "other"}]},
+            {"id": "b", "title": "B", "tags": [{"id": "3", "name": "indoor"}]}
+        ]),
+    )
+    .await;
+    let db = &fx.state.db;
+    let report = crate::autotag::Report {
+        training: 210,
+        cutoff: Some(0.5),
+        tagged: 2,
+        tags_written: 3,
+        tag_stats: vec![crate::autotag::TagStat {
+            tag_id: "1".into(),
+            name: "outdoor".into(),
+            support: 40,
+            precision: Some(0.8),
+            recall: 0.4,
+        }],
+        ..Default::default()
+    };
+    let run = db.save_autotag_run(None, 500, &report).unwrap();
+    db.record_autotag(
+        "a",
+        &[("outdoor".into(), 0.9), ("night".into(), 0.6)],
+        0.5,
+        0.7,
+        run,
+        300,
+    )
+    .unwrap();
+    db.record_autotag("gone", &[("outdoor".into(), 0.7)], 0.5, 0.7, run, 200)
+        .unwrap();
+    // Written before v14: no run, no scores.
+    db.exec(
+        "INSERT INTO autotag (scene_id, tags, cutoff, cv_precision, written_at)
+         VALUES ('b', '[\"indoor\"]', 0.4, 0.66, 100)",
+    )
+    .unwrap();
+    let v = fx.get("/api/autotag").await.json();
+    assert!(v["error"].is_null());
+    assert_eq!(v["runs"].as_array().unwrap().len(), 1);
+    assert_eq!(v["runs"][0]["id"], run);
+    assert_eq!(v["runs"][0]["tagsWritten"], 3);
+    assert_eq!(v["runs"][0]["cutoff"], 0.5);
+    let scenes = v["scenes"].as_array().unwrap();
+    assert_eq!(scenes.len(), 3);
+    assert_eq!(scenes[0]["scene"]["id"], "a");
+    assert_eq!(scenes[0]["runId"], run);
+    assert_eq!(scenes[0]["writtenAt"], 300);
+    assert_eq!(
+        scenes[0]["tags"],
+        json!([
+            {"name": "outdoor", "score": 0.8999999761581421, "removed": false},
+            {"name": "night", "score": 0.6000000238418579, "removed": true}
+        ])
+    );
+    // Deleted from Stash: listed without a scene, nothing marked removed.
+    assert!(scenes[1].get("scene").is_none());
+    assert_eq!(scenes[1]["tags"][0]["removed"], false);
+    assert_eq!(scenes[2]["scene"]["id"], "b");
+    assert!(scenes[2]["runId"].is_null());
+    assert_eq!(
+        scenes[2]["tags"],
+        json!([{"name": "indoor", "score": null, "removed": false}])
+    );
+    assert_eq!(
+        v["tagStats"],
+        json!([
+            {"tagId": "1", "name": "outdoor", "support": 40, "precision": 0.8, "recall": 0.4,
+             "written": 2, "removed": 0},
+            {"tagId": null, "name": "night", "support": null, "precision": null, "recall": null,
+             "written": 1, "removed": 1},
+            {"tagId": null, "name": "indoor", "support": null, "precision": null, "recall": null,
+             "written": 1, "removed": 0}
+        ])
+    );
+}
+
+#[tokio::test]
+async fn autotag_without_stash_lists_rows_with_an_error() {
+    let fx = Fx::new();
+    fx.state
+        .db
+        .record_autotag("a", &[("outdoor".into(), 0.9)], 0.5, 0.7, 1, 300)
+        .unwrap();
+    let v = fx.get("/api/autotag").await.json();
+    assert_eq!(v["error"], "Stash is not configured");
+    assert_eq!(v["scenes"].as_array().unwrap().len(), 1);
+    assert_eq!(v["scenes"][0]["tags"][0]["removed"], false);
 }

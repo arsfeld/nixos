@@ -27,6 +27,7 @@ use std::sync::Arc;
 use tracing::info;
 
 mod assistant_routes;
+mod autotag_routes;
 mod delete_routes;
 mod grab_routes;
 mod scene_dto;
@@ -67,6 +68,8 @@ pub struct WebState<B: Backends> {
     pub assistant: Option<Arc<crate::assistant::Assistant>>,
     /// Stash's GraphQL API, for the watchlist; None in tests that do not need it.
     pub stash: Option<crate::stash::Stash>,
+    /// Whether this daemon schedules the auto-tag job (its embed endpoint is configured).
+    pub autotag_enabled: bool,
 }
 
 impl<B: Backends> WebState<B> {
@@ -325,6 +328,9 @@ async fn handle<B: Backends>(
     }
     if path == "/api/votes/scenes" && method == Method::GET {
         return vote_routes::voted(&st).await;
+    }
+    if path == "/api/autotag" && method == Method::GET {
+        return autotag_routes::autotag(&st).await;
     }
     if path == "/api/votes" {
         return vote_routes::votes(&st, &method, body).await;

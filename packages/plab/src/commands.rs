@@ -275,6 +275,8 @@ pub async fn serve(
     // Auto-tagging runs with the sweep, when the embedding endpoint is configured.
     let autotag_endpoint = daemon_embed_endpoint(&app.cfg);
     let autotag_on = autotag_endpoint.is_some();
+    // Only a daemon running identify schedules it; the auto-tag page says so.
+    let autotag_scheduled = autotag_on && tasks.contains(&Task::Identify);
     // Only the jobs this daemon runs are listed on the jobs page.
     let mon = crate::monitor::global();
     for task in &tasks {
@@ -327,6 +329,7 @@ pub async fn serve(
                     sources_file: a.cfg.sources_file.clone(),
                     assistant: crate::app::assistant(&a.cfg, crate::llm::OPENROUTER)?.map(Arc::new),
                     stash: Some(crate::app::stash(&a.cfg)),
+                    autotag_enabled: autotag_scheduled,
                 });
                 if let Some(assistant) = &state.assistant {
                     assistant.set_search(Arc::new(web::WebSearch(Arc::downgrade(&state))));
