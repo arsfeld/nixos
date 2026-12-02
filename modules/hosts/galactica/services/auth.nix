@@ -111,6 +111,11 @@
         identity_providers.oidc = {
           enforce_pkce = "public_clients_only";
           minimum_parameter_entropy = 8;
+          # Authelia puts email/profile claims only in userinfo by default.
+          # MailFlow reads the ID token alone and refuses a login without
+          # email_verified there; the mailflow client (authelia-secrets) names
+          # this policy.
+          claims_policies.id_token_claims.id_token = ["email" "email_verified" "preferred_username" "name" "groups"];
         };
       };
       settingsFiles = [config.sops.secrets.authelia-secrets.path];
