@@ -213,3 +213,35 @@ Chosen: **0.7**.
   loses the `auto-tagged` marker, so the next run treats it as a gap again (with the floor).
   The run is recorded as a job run named `autotag-prune` (not in a dry run). The page shows
   pruned tags greyed out.
+
+## Addendum 2026-12-02 (b): per-tag cutoffs and top-up
+
+After the floor and prune, auto-tagged scenes had a median of 3 tags (stash-box-matched
+scenes: 15), 38% with two or fewer. One global cutoff (chosen for 0.65 overall) followed by
+the 0.7 floor is stricter than 0.7 for most tags it keeps and shuts out tags that would pass
+at a higher cutoff. Measured on held-out folds (sprites, C = 0.01):
+
+| | Eligible tags | Precision | Recall | Tags/scene | Scenes ≤ 2 tags |
+|---|---|---|---|---|---|
+| global cutoff + 0.7 floor | ~46 | 0.78 | 0.25 | 5.0 | 35% |
+| **per-tag cutoff, bar 0.7** | 82 | 0.70 | 0.32 | 6.7 | 12% |
+
+Chosen: per-tag cutoffs with bar 0.7. This replaces the global cutoff and the floor.
+
+- **Eligibility and cutoff per tag.** From the 5-fold CV probabilities: a tag's cutoff is the
+  lowest grid value (0.05 + 0.025k, up to 0.875) at which it is predicted at least 5 times
+  (`TAG_MIN_PREDICTED`) with precision ≥ 0.7 (`TAG_PRECISION_FLOOR`); a tag with no such
+  cutoff is ineligible. The global 0.65 cutoff search (`choose_cutoff`, `TARGET_PRECISION`) is
+  removed. No eligible tag at all → the run writes nothing and records why.
+- **Recorded stats.** `tag_stats` gains each tag's `cutoff` (null when ineligible); its
+  precision/recall are at its own cutoff. `autotag_run.cutoff` is left NULL from now on;
+  `cv_precision`/`cv_recall` are micro-averaged over eligible tags at their own cutoffs. The
+  page shows each tag's cutoff in the tags table and drops the single run cutoff.
+- **Writes.** Gap scenes: as before, with each tag tested against its own cutoff.
+- **Top-up, every run.** Scenes that already have an `autotag` row (marker present) also get
+  eligible predicted tags they lack, except tags removed by hand — a name in the row's `tags`
+  that the scene no longer has — which are never written again. Added names are appended to
+  the row's `tags` (scores merged; `pruned` untouched; a pruned name written again moves back
+  to `tags`). Same lock and fresh re-read as gap writes. This replaces "a scene is tagged
+  once": scenes keep gaining tags as the model improves, never losing any.
+- **Prune** keeps its meaning with the new eligibility (ineligible = no per-tag cutoff).
