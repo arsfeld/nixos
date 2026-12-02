@@ -184,3 +184,32 @@ One-off, before enabling the job (not committed, since it needs the library's re
 
 Similarity search and taste ranking from the stored vectors. The table makes them possible;
 nothing here builds them.
+
+## Addendum 2026-12-02: per-tag precision floor and pruning
+
+A wrong tag about a person was reported on the first backfill. Measured on the cached
+embeddings (cutoff 0.45, held-out folds), the median tag's own precision is 0.60 and 56 tags
+sit below 0.5. A floor on each tag's own precision trades recall for precision:
+
+| Floor | Tags eligible | Precision | Recall | Tags/scene | Scenes with none |
+|---|---|---|---|---|---|
+| none | 262 | 0.69 | 0.43 | 9.5 | 0% |
+| 0.6 | 76 | 0.74 | 0.35 | 7.1 | 1% |
+| **0.7** | 46 | 0.78 | 0.25 | 5.0 | 2% |
+| 0.75 | 26 | 0.82 | 0.14 | 2.5 | 6% |
+
+Chosen: **0.7**.
+
+- **Eligibility.** After the cutoff is chosen as before, a tag is eligible when, over the
+  5-fold CV probabilities at that cutoff, it was predicted at least 5 times and its own
+  precision is ≥ 0.7 (`TAG_PRECISION_FLOOR`, `TAG_MIN_PREDICTED`). The job writes eligible
+  tags only. `tag_stats` in `autotag_run` gains `eligible` (bool) per tag; the page shows it.
+- **Pruning, one-off: `plab autotag --prune [--dry-run]`.** Trains as a run does (no embedding
+  of new scenes, no writes of new tags), then, under the identify pass lock and from a fresh
+  read of the scenes, removes from each auto-tagged scene every tag the job wrote (per its
+  `autotag` row) that is now ineligible and still on the scene. Tags the scene had before, or
+  added by hand, are never touched. Removed names move from the row's `tags` to a new
+  `pruned` column (JSON array) with `pruned_at`. A scene left with no auto-written tags also
+  loses the `auto-tagged` marker, so the next run treats it as a gap again (with the floor).
+  The run is recorded as a job run named `autotag-prune` (not in a dry run). The page shows
+  pruned tags greyed out.
