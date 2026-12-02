@@ -9,6 +9,7 @@ use std::collections::{HashMap, HashSet};
 use anyhow::Context;
 use futures::stream::{self, StreamExt};
 use ndarray::Array2;
+use serde::{Deserialize, Serialize};
 
 use crate::db::{Db, StoredEmbedding};
 use crate::stash::{AutotagStash, TagInfo, TagScene};
@@ -32,6 +33,20 @@ pub struct Report {
     /// marker, but which of their tags were machine-written is not on record.
     pub record_failed: usize,
     pub stopped: Option<String>,
+    /// Per-tag cross-validated stats at the chosen cutoff; empty when the run did not train.
+    pub tag_stats: Vec<TagStat>,
+}
+
+/// One trained tag's cross-validated numbers, as the `autotag_run` row stores them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TagStat {
+    pub tag_id: String,
+    pub name: String,
+    /// Positives among the training scenes.
+    pub support: usize,
+    /// None when the tag is never predicted at the cutoff.
+    pub precision: Option<f64>,
+    pub recall: f64,
 }
 
 /// One run: embed what is missing or stale, train on the tagged library, fill the gaps.
@@ -49,12 +64,59 @@ pub async fn run<S: AutotagStash, E: Embed>(
     dry_run: bool,
     now: i64,
 ) -> anyhow::Result<Report> {
-    let mut report = Report::default();
+    let mut progress = Progress::default();
+    let res = tag_library(stash, embed, db, pass_lock, dry_run, now, &mut progress).await;
+    let Progress {
+        mut report,
+        run_id,
+        started,
+    } = progress;
+    // A dry run records nothing; nor does a run that failed before it had read Stash.
+    if dry_run || !started {
+        return res.map(|()| report);
+    }
+    if let Err(e) = &res {
+        report.stopped = Some(format!("{e:#}"));
+    }
+    if let Err(e) = db.save_autotag_run(run_id, unix_now(), &report) {
+        tracing::error!("autotag: run not recorded: {e:#}");
+    }
+    res.map(|()| report)
+}
+
+/// What a run has done so far, kept when it fails part-way so the failure is recorded
+/// with the numbers it reached.
+#[derive(Default)]
+struct Progress {
+    report: Report,
+    /// The run's `autotag_run` row, inserted before its first Stash write.
+    run_id: Option<i64>,
+    /// Stash was read and embedding began: from here a failure is recorded as a run.
+    started: bool,
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+async fn tag_library<S: AutotagStash, E: Embed>(
+    stash: &S,
+    embed: &E,
+    db: &Db,
+    pass_lock: &tokio::sync::Mutex<()>,
+    dry_run: bool,
+    now: i64,
+    progress: &mut Progress,
+) -> anyhow::Result<()> {
     let tags = stash.tags().await?;
     let scenes = stash.tag_scenes().await?;
     let defaults = stash.defaults().await?;
+    progress.started = true;
+    let report = &mut progress.report;
 
-    let model = embed_library(stash, embed, db, &scenes, now, &mut report).await?;
+    let model = embed_library(stash, embed, db, &scenes, now, report).await?;
     let vectors: HashMap<String, Vec<f32>> = db
         .embeddings()?
         .into_iter()
@@ -93,7 +155,7 @@ pub async fn run<S: AutotagStash, E: Embed>(
     report.vocab = labels.len();
 
     if rows.len() < select::MIN_TRAINING {
-        return Ok(stop(
+        stop(
             report,
             format!(
                 "{} training scenes, need {}",
@@ -101,14 +163,16 @@ pub async fn run<S: AutotagStash, E: Embed>(
                 select::MIN_TRAINING
             ),
             dry_run,
-        ));
+        );
+        return Ok(());
     }
     if labels.is_empty() {
-        return Ok(stop(
+        stop(
             report,
             format!("no tag on {MIN_POSITIVES} training scenes"),
             dry_run,
-        ));
+        );
+        return Ok(());
     }
 
     let x = matrix(rows.iter().map(|s| &vectors[&s.id]), dim)?;
@@ -123,15 +187,27 @@ pub async fn run<S: AutotagStash, E: Embed>(
     let Some(trained) =
         tokio::task::spawn_blocking(move || train::train(x.view(), y.view())).await?
     else {
-        return Ok(stop(
+        stop(
             report,
             format!("no cutoff reaches precision {}", train::TARGET_PRECISION),
             dry_run,
-        ));
+        );
+        return Ok(());
     };
     report.cutoff = Some(trained.cutoff);
     report.cv_precision = Some(trained.cv_precision);
     report.cv_recall = Some(trained.cv_recall);
+    report.tag_stats = labels
+        .iter()
+        .zip(&trained.per_tag)
+        .map(|(t, cv)| TagStat {
+            tag_id: t.id.clone(),
+            name: t.name.clone(),
+            support: cv.support,
+            precision: cv.precision,
+            recall: cv.recall,
+        })
+        .collect();
 
     let has_vector: HashSet<String> = vectors
         .iter()
@@ -152,16 +228,16 @@ pub async fn run<S: AutotagStash, E: Embed>(
     let mut marker: Option<Option<String>> = None;
     let mut write_failed = 0usize;
     for (i, scene) in gaps.iter().enumerate() {
-        let predicted: Vec<&TagInfo> = labels
+        let predicted: Vec<(&TagInfo, f32)> = labels
             .iter()
             .enumerate()
             .filter(|(j, t)| p[[i, *j]] >= trained.cutoff && !scene.tag_ids.contains(&t.id))
-            .map(|(_, t)| *t)
+            .map(|(j, t)| (*t, p[[i, j]]))
             .collect();
         if predicted.is_empty() {
             continue;
         }
-        let names: Vec<String> = predicted.iter().map(|t| t.name.clone()).collect();
+        let names: Vec<String> = predicted.iter().map(|(t, _)| t.name.clone()).collect();
         if dry_run {
             tracing::info!(
                 "scene {}: +{} tags: {}",
@@ -181,22 +257,34 @@ pub async fn run<S: AutotagStash, E: Embed>(
             .flatten()
             .with_context(|| format!("Stash has no {:?} tag", select::MARKER))?;
         let mut ids = scene.tag_ids.clone();
-        for id in predicted.iter().map(|t| &t.id).chain([&marker]) {
+        for id in predicted.iter().map(|(t, _)| &t.id).chain([&marker]) {
             if !ids.contains(id) {
                 ids.push(id.clone());
             }
         }
+        // The run's row exists before its first write, so every written scene names it.
+        let run_id = match progress.run_id {
+            Some(id) => id,
+            None => *progress
+                .run_id
+                .insert(db.save_autotag_run(None, now, report)?),
+        };
         if let Err(e) = stash.set_tags(&scene.id, &ids).await {
             tracing::warn!("autotag: scene {}: Stash write failed: {e:#}", scene.id);
             write_failed += 1;
             continue;
         }
         // The write happened: count it, and a lost row is logged, not the run's end.
+        let scored: Vec<(String, f32)> = predicted
+            .iter()
+            .map(|(t, p)| (t.name.clone(), *p))
+            .collect();
         if let Err(e) = db.record_autotag(
             &scene.id,
-            &names,
+            &scored,
             f64::from(trained.cutoff),
             trained.cv_precision,
+            run_id,
             now,
         ) {
             tracing::error!(
@@ -209,21 +297,17 @@ pub async fn run<S: AutotagStash, E: Embed>(
         report.tags_written += names.len();
     }
     report.write_failed = write_failed;
-    summary(&report, dry_run);
-    Ok(report)
+    summary(report, dry_run);
+    Ok(())
 }
 
 /// Columns with fewer positives among the training rows are not trained.
 const MIN_POSITIVES: usize = 5;
 const EMBED_CONCURRENCY: usize = 4;
 
-fn stop(report: Report, why: String, dry_run: bool) -> Report {
-    let report = Report {
-        stopped: Some(why),
-        ..report
-    };
-    summary(&report, dry_run);
-    report
+fn stop(report: &mut Report, why: String, dry_run: bool) {
+    report.stopped = Some(why);
+    summary(report, dry_run);
 }
 
 fn summary(r: &Report, dry_run: bool) {

@@ -1,7 +1,58 @@
-//! Sprite embeddings and the auto-tag records.
-//! The sprite client and the tagging job (later tasks) are the callers.
+//! Sprite embeddings, the auto-tag records, and one row per auto-tag run.
+//! The tagging job writes them; the auto-tag page reads them.
+
+use std::collections::BTreeMap;
 
 use super::*;
+use crate::autotag::{Report, TagStat};
+
+/// A finished (or stopped, or failed) non-dry auto-tag run, as stored.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AutotagRun {
+    pub id: i64,
+    pub finished_at: i64,
+    pub report: Report,
+}
+
+/// One scene the job wrote tags on. `run_id` and `scores` are None for rows written
+/// before schema v14.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AutotagRow {
+    pub scene_id: String,
+    pub tags: Vec<String>,
+    pub scores: Option<BTreeMap<String, f64>>,
+    pub run_id: Option<i64>,
+    pub written_at: i64,
+}
+
+const RUN_COLUMNS: &str = "id, finished_at, embedded, embed_failed, skipped, training, vocab, \
+    cutoff, cv_precision, cv_recall, tagged, tags_written, write_failed, record_failed, stopped, \
+    tag_stats";
+
+fn run_from_row(r: &rusqlite::Row) -> rusqlite::Result<(i64, i64, Report, String)> {
+    let n = |i: usize| -> rusqlite::Result<usize> { Ok(r.get::<_, i64>(i)? as usize) };
+    Ok((
+        r.get(0)?,
+        r.get(1)?,
+        Report {
+            embedded: n(2)?,
+            embed_failed: n(3)?,
+            skipped: n(4)?,
+            training: n(5)?,
+            vocab: n(6)?,
+            cutoff: r.get::<_, Option<f64>>(7)?.map(|c| c as f32),
+            cv_precision: r.get(8)?,
+            cv_recall: r.get(9)?,
+            tagged: n(10)?,
+            tags_written: n(11)?,
+            write_failed: n(12)?,
+            record_failed: n(13)?,
+            stopped: r.get(14)?,
+            tag_stats: vec![],
+        },
+        r.get(15)?,
+    ))
+}
 
 /// One scene's embedding, as stored.
 #[derive(Debug, Clone, PartialEq)]
@@ -68,22 +119,133 @@ impl Db {
         })
     }
 
+    /// The tags written on a scene, each with its probability, by run `run_id`.
     pub fn record_autotag(
         &self,
         scene_id: &str,
-        tags: &[String],
+        tags: &[(String, f32)],
         cutoff: f64,
         cv_precision: f64,
+        run_id: i64,
         now: i64,
     ) -> Result<()> {
-        let tags = serde_json::to_string(tags)?;
+        let names: Vec<&str> = tags.iter().map(|(n, _)| n.as_str()).collect();
+        let scores: BTreeMap<&str, f64> = tags
+            .iter()
+            .map(|(n, p)| (n.as_str(), f64::from(*p)))
+            .collect();
+        let names = serde_json::to_string(&names)?;
+        let scores = serde_json::to_string(&scores)?;
         self.with(|c| {
             c.execute(
-                "INSERT OR REPLACE INTO autotag (scene_id, tags, cutoff, cv_precision, written_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
-                params![scene_id, tags, cutoff, cv_precision, now],
+                "INSERT OR REPLACE INTO autotag
+                   (scene_id, tags, cutoff, cv_precision, written_at, run_id, scores)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                params![scene_id, names, cutoff, cv_precision, now, run_id, scores],
             )?;
             Ok(())
+        })
+    }
+
+    /// Every scene the job wrote, newest first.
+    pub fn autotag_rows(&self) -> Result<Vec<AutotagRow>> {
+        let raw = self.with(|c| {
+            let mut s = c.prepare(
+                "SELECT scene_id, tags, scores, run_id, written_at FROM autotag
+                 ORDER BY written_at DESC, scene_id",
+            )?;
+            let rows = s.query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, Option<i64>>(3)?,
+                    r.get::<_, i64>(4)?,
+                ))
+            })?;
+            all(rows)
+        })?;
+        raw.into_iter()
+            .map(|(scene_id, tags, scores, run_id, written_at)| {
+                Ok(AutotagRow {
+                    scene_id,
+                    tags: serde_json::from_str(&tags)?,
+                    scores: scores.map(|s| serde_json::from_str(&s)).transpose()?,
+                    run_id,
+                    written_at,
+                })
+            })
+            .collect()
+    }
+
+    /// Store a run: a new row when `id` is None, else that row replaced. Returns its id.
+    pub fn save_autotag_run(&self, id: Option<i64>, finished_at: i64, r: &Report) -> Result<i64> {
+        let stats = serde_json::to_string(&r.tag_stats)?;
+        let n = |v: usize| v as i64;
+        self.with(|c| {
+            c.execute(
+                "INSERT OR REPLACE INTO autotag_run (id, finished_at, embedded, embed_failed,
+                   skipped, training, vocab, cutoff, cv_precision, cv_recall, tagged,
+                   tags_written, write_failed, record_failed, stopped, tag_stats)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                params![
+                    id,
+                    finished_at,
+                    n(r.embedded),
+                    n(r.embed_failed),
+                    n(r.skipped),
+                    n(r.training),
+                    n(r.vocab),
+                    r.cutoff.map(f64::from),
+                    r.cv_precision,
+                    r.cv_recall,
+                    n(r.tagged),
+                    n(r.tags_written),
+                    n(r.write_failed),
+                    n(r.record_failed),
+                    r.stopped,
+                    stats
+                ],
+            )?;
+            Ok(id.unwrap_or_else(|| c.last_insert_rowid()))
+        })
+    }
+
+    /// The newest `limit` runs, newest first.
+    pub fn autotag_runs(&self, limit: usize) -> Result<Vec<AutotagRun>> {
+        let raw = self.with(|c| {
+            let mut s = c.prepare(&format!(
+                "SELECT {RUN_COLUMNS} FROM autotag_run ORDER BY id DESC LIMIT ?1"
+            ))?;
+            let rows = s.query_map([limit as i64], run_from_row)?;
+            all(rows)
+        })?;
+        raw.into_iter()
+            .map(|(id, finished_at, mut report, stats)| {
+                report.tag_stats = serde_json::from_str(&stats)?;
+                Ok(AutotagRun {
+                    id,
+                    finished_at,
+                    report,
+                })
+            })
+            .collect()
+    }
+
+    /// The per-tag stats of the newest run that trained; empty when none has.
+    pub fn autotag_latest_stats(&self) -> Result<Vec<TagStat>> {
+        let stats: Option<String> = self.with(|c| {
+            Ok(c.query_row(
+                "SELECT tag_stats FROM autotag_run WHERE tag_stats != '[]'
+                 ORDER BY id DESC LIMIT 1",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?)
+        })?;
+        Ok(match stats {
+            Some(s) => serde_json::from_str(&s)?,
+            None => vec![],
         })
     }
 }
@@ -122,8 +284,126 @@ mod tests {
     #[test]
     fn record_autotag_lists_scene() {
         let db = Db::open_in_memory().unwrap();
-        db.record_autotag("7", &["outdoor".into()], 0.4, 0.66, 1)
+        db.record_autotag("7", &[("outdoor".into(), 0.5)], 0.4, 0.66, 1, 1)
             .unwrap();
         assert!(db.autotagged().unwrap().contains("7"));
+    }
+
+    fn stat(id: &str, name: &str, precision: Option<f64>) -> TagStat {
+        TagStat {
+            tag_id: id.into(),
+            name: name.into(),
+            support: 12,
+            precision,
+            recall: 0.25,
+        }
+    }
+
+    #[test]
+    fn run_round_trips_newest_first() {
+        let db = Db::open_in_memory().unwrap();
+        let stopped = Report {
+            embedded: 3,
+            training: 40,
+            stopped: Some("40 training scenes, need 200".into()),
+            ..Report::default()
+        };
+        let trained = Report {
+            embedded: 1,
+            embed_failed: 2,
+            skipped: 3,
+            training: 210,
+            vocab: 2,
+            cutoff: Some(0.425),
+            cv_precision: Some(0.7),
+            cv_recall: Some(0.31),
+            tagged: 4,
+            tags_written: 6,
+            write_failed: 1,
+            record_failed: 1,
+            stopped: None,
+            tag_stats: vec![stat("1", "outdoor", Some(0.8)), stat("2", "night", None)],
+        };
+        let a = db.save_autotag_run(None, 100, &stopped).unwrap();
+        let b = db.save_autotag_run(None, 200, &trained).unwrap();
+        assert_ne!(a, b);
+        let runs = db.autotag_runs(30).unwrap();
+        assert_eq!(
+            runs,
+            vec![
+                AutotagRun {
+                    id: b,
+                    finished_at: 200,
+                    report: trained.clone()
+                },
+                AutotagRun {
+                    id: a,
+                    finished_at: 100,
+                    report: stopped.clone()
+                },
+            ]
+        );
+        assert_eq!(db.autotag_runs(1).unwrap().len(), 1);
+        // A later run that did not train leaves the trained run's stats the latest.
+        db.save_autotag_run(None, 300, &stopped).unwrap();
+        assert_eq!(db.autotag_latest_stats().unwrap(), trained.tag_stats);
+    }
+
+    #[test]
+    fn save_autotag_run_replaces_by_id() {
+        let db = Db::open_in_memory().unwrap();
+        let id = db.save_autotag_run(None, 1, &Report::default()).unwrap();
+        let done = Report {
+            tagged: 5,
+            ..Report::default()
+        };
+        assert_eq!(db.save_autotag_run(Some(id), 2, &done).unwrap(), id);
+        let runs = db.autotag_runs(30).unwrap();
+        assert_eq!(runs.len(), 1);
+        assert_eq!((runs[0].finished_at, runs[0].report.tagged), (2, 5));
+        assert!(db.autotag_latest_stats().unwrap().is_empty());
+    }
+
+    #[test]
+    fn autotag_rows_with_and_without_run() {
+        let db = Db::open_in_memory().unwrap();
+        // A row written before v14 has neither run nor scores.
+        db.exec(
+            "INSERT INTO autotag (scene_id, tags, cutoff, cv_precision, written_at)
+             VALUES ('old', '[\"indoor\"]', 0.4, 0.66, 5)",
+        )
+        .unwrap();
+        db.record_autotag(
+            "new",
+            &[("outdoor".into(), 0.75), ("night".into(), 0.5)],
+            0.4,
+            0.7,
+            9,
+            10,
+        )
+        .unwrap();
+        let rows = db.autotag_rows().unwrap();
+        assert_eq!(
+            rows,
+            vec![
+                AutotagRow {
+                    scene_id: "new".into(),
+                    tags: vec!["outdoor".into(), "night".into()],
+                    scores: Some(BTreeMap::from([
+                        ("night".into(), 0.5),
+                        ("outdoor".into(), 0.75)
+                    ])),
+                    run_id: Some(9),
+                    written_at: 10,
+                },
+                AutotagRow {
+                    scene_id: "old".into(),
+                    tags: vec!["indoor".into()],
+                    scores: None,
+                    run_id: None,
+                    written_at: 5,
+                },
+            ]
+        );
     }
 }

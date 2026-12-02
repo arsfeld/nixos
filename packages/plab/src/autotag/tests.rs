@@ -48,6 +48,8 @@ struct FakeStash {
     created: Mutex<Vec<String>>,
     /// Every `set_tags` fails, as a Stash that rejects the write.
     fail_writes: bool,
+    /// The second `tag_scenes` (the re-read under the pass lock) fails.
+    fail_reread: bool,
     /// `tag_scenes` calls so far.
     reads: Mutex<usize>,
     /// Applied just before the second `tag_scenes` answers: what identify or a person
@@ -108,6 +110,9 @@ impl AutotagStash for FakeStash {
     async fn tag_scenes(&self) -> anyhow::Result<Vec<TagScene>> {
         let mut reads = self.reads.lock().unwrap();
         *reads += 1;
+        if *reads == 2 && self.fail_reread {
+            anyhow::bail!("Stash: connection refused");
+        }
         let mut scenes = self.scenes.lock().unwrap();
         if *reads == 2 {
             for changed in self.meanwhile.lock().unwrap().drain(..) {
@@ -480,6 +485,93 @@ async fn job_nothing_to_embed_uses_stored() {
     assert_eq!(r.embedded, 0);
     assert_eq!(r.training, 210);
     assert_eq!(r.tagged, 2);
+}
+
+#[tokio::test]
+async fn a_run_is_recorded_with_its_report_and_tag_stats() {
+    let (stash, embed) = library(210);
+    let db = Db::open_in_memory().unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
+    let runs = db.autotag_runs(30).unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].report, r);
+    let names: Vec<&str> = r.tag_stats.iter().map(|t| t.name.as_str()).collect();
+    assert_eq!(names, ["outdoor", "night", "indoor"]);
+    assert_eq!(r.tag_stats[0].tag_id, "1");
+    let outdoor = stash
+        .scenes
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|s| s.has_stash_id && s.tag_ids.contains(&"1".to_string()))
+        .count();
+    assert_eq!(r.tag_stats[0].support, outdoor);
+    assert_eq!(db.autotag_latest_stats().unwrap(), r.tag_stats);
+}
+
+#[tokio::test]
+async fn written_rows_carry_the_run_and_scores() {
+    let (stash, embed) = library(210);
+    let db = Db::open_in_memory().unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
+    let run_id = db.autotag_runs(30).unwrap()[0].id;
+    let rows = db.autotag_rows().unwrap();
+    assert_eq!(rows.len(), 2);
+    let cutoff = f64::from(r.cutoff.unwrap());
+    for row in rows {
+        assert_eq!(row.run_id, Some(run_id));
+        let scores = row.scores.expect("scores");
+        assert_eq!(
+            sorted(scores.keys().cloned().collect()),
+            sorted(row.tags.clone())
+        );
+        assert!(
+            scores.values().all(|&p| p >= cutoff - 1e-6 && p <= 1.0),
+            "{scores:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_stopped_run_is_recorded() {
+    let (stash, embed) = library(150);
+    let db = Db::open_in_memory().unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
+    let runs = db.autotag_runs(30).unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].report, r);
+    assert_eq!(
+        runs[0].report.stopped.as_deref(),
+        Some("150 training scenes, need 200")
+    );
+    assert!(runs[0].report.tag_stats.is_empty());
+}
+
+#[tokio::test]
+async fn a_dry_run_records_no_run() {
+    let (stash, embed) = library(210);
+    let db = Db::open_in_memory().unwrap();
+    run(&stash, &embed, &db, &LOCK, true, 1).await.unwrap();
+    assert!(db.autotag_runs(30).unwrap().is_empty());
+    let (stash, embed) = library(150);
+    run(&stash, &embed, &db, &LOCK, true, 1).await.unwrap();
+    assert!(db.autotag_runs(30).unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_run_failing_after_embedding_is_recorded_with_the_error() {
+    let (mut stash, embed) = library(210);
+    stash.fail_reread = true;
+    let db = Db::open_in_memory().unwrap();
+    assert!(run(&stash, &embed, &db, &LOCK, false, 1).await.is_err());
+    let runs = db.autotag_runs(30).unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].report.embedded, 212);
+    assert!(runs[0].report.cutoff.is_some());
+    assert_eq!(
+        runs[0].report.stopped.as_deref(),
+        Some("Stash: connection refused")
+    );
 }
 
 /// The scheduler spawns the job, so its future must be `Send` with the real clients.

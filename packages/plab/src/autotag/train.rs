@@ -20,6 +20,45 @@ pub struct Trained {
     pub cutoff: f32,
     pub cv_precision: f64,
     pub cv_recall: f64,
+    /// Each column's cross-validated numbers at `cutoff`, in column order.
+    pub per_tag: Vec<TagCv>,
+}
+
+/// One column's cross-validated numbers at the chosen cutoff.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TagCv {
+    /// Positives among the training rows.
+    pub support: usize,
+    /// None when the column is never predicted at the cutoff.
+    pub precision: Option<f64>,
+    pub recall: f64,
+}
+
+/// Per-column support, precision and recall of probabilities `p` against labels `y` at
+/// `cutoff`. A column with no positives has recall 0.
+pub fn per_tag(y: ArrayView2<f32>, p: ArrayView2<f32>, cutoff: f32) -> Vec<TagCv> {
+    (0..y.ncols())
+        .map(|j| {
+            let (mut support, mut selected, mut hits) = (0usize, 0usize, 0usize);
+            for (&yv, &pv) in y.column(j).iter().zip(p.column(j).iter()) {
+                let positive = yv > 0.5;
+                support += usize::from(positive);
+                if pv >= cutoff {
+                    selected += 1;
+                    hits += usize::from(positive);
+                }
+            }
+            TagCv {
+                support,
+                precision: (selected > 0).then(|| hits as f64 / selected as f64),
+                recall: if support == 0 {
+                    0.0
+                } else {
+                    hits as f64 / support as f64
+                },
+            }
+        })
+        .collect()
 }
 
 fn sigmoid(z: f32) -> f32 {
@@ -155,6 +194,7 @@ pub fn train(x: ArrayView2<f32>, y: ArrayView2<f32>) -> Option<Trained> {
         cutoff,
         cv_precision,
         cv_recall,
+        per_tag: per_tag(y, oof.view(), cutoff),
     })
 }
 
@@ -230,6 +270,54 @@ mod tests {
         assert!((c - 0.525).abs() < 1e-6, "{c}");
         assert!((pr - 1.0).abs() < 1e-9);
         assert!(choose_cutoff(y.view(), p.view(), 1.01).is_none());
+    }
+
+    #[test]
+    fn per_tag_counts_each_column() {
+        let y = array![[1.0f32, 0.0], [1.0, 1.0], [0.0, 1.0], [0.0, 0.0]];
+        let p = array![[0.9f32, 0.1], [0.3, 0.8], [0.6, 0.2], [0.1, 0.1]];
+        assert_eq!(
+            per_tag(y.view(), p.view(), 0.5),
+            vec![
+                TagCv {
+                    support: 2,
+                    precision: Some(0.5),
+                    recall: 0.5
+                },
+                TagCv {
+                    support: 2,
+                    precision: Some(1.0),
+                    recall: 0.5
+                },
+            ]
+        );
+        // Nothing reaches the cutoff: no precision, no recall.
+        assert_eq!(
+            per_tag(y.view(), p.view(), 0.95),
+            vec![
+                TagCv {
+                    support: 2,
+                    precision: None,
+                    recall: 0.0
+                },
+                TagCv {
+                    support: 2,
+                    precision: None,
+                    recall: 0.0
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn train_reports_per_tag_in_column_order() {
+        let (x, y) = synth(400, 3, 0.0);
+        let t = train(x.view(), y.view()).unwrap();
+        assert_eq!(t.per_tag.len(), 3);
+        for (j, cv) in t.per_tag.iter().enumerate() {
+            let positives = y.column(j).iter().filter(|&&v| v > 0.5).count();
+            assert_eq!(cv.support, positives);
+        }
     }
 
     #[test]
