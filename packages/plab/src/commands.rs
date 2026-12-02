@@ -558,8 +558,8 @@ pub async fn autotag(cfg: &Config, dry_run: bool) -> anyhow::Result<()> {
     }
 }
 
-/// `plab autotag --prune`: take back the auto-written tags now under the per-tag precision
-/// floor. Needs no embed endpoint: it trains on the stored vectors. Recorded as the job
+/// `plab autotag --prune`: take back the auto-written tags that are now ineligible (no cutoff
+/// of their own reaches the precision bar). Needs no embed endpoint: it trains on the stored vectors. Recorded as the job
 /// run `autotag-prune`, except a dry run, which writes nothing anywhere.
 pub async fn autotag_prune(cfg: &Config, dry_run: bool) -> anyhow::Result<()> {
     let db = app::open_db(cfg)?;

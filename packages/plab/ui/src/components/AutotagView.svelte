@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ago, pct, pill, scenesWithTag, sortTags, totals, yesNo, type TagKey } from '../lib/autotag';
+  import { ago, cutoff, pct, pill, scenesWithTag, sortTags, totals, yesNo, type TagKey } from '../lib/autotag';
   import { autotag } from '../lib/autotag.svelte';
   import { clock } from '../lib/clock.svelte';
   import { duration } from '../lib/format';
@@ -28,6 +28,7 @@
   const columns: [TagKey, string][] = [
     ['name', 'Tag'],
     ['eligible', 'Eligible'],
+    ['cutoff', 'Cutoff'],
     ['written', 'Written'],
     ['removed', 'Removed by hand'],
     ['pruned', 'Pruned'],
@@ -56,7 +57,6 @@
       hour: '2-digit',
       minute: '2-digit',
     });
-  const cutoff = (c: number | null) => (c === null ? '–' : c.toFixed(3));
 </script>
 
 <Navbar>{sum.scenes} scene{sum.scenes === 1 ? '' : 's'} tagged</Navbar>
@@ -95,7 +95,7 @@
           <table class="table table-xs">
             <thead>
               <tr>
-                <th>When</th><th>Embedded / failed</th><th>Training</th><th>Cutoff</th><th>CV precision</th><th>CV recall</th>
+                <th>When</th><th>Embedded / failed</th><th>Training</th><th>CV precision</th><th>CV recall</th>
                 <th>Tagged</th><th>Tags written</th><th>Failures</th><th>Stopped</th>
               </tr>
             </thead>
@@ -105,7 +105,6 @@
                   <td class="whitespace-nowrap">{when(r.finishedAt)}</td>
                   <td>{r.embedded} / {r.embedFailed}</td>
                   <td>{r.training}</td>
-                  <td>{cutoff(r.cutoff)}</td>
                   <td>{pct(r.cvPrecision)}</td>
                   <td>{pct(r.cvRecall)}</td>
                   <td>{r.tagged}</td>
@@ -144,11 +143,12 @@
                   <td>
                     <button type="button" class="link link-hover" onclick={() => pick(t.name)}>{t.name}</button>
                   </td>
-                  <td class={[t.eligible === false && 'text-base-content/50']} title="written by the job: own CV precision at least 70%, predicted at least 5 times">{yesNo(t.eligible)}</td>
+                  <td class={[t.eligible === false && 'text-base-content/50']} title="written by the job: at some cutoff its own CV precision is at least 70%, predicted at least 5 times">{yesNo(t.eligible)}</td>
+                  <td title="written when its probability is at least this">{cutoff(t.cutoff)}</td>
                   <td>{t.written}</td>
                   <td>{t.removed}</td>
                   <td>{t.pruned}</td>
-                  <td>{pct(t.precision)}</td>
+                  <td title={t.cutoff !== null ? 'at its cutoff' : t.eligible === false ? 'at 50% (no cutoff of its own)' : ''}>{pct(t.precision)}</td>
                   <td>{pct(t.recall)}</td>
                   <td>{t.support ?? '–'}</td>
                 </tr>

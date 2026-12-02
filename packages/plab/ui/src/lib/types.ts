@@ -277,7 +277,7 @@ export interface AutotagRun {
   skipped: number;
   training: number;
   vocab: number;
-  cutoff: number | null;
+  /** Micro-averaged over the eligible tags, each at its own cutoff. */
   cvPrecision: number | null;
   cvRecall: number | null;
   tagged: number;
@@ -296,8 +296,10 @@ export interface AutotagTagStat {
   support: number | null;
   precision: number | null;
   recall: number | null;
-  /** Whether the job writes it now (its own CV precision clears the floor). */
+  /** Whether the job writes it now (it reaches the precision bar at some cutoff). */
   eligible: boolean | null;
+  /** Its own cutoff; null when ineligible or not trained. */
+  cutoff: number | null;
   /** Written and not pruned. */
   written: number;
   removed: number;
@@ -311,7 +313,7 @@ export interface AutotagTag {
   score: number | null;
   /** The scene no longer carries it in Stash. */
   removed: boolean;
-  /** Taken back by `plab autotag --prune` for falling under the precision floor. */
+  /** Taken back by `plab autotag --prune` for falling ineligible. */
   pruned: boolean;
 }
 

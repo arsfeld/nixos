@@ -1,16 +1,24 @@
-//! Per-tag logistic regression on sprite embeddings, and the cutoff that
-//! reaches the precision target. Pure numerics; the tagging job is the caller.
+//! Per-tag logistic regression on sprite embeddings, and each tag's own cutoff. Pure
+//! numerics; the tagging job is the caller.
 
-use ndarray::{Array1, Array2, ArrayView2, Axis};
+use ndarray::{Array1, Array2, ArrayView1, ArrayView2, Axis};
 
 pub const C: f64 = 0.01;
-pub const TARGET_PRECISION: f64 = 0.65;
 pub const FOLDS: usize = 5;
-/// A tag is written only when its own CV precision at the cutoff reaches this
-/// (spec addendum 2026-12-02: one floor for every tag).
+/// A tag is written only at a cutoff where its own CV precision reaches this (spec addendum
+/// 2026-12-02 (b): one bar for every tag, each at its own cutoff).
 pub const TAG_PRECISION_FLOOR: f64 = 0.7;
-/// ... and it was predicted at least this often, so that precision means something.
+/// ... and where it was predicted at least this often, so that precision means something.
 pub const TAG_MIN_PREDICTED: usize = 5;
+/// Cutoffs tried, lowest first: 0.05 + 0.025k up to 0.875.
+const GRID_STEPS: usize = 33;
+/// Where an ineligible tag's numbers are taken, having no cutoff of its own: the plain
+/// classifier threshold, so the page still shows how far it falls short.
+pub const REFERENCE_CUTOFF: f32 = 0.5;
+
+fn grid() -> impl Iterator<Item = f32> {
+    (0..=GRID_STEPS).map(|k| (0.05 + 0.025 * k as f64) as f32)
+}
 
 /// A fitted model for all tags at once.
 pub struct Model {
@@ -22,14 +30,16 @@ pub struct Model {
 
 pub struct Trained {
     pub model: Model,
-    pub cutoff: f32,
-    pub cv_precision: f64,
-    pub cv_recall: f64,
-    /// Each column's cross-validated numbers at `cutoff`, in column order.
+    /// Micro-averaged over the eligible tags, each at its own cutoff; None when no tag is
+    /// eligible.
+    pub cv_precision: Option<f64>,
+    pub cv_recall: Option<f64>,
+    /// Each column's cross-validated numbers and cutoff, in column order.
     pub per_tag: Vec<TagCv>,
 }
 
-/// One column's cross-validated numbers at the chosen cutoff.
+/// One column's cross-validated numbers, at its own cutoff (at `REFERENCE_CUTOFF` when it
+/// has none).
 #[derive(Debug, Clone, PartialEq)]
 pub struct TagCv {
     /// Positives among the training rows.
@@ -39,40 +49,89 @@ pub struct TagCv {
     /// None when the column is never predicted at the cutoff.
     pub precision: Option<f64>,
     pub recall: f64,
-    /// Predicted at least `TAG_MIN_PREDICTED` times with precision at least
-    /// `TAG_PRECISION_FLOOR`: the job writes eligible tags only.
-    pub eligible: bool,
+    /// The lowest grid cutoff at which the column is predicted at least `TAG_MIN_PREDICTED`
+    /// times with precision at least `TAG_PRECISION_FLOOR`; None makes it ineligible, and
+    /// the job never writes it.
+    pub cutoff: Option<f32>,
 }
 
-/// Per-column support, precision, recall and eligibility of probabilities `p` against
-/// labels `y` at `cutoff`. A column with no positives has recall 0.
-pub fn per_tag(y: ArrayView2<f32>, p: ArrayView2<f32>, cutoff: f32) -> Vec<TagCv> {
+impl TagCv {
+    pub fn eligible(&self) -> bool {
+        self.cutoff.is_some()
+    }
+}
+
+/// Support, predictions and hits of one column at `cutoff`.
+fn counts(y: ArrayView1<f32>, p: ArrayView1<f32>, cutoff: f32) -> (usize, usize, usize) {
+    let (mut support, mut selected, mut hits) = (0usize, 0usize, 0usize);
+    for (&yv, &pv) in y.iter().zip(p.iter()) {
+        let positive = yv > 0.5;
+        support += usize::from(positive);
+        if pv >= cutoff {
+            selected += 1;
+            hits += usize::from(positive);
+        }
+    }
+    (support, selected, hits)
+}
+
+fn tag_cv((support, predicted, hits): (usize, usize, usize), cutoff: Option<f32>) -> TagCv {
+    TagCv {
+        support,
+        predicted,
+        precision: (predicted > 0).then(|| hits as f64 / predicted as f64),
+        recall: if support == 0 {
+            0.0
+        } else {
+            hits as f64 / support as f64
+        },
+        cutoff,
+    }
+}
+
+/// Each column's own cutoff from probabilities `p` against labels `y`, with its support,
+/// precision and recall there. A column with no positives has recall 0.
+#[cfg(test)]
+pub fn per_tag(y: ArrayView2<f32>, p: ArrayView2<f32>) -> Vec<TagCv> {
+    per_tag_hits(y, p).into_iter().map(|(t, _)| t).collect()
+}
+
+/// `per_tag`, each column with its true positives at its cutoff.
+fn per_tag_hits(y: ArrayView2<f32>, p: ArrayView2<f32>) -> Vec<(TagCv, usize)> {
     (0..y.ncols())
         .map(|j| {
-            let (mut support, mut selected, mut hits) = (0usize, 0usize, 0usize);
-            for (&yv, &pv) in y.column(j).iter().zip(p.column(j).iter()) {
-                let positive = yv > 0.5;
-                support += usize::from(positive);
-                if pv >= cutoff {
-                    selected += 1;
-                    hits += usize::from(positive);
-                }
-            }
-            let precision = (selected > 0).then(|| hits as f64 / selected as f64);
-            TagCv {
-                support,
-                predicted: selected,
-                precision,
-                recall: if support == 0 {
-                    0.0
-                } else {
-                    hits as f64 / support as f64
-                },
-                eligible: selected >= TAG_MIN_PREDICTED
-                    && precision.is_some_and(|p| p >= TAG_PRECISION_FLOOR),
-            }
+            let (yc, pc) = (y.column(j), p.column(j));
+            grid()
+                .find_map(|c| {
+                    let n = counts(yc, pc, c);
+                    let precision = n.2 as f64 / n.1.max(1) as f64;
+                    (n.1 >= TAG_MIN_PREDICTED && precision >= TAG_PRECISION_FLOOR)
+                        .then(|| (tag_cv(n, Some(c)), n.2))
+                })
+                .unwrap_or_else(|| {
+                    let n = counts(yc, pc, REFERENCE_CUTOFF);
+                    (tag_cv(n, None), n.2)
+                })
         })
         .collect()
+}
+
+/// Micro precision and recall over the eligible columns, each at its own cutoff; None when
+/// none is eligible.
+fn micro(per_tag: &[(TagCv, usize)]) -> (Option<f64>, Option<f64>) {
+    let (mut predicted, mut hits, mut support) = (0usize, 0usize, 0usize);
+    for (t, h) in per_tag.iter().filter(|(t, _)| t.eligible()) {
+        predicted += t.predicted;
+        hits += h;
+        support += t.support;
+    }
+    if predicted == 0 {
+        return (None, None);
+    }
+    (
+        Some(hits as f64 / predicted as f64),
+        Some(hits as f64 / support as f64),
+    )
 }
 
 fn sigmoid(z: f32) -> f32 {
@@ -145,46 +204,9 @@ impl Model {
     }
 }
 
-/// The lowest grid cutoff (0.05 to 0.875 step 0.025) whose micro-precision
-/// over all tags reaches `target`, with that precision and the micro-recall.
-/// A cutoff that selects nothing does not qualify.
-pub fn choose_cutoff(
-    y: ArrayView2<f32>,
-    p: ArrayView2<f32>,
-    target: f64,
-) -> Option<(f32, f64, f64)> {
-    let positives = y.iter().filter(|&&v| v > 0.5).count();
-    for k in 0..=33 {
-        let cutoff = (0.05 + 0.025 * k as f64) as f32;
-        let mut selected = 0usize;
-        let mut hits = 0usize;
-        for (&pv, &yv) in p.iter().zip(y.iter()) {
-            if pv >= cutoff {
-                selected += 1;
-                if yv > 0.5 {
-                    hits += 1;
-                }
-            }
-        }
-        if selected == 0 {
-            continue;
-        }
-        let precision = hits as f64 / selected as f64;
-        if precision >= target {
-            let recall = if positives == 0 {
-                0.0
-            } else {
-                hits as f64 / positives as f64
-            };
-            return Some((cutoff, precision, recall));
-        }
-    }
-    None
-}
-
-/// 5-fold cross-validated probabilities (fold = row index % 5), the cutoff
-/// that reaches the precision target on them, then a fit on all rows.
-pub fn train(x: ArrayView2<f32>, y: ArrayView2<f32>) -> Option<Trained> {
+/// 5-fold cross-validated probabilities (fold = row index % 5), each tag's cutoff on
+/// them, then a fit on all rows.
+pub fn train(x: ArrayView2<f32>, y: ArrayView2<f32>) -> Trained {
     let n = x.nrows();
     let mut oof = Array2::<f32>::zeros(y.dim());
     for fold in 0..FOLDS {
@@ -202,20 +224,19 @@ pub fn train(x: ArrayView2<f32>, y: ArrayView2<f32>) -> Option<Trained> {
             oof.row_mut(i).assign(&p.row(r));
         }
     }
-    let (cutoff, cv_precision, cv_recall) = choose_cutoff(y, oof.view(), TARGET_PRECISION)?;
-    Some(Trained {
+    let with_hits = per_tag_hits(y, oof.view());
+    let (cv_precision, cv_recall) = micro(&with_hits);
+    Trained {
         model: fit(x, y, C),
-        cutoff,
         cv_precision,
         cv_recall,
-        per_tag: per_tag(y, oof.view(), cutoff),
-    })
+        per_tag: with_hits.into_iter().map(|(t, _)| t).collect(),
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ndarray::array;
 
     struct Lcg(u64);
     impl Lcg {
@@ -272,77 +293,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn choose_cutoff_lowest_meeting_target() {
-        let y = array![[1.0f32], [1.0], [0.0], [0.0]];
-        let p = array![[0.9f32], [0.6], [0.5], [0.1]];
-        let (c, pr, rc) = choose_cutoff(y.view(), p.view(), 0.65).unwrap();
-        assert!((c - 0.125).abs() < 1e-6, "{c}");
-        assert!((pr - 2.0 / 3.0).abs() < 1e-9);
-        assert!((rc - 1.0).abs() < 1e-9);
-        let (c, pr, _) = choose_cutoff(y.view(), p.view(), 0.7).unwrap();
-        assert!((c - 0.525).abs() < 1e-6, "{c}");
-        assert!((pr - 1.0).abs() < 1e-9);
-        assert!(choose_cutoff(y.view(), p.view(), 1.01).is_none());
-    }
-
-    #[test]
-    fn per_tag_counts_each_column() {
-        let y = array![[1.0f32, 0.0], [1.0, 1.0], [0.0, 1.0], [0.0, 0.0]];
-        let p = array![[0.9f32, 0.1], [0.3, 0.8], [0.6, 0.2], [0.1, 0.1]];
-        assert_eq!(
-            per_tag(y.view(), p.view(), 0.5),
-            vec![
-                TagCv {
-                    support: 2,
-                    predicted: 2,
-                    precision: Some(0.5),
-                    recall: 0.5,
-                    eligible: false,
-                },
-                TagCv {
-                    support: 2,
-                    predicted: 1,
-                    precision: Some(1.0),
-                    recall: 0.5,
-                    eligible: false,
-                },
-            ]
-        );
-        // Nothing reaches the cutoff: no precision, no recall.
-        assert_eq!(
-            per_tag(y.view(), p.view(), 0.95),
-            vec![
-                TagCv {
-                    support: 2,
-                    predicted: 0,
-                    precision: None,
-                    recall: 0.0,
-                    eligible: false,
-                },
-                TagCv {
-                    support: 2,
-                    predicted: 0,
-                    precision: None,
-                    recall: 0.0,
-                    eligible: false,
-                },
-            ]
-        );
-    }
-
-    /// Column 0: 5 of 7 predicted rows positive (0.714, eligible). Column 1: 7 of 10
-    /// (exactly 0.7, eligible). Column 2: 6 of 9 (0.667, under the floor). Column 3: 4 of 4
-    /// (precision 1, but predicted under 5 times).
-    #[test]
-    fn eligibility_needs_the_floor_and_enough_predictions() {
-        let col = |pos: usize, neg: usize| -> Vec<(f32, f32)> {
-            let mut v = vec![(1.0f32, 0.9f32); pos];
-            v.extend(vec![(0.0, 0.9); neg]);
-            v
-        };
-        let cols = [col(5, 2), col(7, 3), col(6, 3), col(4, 0)];
-        let n = cols.iter().map(Vec::len).max().unwrap() + 2;
+    /// A column of `(label, probability)` rows, padded with zero rows to `n`.
+    fn columns(cols: &[Vec<(f32, f32)>]) -> (Array2<f32>, Array2<f32>) {
+        let n = cols.iter().map(Vec::len).max().unwrap();
         let mut y = Array2::<f32>::zeros((n, cols.len()));
         let mut p = Array2::<f32>::zeros((n, cols.len()));
         for (j, c) in cols.iter().enumerate() {
@@ -351,18 +304,77 @@ mod tests {
                 p[[i, j]] = pv;
             }
         }
-        // An unpredicted positive in every column, so recall is not 1.
-        y.row_mut(n - 1).fill(1.0);
-        let t = per_tag(y.view(), p.view(), 0.5);
-        let got: Vec<(usize, bool)> = t.iter().map(|c| (c.predicted, c.eligible)).collect();
-        assert_eq!(got, vec![(7, true), (10, true), (9, false), (4, false)]);
-        assert_eq!(t[3].precision, Some(1.0));
+        (y, p)
+    }
+
+    fn rows(spec: &[(f32, f32, usize)]) -> Vec<(f32, f32)> {
+        spec.iter()
+            .flat_map(|&(y, p, n)| std::iter::repeat_n((y, p), n))
+            .collect()
+    }
+
+    fn close(a: Option<f32>, b: f32) -> bool {
+        a.is_some_and(|a| (a - b).abs() < 1e-6)
+    }
+
+    #[test]
+    fn a_tags_cutoff_is_the_lowest_grid_value_meeting_the_bar() {
+        // 5 positives at 0.9, 3 negatives at 0.31, one positive never predicted: up to 0.3
+        // precision is 5/8, from 0.325 it is 5/5.
+        let (y, p) = columns(&[rows(&[(1.0, 0.9, 5), (0.0, 0.31, 3), (1.0, 0.01, 1)])]);
+        let t = &per_tag(y.view(), p.view())[0];
+        assert!(close(t.cutoff, 0.325), "{t:?}");
+        assert!(t.eligible());
+        assert_eq!((t.support, t.predicted, t.precision), (6, 5, Some(1.0)));
+        assert!((t.recall - 5.0 / 6.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn the_bar_is_inclusive_and_needs_five_predictions() {
+        // 7 of 10 predicted rows positive: exactly 0.7, eligible at the lowest cutoff.
+        // 6 of 9: under the bar at every cutoff. 4 of 4: precision 1, too few predictions.
+        let (y, p) = columns(&[
+            rows(&[(1.0, 0.9, 7), (0.0, 0.9, 3)]),
+            rows(&[(1.0, 0.9, 6), (0.0, 0.9, 3)]),
+            rows(&[(1.0, 0.9, 4)]),
+        ]);
+        let t = per_tag(y.view(), p.view());
+        assert!(close(t[0].cutoff, 0.05), "{:?}", t[0]);
+        assert_eq!(t[1].cutoff, None);
+        assert_eq!(t[2].cutoff, None);
+        // An ineligible tag's numbers are at the reference cutoff.
+        assert_eq!((t[2].predicted, t[2].precision), (4, Some(1.0)));
+        assert_eq!(t[1].precision, Some(6.0 / 9.0));
+    }
+
+    #[test]
+    fn a_tag_needing_a_higher_cutoff_is_eligible_at_its_own() {
+        // `easy` reaches the bar at 0.325; `late` only above its 0.8 negatives. One cutoff
+        // for both (the old global rule, then the floor at that cutoff) shut `late` out.
+        let (y, p) = columns(&[
+            rows(&[(1.0, 0.9, 5), (0.0, 0.31, 3)]),
+            rows(&[(1.0, 0.85, 5), (0.0, 0.8, 6)]),
+        ]);
+        let t = per_tag(y.view(), p.view());
+        assert!(close(t[0].cutoff, 0.325), "{:?}", t[0]);
+        assert!(close(t[1].cutoff, 0.825), "{:?}", t[1]);
+        let (_, predicted, hits) = counts(y.column(1), p.column(1), 0.325);
+        assert!((hits as f64 / predicted as f64) < TAG_PRECISION_FLOOR);
+        // Micro over both, each at its own cutoff: 10 of 10.
+        let (cp, cr) = micro(&per_tag_hits(y.view(), p.view()));
+        assert_eq!((cp, cr), (Some(1.0), Some(1.0)));
+    }
+
+    #[test]
+    fn no_eligible_tag_has_no_micro_numbers() {
+        let (y, p) = columns(&[rows(&[(1.0, 0.9, 4)])]);
+        assert_eq!(micro(&per_tag_hits(y.view(), p.view())), (None, None));
     }
 
     #[test]
     fn train_reports_per_tag_in_column_order() {
         let (x, y) = synth(400, 3, 0.0);
-        let t = train(x.view(), y.view()).unwrap();
+        let t = train(x.view(), y.view());
         assert_eq!(t.per_tag.len(), 3);
         for (j, cv) in t.per_tag.iter().enumerate() {
             let positives = y.column(j).iter().filter(|&&v| v > 0.5).count();
@@ -371,20 +383,23 @@ mod tests {
     }
 
     #[test]
-    fn train_returns_none_when_unlearnable() {
+    fn unlearnable_data_leaves_no_tag_eligible() {
         let mut r = Lcg(7);
         let x = Array2::from_shape_fn((300, 8), |_| r.next());
-        // Labels independent of x, ~30% positive: CV precision sits near the
-        // base rate, far below the target, so no cutoff qualifies.
+        // Labels independent of x, ~30% positive: CV precision sits near the base rate,
+        // far below the bar at every cutoff.
         let y = Array2::from_shape_fn((300, 1), |_| if r.next() > 0.4 { 1.0 } else { 0.0 });
-        assert!(train(x.view(), y.view()).is_none());
+        let t = train(x.view(), y.view());
+        assert!(!t.per_tag[0].eligible(), "{:?}", t.per_tag[0]);
+        assert_eq!((t.cv_precision, t.cv_recall), (None, None));
     }
 
     #[test]
     fn train_learns_separable_data() {
         let (x, y) = synth(400, 3, 0.0);
-        let t = train(x.view(), y.view()).expect("separable data meets the target");
-        assert!(t.cv_precision >= TARGET_PRECISION && t.cv_recall > 0.5);
+        let t = train(x.view(), y.view());
+        assert!(t.per_tag.iter().all(TagCv::eligible));
+        assert!(t.cv_precision.unwrap() >= TAG_PRECISION_FLOOR && t.cv_recall.unwrap() > 0.5);
     }
 
     fn matrix(v: &serde_json::Value) -> Array2<f32> {
@@ -404,6 +419,8 @@ mod tests {
 
     /// Needs the PoC split written by `poc/parity.py`; run with
     /// `PLAB_PARITY_JSON=<file> cargo test --release parity_with_sklearn -- --ignored --nocapture`.
+    /// Both sides pick each tag's cutoff on their own CV probabilities, then score the
+    /// held-out scenes with the eligible tags at those cutoffs.
     #[test]
     #[ignore]
     fn parity_with_sklearn() {
@@ -412,37 +429,53 @@ mod tests {
         let (x, y) = (matrix(&v["x_train"]), matrix(&v["y_train"]));
         let (xt, yt) = (matrix(&v["x_test"]), matrix(&v["y_test"]));
         let started = std::time::Instant::now();
-        let t = train(x.view(), y.view()).expect("cutoff reaches the target");
+        let t = train(x.view(), y.view());
         let elapsed = started.elapsed();
         let p = t.model.predict(xt.view());
-        let (mut sel, mut hits) = (0usize, 0usize);
-        for (&pv, &yv) in p.iter().zip(yt.iter()) {
-            if pv >= t.cutoff {
-                sel += 1;
-                if yv > 0.5 {
-                    hits += 1;
-                }
-            }
+        let (mut sel, mut hits, mut positives) = (0usize, 0usize, 0usize);
+        for (j, cv) in t.per_tag.iter().enumerate().filter(|(_, cv)| cv.eligible()) {
+            let (s, n, h) = counts(yt.column(j), p.column(j), cv.cutoff.unwrap());
+            positives += s;
+            sel += n;
+            hits += h;
         }
         let precision = hits as f64 / sel as f64;
-        let recall = hits as f64 / yt.iter().filter(|&&q| q > 0.5).count() as f64;
+        let recall = hits as f64 / positives as f64;
         let sk = &v["sk"];
-        let (sp, sr, sc) = (
+        let (sp, sr) = (
             sk["precision"].as_f64().unwrap(),
             sk["recall"].as_f64().unwrap(),
-            sk["cutoff"].as_f64().unwrap(),
         );
+        let sk_cutoffs: Vec<Option<f64>> = sk["cutoffs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(serde_json::Value::as_f64)
+            .collect();
+        let same = t
+            .per_tag
+            .iter()
+            .zip(&sk_cutoffs)
+            .filter(|(cv, s)| match (cv.cutoff, s) {
+                (Some(a), Some(b)) => (f64::from(a) - b).abs() < 1e-6,
+                (None, None) => true,
+                _ => false,
+            })
+            .count();
         println!(
             "train wall time {elapsed:?}, train {:?} tags {}",
             x.dim(),
             y.ncols()
         );
-        println!("cv precision {} recall {}", t.cv_precision, t.cv_recall);
-        println!("sklearn precision {sp:.4} recall {sr:.4} cutoff {sc:.3}");
         println!(
-            "rust    precision {precision:.4} recall {recall:.4} cutoff {:.3}",
-            t.cutoff
+            "cv precision {:?} recall {:?}, eligible rust {} sklearn {}, same cutoff {same}",
+            t.cv_precision,
+            t.cv_recall,
+            t.per_tag.iter().filter(|c| c.eligible()).count(),
+            sk_cutoffs.iter().filter(|c| c.is_some()).count()
         );
+        println!("sklearn precision {sp:.4} recall {sr:.4}");
+        println!("rust    precision {precision:.4} recall {recall:.4}");
         assert!(
             (precision - sp).abs() <= 0.01,
             "precision {precision} vs {sp}"

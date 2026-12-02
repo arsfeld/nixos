@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use super::embed::{Cell, Embed, Embedding};
@@ -243,8 +243,8 @@ fn library(n: usize) -> (FakeStash, FakeEmbed) {
     while i < n {
         let mut v: Vec<f32> = (0..DIMS).map(|_| rng.next()).collect();
         // A margin between positives and negatives on the tag dimensions, so each tag's
-        // own CV precision clears the floor (`train::TAG_PRECISION_FLOOR`); without it
-        // every tag sat at the micro target, just under the floor.
+        // own CV precision clears the bar (`train::TAG_PRECISION_FLOOR`) at a cutoff of its
+        // own.
         for x in &mut v[..3] {
             *x = if *x > 0.5 {
                 0.75 + (*x - 0.5) / 2.0
@@ -293,7 +293,7 @@ async fn job_tags_gap_scenes() {
     assert_eq!(r.vocab, 3);
     assert_eq!(r.tagged, 2);
     assert_eq!(r.tags_written, 3);
-    assert!(r.cutoff.is_some());
+    assert!(r.cv_precision.is_some());
     let marker = stash.marker_id().expect("marker created");
     assert_eq!(*stash.created.lock().unwrap(), vec![MARKER.to_string()]);
     assert_eq!(sorted(stash.written("g1")), ids(&["1", "2", &marker]));
@@ -527,7 +527,6 @@ async fn written_rows_carry_the_run_and_scores() {
     let run_id = db.autotag_runs(30).unwrap()[0].id;
     let rows = db.autotag_rows().unwrap();
     assert_eq!(rows.len(), 2);
-    let cutoff = f64::from(r.cutoff.unwrap());
     for row in rows {
         assert_eq!(row.run_id, Some(run_id));
         let scores = row.scores.expect("scores");
@@ -535,10 +534,11 @@ async fn written_rows_carry_the_run_and_scores() {
             sorted(scores.keys().cloned().collect()),
             sorted(row.tags.clone())
         );
-        assert!(
-            scores.values().all(|&p| p >= cutoff - 1e-4 && p <= 1.0),
-            "{scores:?}"
-        );
+        // Each tag at or over its own cutoff.
+        for (name, &p) in &scores {
+            let cutoff = f64::from(stat(&r, name).cutoff.expect("eligible"));
+            assert!(p >= cutoff - 1e-4 && p <= 1.0, "{name}: {p} < {cutoff}");
+        }
     }
 }
 
@@ -577,7 +577,7 @@ async fn a_run_failing_after_embedding_is_recorded_with_the_error() {
     let runs = db.autotag_runs(30).unwrap();
     assert_eq!(runs.len(), 1);
     assert_eq!(runs[0].report.embedded, 212);
-    assert!(runs[0].report.cutoff.is_some());
+    assert!(runs[0].report.cv_precision.is_some());
     assert_eq!(
         runs[0].report.stopped.as_deref(),
         Some("Stash: connection refused")
@@ -604,8 +604,8 @@ async fn failed_writes_are_counted_in_the_run_row() {
 }
 
 /// Adds `dusk` (5) to a random 30% of the training scenes, independent of their vectors,
-/// so its own CV precision stays near that base rate, under the floor (or it is never
-/// predicted). Returns the stash scene ids that carry it.
+/// so its own CV precision stays near that base rate, under the bar at every cutoff with
+/// enough predictions. Returns the stash scene ids that carry it.
 fn add_noisy_tag(stash: &FakeStash) -> Vec<String> {
     stash.tags.lock().unwrap().push(tag("5", "dusk"));
     let mut rng = Lcg(11);
@@ -627,41 +627,121 @@ fn stat<'a>(r: &'a Report, name: &str) -> &'a TagStat {
 }
 
 #[test]
-fn only_eligible_tags_above_the_cutoff_are_picked() {
+fn each_tag_is_tested_against_its_own_cutoff() {
     let x = ndarray::array![[0.0f32], [1.0]];
-    let y = ndarray::array![[0.0f32, 1.0, 0.0], [1.0, 0.0, 1.0]];
-    let cv = |eligible| train::TagCv {
+    let y = ndarray::array![[0.0f32, 1.0, 0.0, 1.0], [1.0, 0.0, 1.0, 0.0]];
+    let cv = |cutoff| train::TagCv {
         support: 10,
         predicted: 10,
         precision: Some(0.8),
         recall: 0.5,
-        eligible,
+        cutoff,
     };
     let trained = train::Trained {
         model: train::fit(x.view(), y.view(), 1.0),
-        cutoff: 0.5,
-        cv_precision: 0.7,
-        cv_recall: 0.4,
-        per_tag: vec![cv(true), cv(false), cv(true)],
+        cv_precision: Some(0.7),
+        cv_recall: Some(0.4),
+        per_tag: vec![cv(Some(0.3)), cv(None), cv(Some(0.8)), cv(Some(0.6))],
     };
-    let labels = vec![tag("1", "outdoor"), tag("5", "dusk"), tag("3", "indoor")];
-    let scene = TagScene {
+    let labels = vec![
+        tag("1", "outdoor"),
+        tag("5", "dusk"),
+        tag("3", "indoor"),
+        tag("2", "night"),
+    ];
+    let scene = |tags: &[&str]| TagScene {
         id: "g".into(),
-        tag_ids: vec!["3".into()],
+        tag_ids: tags.iter().map(|t| t.to_string()).collect(),
         has_stash_id: false,
         sprite: None,
         vtt: None,
     };
-    let p = ndarray::array![0.9f32, 0.95, 0.9];
-    // dusk clears the cutoff but is ineligible; indoor is already on the scene.
-    let got: Vec<&str> = eligible_predictions(p.view(), &labels, &trained, &scene)
-        .iter()
-        .map(|(t, _)| t.name.as_str())
-        .collect();
-    assert_eq!(got, ["outdoor"]);
-    // Only ineligible tags clear the cutoff: nothing, so the scene stays a gap.
-    let p = ndarray::array![0.1f32, 0.95, 0.1];
-    assert!(eligible_predictions(p.view(), &labels, &trained, &scene).is_empty());
+    let names = |p: ndarray::Array1<f32>, s: &TagScene, never: &[&str]| -> Vec<String> {
+        let never: HashSet<String> = never.iter().map(|n| n.to_string()).collect();
+        eligible_predictions(p.view(), &labels, &trained, s, &never)
+            .iter()
+            .map(|(t, ..)| t.name.clone())
+            .collect()
+    };
+    // outdoor clears its low cutoff, indoor its high one; night (0.5) is under its 0.6;
+    // dusk has no cutoff, so even 0.95 never writes it.
+    let p = ndarray::array![0.35f32, 0.95, 0.85, 0.5];
+    assert_eq!(names(p.clone(), &scene(&[]), &[]), ["outdoor", "indoor"]);
+    // A tag already on the scene, or one a person removed, is not written.
+    assert_eq!(names(p.clone(), &scene(&["3"]), &[]), ["outdoor"]);
+    assert_eq!(names(p, &scene(&[]), &["outdoor"]), ["indoor"]);
+    // Only the ineligible tag scores high: nothing, so the scene stays a gap.
+    let p = ndarray::array![0.1f32, 0.95, 0.1, 0.1];
+    assert!(names(p, &scene(&[]), &[]).is_empty());
+    // The recorded cutoff is the tag's own.
+    let s = scene(&[]);
+    let p = ndarray::array![0.35f32, 0.0, 0.85, 0.0];
+    let got = eligible_predictions(p.view(), &labels, &trained, &s, &HashSet::new());
+    let cutoffs: Vec<f32> = got.iter().map(|(.., c)| *c).collect();
+    assert_eq!(cutoffs, [0.3, 0.8]);
+}
+
+/// Three tags (5, 6, 7), one on each training scene at random, independent of the
+/// vectors: no tag reaches the bar at any cutoff. Plus the gap `g1`.
+fn unlearnable_library() -> (FakeStash, FakeEmbed) {
+    let stash = FakeStash::default();
+    *stash.tags.lock().unwrap() = vec![tag("5", "dusk"), tag("6", "rain"), tag("7", "fog")];
+    let embed = FakeEmbed::new();
+    let mut rng = Lcg(5);
+    for i in 0..210 {
+        let v: Vec<f32> = (0..DIMS).map(|_| rng.next()).collect();
+        let t = match rng.next() {
+            x if x < -1.0 / 3.0 => "5",
+            x if x < 1.0 / 3.0 => "6",
+            _ => "7",
+        };
+        let id = format!("s{i}");
+        stash.add_scene(&id, &[t], true, VTT);
+        embed.set(&id, v);
+    }
+    stash.add_scene("g1", &[], false, VTT);
+    embed.set("g1", gap_vector(0.9, 0.9));
+    (stash, embed)
+}
+
+#[tokio::test]
+async fn no_eligible_tag_writes_nothing_and_records_why() {
+    let (stash, embed) = unlearnable_library();
+    let db = Db::open_in_memory().unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
+    assert_eq!(
+        r.stopped.as_deref(),
+        Some("no tag reaches precision 0.7 with 5 predictions at any cutoff"),
+        "{:?}",
+        r.tag_stats
+    );
+    assert_eq!(r.tagged, 0);
+    assert_eq!(r.cv_precision, None);
+    assert!(stash.writes().is_empty());
+    assert!(db.autotagged().unwrap().is_empty());
+    let runs = db.autotag_runs(30).unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].report.stopped, r.stopped);
+    // The stats are kept, every tag ineligible with no cutoff, so the page shows why.
+    assert_eq!(runs[0].report.tag_stats.len(), 3);
+    assert!(
+        runs[0]
+            .report
+            .tag_stats
+            .iter()
+            .all(|t| t.eligible == Some(false) && t.cutoff.is_none())
+    );
+}
+
+#[tokio::test]
+async fn the_run_records_each_tags_own_cutoff() {
+    let (stash, embed) = library(210);
+    let db = Db::open_in_memory().unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, false, 1).await.unwrap();
+    for t in &r.tag_stats {
+        assert_eq!(t.eligible, Some(t.cutoff.is_some()), "{t:?}");
+    }
+    assert!(stat(&r, "outdoor").cutoff.is_some());
 }
 
 #[tokio::test]
@@ -688,7 +768,7 @@ async fn the_job_never_writes_an_ineligible_tag() {
     assert!(
         stored
             .iter()
-            .any(|t| t.name == "dusk" && t.eligible == Some(false))
+            .any(|t| t.name == "dusk" && t.eligible == Some(false) && t.cutoff.is_none())
     );
     assert!(
         db.autotag_rows()
@@ -825,6 +905,99 @@ async fn a_prune_that_cannot_train_writes_nothing() {
     let r = prune(&stash, &db, &LOCK, false, 50).await.unwrap();
     assert_eq!(r.stopped.as_deref(), Some("150 training scenes, need 200"));
     assert!(stash.writes().is_empty());
+}
+
+/// The library with the marker tag and three auto-tagged scenes, each predicting outdoor
+/// (1) and night (2):
+/// - `t1`: outdoor written, still on; night missing.
+/// - `t2`: outdoor written, then removed by hand.
+/// - `t3`: night and outdoor written, outdoor pruned since.
+fn topup_library() -> (FakeStash, FakeEmbed, Db) {
+    let (stash, embed) = library(210);
+    stash.tags.lock().unwrap().push(tag(M, MARKER));
+    let db = Db::open_in_memory().unwrap();
+    for (id, tags, written) in [
+        ("t1", &["1", M][..], &["outdoor"][..]),
+        ("t2", &[M], &["outdoor"]),
+        ("t3", &["2", M], &["night", "outdoor"]),
+    ] {
+        stash.add_scene(id, tags, false, VTT);
+        embed.set(id, gap_vector(0.9, 0.9));
+        let scored: Vec<(String, f32)> = written.iter().map(|n| (n.to_string(), 0.6)).collect();
+        db.record_autotag(id, &scored, 0.45, 0.7, 1, 1).unwrap();
+    }
+    db.prune_autotag("t3", &["outdoor".into()], 2).unwrap();
+    (stash, embed, db)
+}
+
+#[tokio::test]
+async fn top_up_adds_eligible_tags_to_an_auto_tagged_scene() {
+    let (stash, embed, db) = topup_library();
+    let r = run(&stash, &embed, &db, &LOCK, false, 5).await.unwrap();
+    assert_eq!(r.stopped, None);
+    // Existing tags (the marker included) kept, night added.
+    assert_eq!(sorted(stash.written("t1")), ids(&["1", "2", M]));
+    let t1 = row(&db, "t1");
+    assert_eq!(t1.tags, ["outdoor", "night"]);
+    let run_id = db.autotag_runs(30).unwrap()[0].id;
+    assert_eq!((t1.run_id, t1.written_at), (Some(run_id), 5));
+    let scores = t1.scores.unwrap();
+    assert_eq!(scores["outdoor"], 0.6);
+    assert!(scores["night"] >= f64::from(stat(&r, "night").cutoff.unwrap()) - 1e-4);
+    // Two gaps and three top-ups.
+    assert_eq!(r.tagged, 5);
+    assert!(stash.created.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn top_up_never_re_adds_a_tag_removed_by_hand() {
+    let (stash, embed, db) = topup_library();
+    run(&stash, &embed, &db, &LOCK, false, 5).await.unwrap();
+    assert_eq!(sorted(stash.written("t2")), ids(&["2", M]));
+    // outdoor stays on record as written (and so as removed by hand).
+    assert_eq!(row(&db, "t2").tags, ["outdoor", "night"]);
+    // A second run adds nothing anywhere: every scene has all it may get.
+    let before = stash.writes().len();
+    let r = run(&stash, &embed, &db, &LOCK, false, 6).await.unwrap();
+    assert_eq!((r.tagged, stash.writes().len()), (0, before));
+}
+
+#[tokio::test]
+async fn top_up_may_re_add_a_pruned_tag_now_eligible() {
+    let (stash, embed, db) = topup_library();
+    run(&stash, &embed, &db, &LOCK, false, 5).await.unwrap();
+    assert_eq!(sorted(stash.written("t3")), ids(&["1", "2", M]));
+    let t3 = row(&db, "t3");
+    assert_eq!(t3.tags, ["night", "outdoor"]);
+    // The prune stays on record; the page shows the name once, as written.
+    assert_eq!(
+        (t3.pruned, t3.pruned_at),
+        (vec!["outdoor".to_string()], Some(2))
+    );
+}
+
+#[tokio::test]
+async fn top_up_skips_a_scene_whose_marker_was_removed() {
+    let (stash, embed, db) = topup_library();
+    // A person takes the marker off t1 (to have it re-tagged) while the job trains: it is
+    // no longer topped up; with two vocabulary tags it is a gap again, and is re-tagged.
+    let t1 = changed(&stash, "t1", |s| s.tag_ids.retain(|t| t != M));
+    stash.meanwhile.lock().unwrap().push(t1);
+    run(&stash, &embed, &db, &LOCK, false, 5).await.unwrap();
+    assert_eq!(sorted(stash.written("t1")), ids(&["1", "2", M]));
+    // Written as a gap: the row is replaced by this run's tags.
+    assert_eq!(row(&db, "t1").tags, ["night"]);
+}
+
+#[tokio::test]
+async fn a_dry_run_tops_up_nothing() {
+    let (stash, embed, db) = topup_library();
+    let before = db.autotag_rows().unwrap();
+    let r = run(&stash, &embed, &db, &LOCK, true, 5).await.unwrap();
+    assert_eq!(r.tagged, 5);
+    assert!(stash.writes().is_empty());
+    assert_eq!(db.autotag_rows().unwrap(), before);
+    assert!(db.autotag_runs(30).unwrap().is_empty());
 }
 
 /// The scheduler spawns the job, so its future must be `Send` with the real clients.

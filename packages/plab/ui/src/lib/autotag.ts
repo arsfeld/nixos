@@ -26,7 +26,16 @@ export function totals(scenes: AutotagScene[]): Totals {
   return { scenes: scenes.length, written, removed, pruned, share: written ? removed / written : null };
 }
 
-export type TagKey = 'name' | 'written' | 'removed' | 'pruned' | 'precision' | 'recall' | 'support' | 'eligible';
+export type TagKey =
+  | 'name'
+  | 'written'
+  | 'removed'
+  | 'pruned'
+  | 'precision'
+  | 'recall'
+  | 'support'
+  | 'eligible'
+  | 'cutoff';
 
 /** A column's value as a number (eligible counts as 1), null when absent. */
 const value = (t: AutotagTagStat, key: Exclude<TagKey, 'name'>): number | null => {
@@ -46,12 +55,15 @@ export function sortTags(stats: AutotagTagStat[], key: TagKey, desc: boolean): A
   });
 }
 
-/** A written tag's pill: pruned under the precision floor, removed by hand, or still on. */
+/** A written tag's pill: pruned for falling ineligible, removed by hand, or still on. */
 export function pill(t: AutotagTag): { cls: string; title: string } {
-  if (t.pruned) return { cls: 'badge-ghost line-through opacity-40', title: 'pruned: under the precision floor' };
+  if (t.pruned) return { cls: 'badge-ghost line-through opacity-40', title: 'pruned: no longer eligible' };
   if (t.removed) return { cls: 'badge-outline line-through opacity-60', title: 'removed by hand in Stash' };
   return { cls: 'badge-outline', title: '' };
 }
+
+/** A tag's own cutoff as a percentage, a dash when it has none. */
+export const cutoff = (c: number | null) => (c === null ? '–' : `${(c * 100).toFixed(1)}%`);
 
 /** Yes / no / dash for a tag's eligibility. */
 export const yesNo = (b: boolean | null) => (b === null ? '–' : b ? 'yes' : 'no');

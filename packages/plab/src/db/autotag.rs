@@ -44,7 +44,7 @@ fn run_from_row(r: &rusqlite::Row) -> rusqlite::Result<(i64, i64, Report, String
             skipped: n(4)?,
             training: n(5)?,
             vocab: n(6)?,
-            cutoff: r.get::<_, Option<f64>>(7)?.map(|c| c as f32),
+            // Column 7, the run's single cutoff, is NULL since per-tag cutoffs.
             cv_precision: r.get(8)?,
             cv_recall: r.get(9)?,
             tagged: n(10)?,
@@ -203,6 +203,51 @@ impl Db {
             .collect()
     }
 
+    /// A top-up of an auto-tagged scene by run `run_id`: `tags` appended to its written
+    /// `tags` (each once), their scores merged in, the row stamped with the run and `now`.
+    /// `pruned` is left as it is, so a pruned name written again is listed in both, and
+    /// shown as written. The row's cutoff and CV precision stay those it was created with.
+    pub fn append_autotag(
+        &self,
+        scene_id: &str,
+        tags: &[(String, f32)],
+        run_id: i64,
+        now: i64,
+    ) -> Result<()> {
+        self.with(|c| {
+            let tx = c.transaction()?;
+            let (names, scores): (String, Option<String>) = tx.query_row(
+                "SELECT tags, scores FROM autotag WHERE scene_id = ?1",
+                [scene_id],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            let mut names: Vec<String> = serde_json::from_str(&names)?;
+            let mut scores: BTreeMap<String, f64> = match scores {
+                Some(s) => serde_json::from_str(&s)?,
+                None => BTreeMap::new(),
+            };
+            for (n, p) in tags {
+                if !names.contains(n) {
+                    names.push(n.clone());
+                }
+                scores.insert(n.clone(), round4(f64::from(*p)));
+            }
+            tx.execute(
+                "UPDATE autotag SET tags = ?2, scores = ?3, run_id = ?4, written_at = ?5
+                 WHERE scene_id = ?1",
+                params![
+                    scene_id,
+                    serde_json::to_string(&names)?,
+                    serde_json::to_string(&scores)?,
+                    run_id,
+                    now
+                ],
+            )?;
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
     /// Moves `names` from the scene's written `tags` to its `pruned` list, stamped `now`.
     pub fn prune_autotag(&self, scene_id: &str, names: &[String], now: i64) -> Result<()> {
         self.with(|c| {
@@ -238,6 +283,8 @@ impl Db {
     }
 
     /// Store a run: a new row when `id` is None, else that row replaced. Returns its id.
+    /// The run's single `cutoff` column is written NULL: each tag has its own, in
+    /// `tag_stats`.
     pub fn save_autotag_run(&self, id: Option<i64>, finished_at: i64, r: &Report) -> Result<i64> {
         let stats = serde_json::to_string(&r.tag_stats)?;
         let n = |v: usize| v as i64;
@@ -246,7 +293,7 @@ impl Db {
                 "INSERT OR REPLACE INTO autotag_run (id, finished_at, embedded, embed_failed,
                    skipped, training, vocab, cutoff, cv_precision, cv_recall, tagged,
                    tags_written, write_failed, record_failed, stopped, tag_stats)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                 params![
                     id,
                     finished_at,
@@ -255,7 +302,6 @@ impl Db {
                     n(r.skipped),
                     n(r.training),
                     n(r.vocab),
-                    r.cutoff.map(f64::from),
                     r.cv_precision,
                     r.cv_recall,
                     n(r.tagged),
@@ -356,6 +402,7 @@ mod tests {
             precision,
             recall: 0.25,
             eligible: Some(precision.is_some_and(|p| p >= 0.7)),
+            cutoff: precision.filter(|&p| p >= 0.7).map(|_| 0.425),
         }
     }
 
@@ -374,7 +421,6 @@ mod tests {
             skipped: 3,
             training: 210,
             vocab: 2,
-            cutoff: Some(0.425),
             cv_precision: Some(0.7),
             cv_recall: Some(0.31),
             tagged: 4,
@@ -497,6 +543,65 @@ mod tests {
         // Scores of pruned tags are kept, for the page.
         assert_eq!(row.scores.as_ref().unwrap().len(), 3);
         assert!(db.prune_autotag("missing", &["dusk".into()], 1).is_err());
+    }
+
+    #[test]
+    fn a_new_run_stores_no_single_cutoff() {
+        let db = Db::open_in_memory().unwrap();
+        db.save_autotag_run(None, 1, &Report::default()).unwrap();
+        let cutoff: Option<f64> = db
+            .with(|c| Ok(c.query_row("SELECT cutoff FROM autotag_run", [], |r| r.get(0))?))
+            .unwrap();
+        assert_eq!(cutoff, None);
+    }
+
+    #[test]
+    fn append_adds_names_merges_scores_and_keeps_pruned() {
+        let db = Db::open_in_memory().unwrap();
+        db.record_autotag(
+            "7",
+            &[("outdoor".into(), 0.9), ("dusk".into(), 0.5)],
+            0.4,
+            0.7,
+            1,
+            1,
+        )
+        .unwrap();
+        db.prune_autotag("7", &["dusk".into()], 20).unwrap();
+        db.append_autotag("7", &[("night".into(), 0.8), ("dusk".into(), 0.75)], 2, 30)
+            .unwrap();
+        let row = &db.autotag_rows().unwrap()[0];
+        assert_eq!(row.tags, ["outdoor", "night", "dusk"]);
+        assert_eq!(row.pruned, ["dusk"]);
+        assert_eq!(row.pruned_at, Some(20));
+        assert_eq!((row.run_id, row.written_at), (Some(2), 30));
+        assert_eq!(
+            row.scores.clone().unwrap(),
+            BTreeMap::from([
+                ("dusk".into(), 0.75),
+                ("night".into(), 0.8),
+                ("outdoor".into(), 0.9)
+            ])
+        );
+        assert!(db.append_autotag("missing", &[], 2, 30).is_err());
+    }
+
+    #[test]
+    fn append_to_a_row_without_scores() {
+        let db = Db::open_in_memory().unwrap();
+        db.exec(
+            "INSERT INTO autotag (scene_id, tags, cutoff, cv_precision, written_at)
+             VALUES ('old', '[\"indoor\"]', 0.4, 0.66, 5)",
+        )
+        .unwrap();
+        db.append_autotag("old", &[("night".into(), 0.8)], 3, 9)
+            .unwrap();
+        let row = &db.autotag_rows().unwrap()[0];
+        assert_eq!(row.tags, ["indoor", "night"]);
+        assert_eq!(
+            row.scores.clone().unwrap(),
+            BTreeMap::from([("night".into(), 0.8)])
+        );
     }
 
     #[test]

@@ -1,5 +1,5 @@
-//! `plab autotag --prune`: take back the auto-written tags that now fall under the per-tag
-//! precision floor (spec addendum 2026-12-02 in
+//! `plab autotag --prune`: take back the auto-written tags that are now ineligible, having no
+//! cutoff of their own at which they reach the precision bar (spec addenda 2026-12-02 in
 //! docs/superpowers/specs/2026-12-01-plab-autotag-design.md).
 //!
 //! Trains exactly as a run does, from the stored vectors (nothing is embedded and no new
@@ -17,7 +17,6 @@ use crate::stash::AutotagStash;
 pub struct PruneReport {
     pub training: usize,
     pub vocab: usize,
-    pub cutoff: Option<f32>,
     /// Trained tags that are now ineligible, by name.
     pub ineligible: Vec<String>,
     /// Scenes whose tags were (in a dry run: would be) edited.
@@ -54,7 +53,6 @@ pub async fn prune<S: AutotagStash>(
     let learned = learn(&tags, &scenes, &defaults, &vectors, &mut report).await?;
     out.training = report.training;
     out.vocab = report.vocab;
-    out.cutoff = report.cutoff;
     let Learned {
         labels, trained, ..
     } = match learned {
@@ -70,7 +68,7 @@ pub async fn prune<S: AutotagStash>(
     let ineligible: HashSet<String> = labels
         .iter()
         .zip(&trained.per_tag)
-        .filter(|(_, cv)| !cv.eligible)
+        .filter(|(_, cv)| !cv.eligible())
         .map(|(t, _)| t.name.clone())
         .collect();
     out.ineligible = labels
@@ -142,12 +140,11 @@ pub async fn prune<S: AutotagStash>(
 
 fn summary(r: &PruneReport, dry_run: bool) {
     tracing::info!(
-        "autotag prune{}: training={} vocab={} cutoff={:?} ineligible={} scenes={} \
+        "autotag prune{}: training={} vocab={} ineligible={} scenes={} \
          tags_pruned={} markers_removed={} write_failed={} record_failed={}",
         if dry_run { " (dry run)" } else { "" },
         r.training,
         r.vocab,
-        r.cutoff,
         r.ineligible.len(),
         r.scenes,
         r.tags_pruned,

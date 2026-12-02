@@ -1,4 +1,5 @@
-//! The auto-tag job: embed sprites, train on the tagged library, fill the gaps.
+//! The auto-tag job: embed sprites, train on the tagged library, fill the gaps and top up
+//! the scenes it tagged before.
 
 pub mod embed;
 pub mod prune;
@@ -24,18 +25,19 @@ pub struct Report {
     pub skipped: usize,
     pub training: usize,
     pub vocab: usize,
-    pub cutoff: Option<f32>,
+    /// Micro-averaged over the eligible tags, each at its own cutoff.
     pub cv_precision: Option<f64>,
     pub cv_recall: Option<f64>,
+    /// Scenes written: gaps filled plus auto-tagged scenes topped up.
     pub tagged: usize,
     pub tags_written: usize,
-    /// Scenes whose Stash write failed; they stay gaps and are tried again next run.
+    /// Scenes whose Stash write failed; they are tried again next run.
     pub write_failed: usize,
     /// Scenes written to Stash whose `autotag` row could not be stored: they carry the
     /// marker, but which of their tags were machine-written is not on record.
     pub record_failed: usize,
     pub stopped: Option<String>,
-    /// Per-tag cross-validated stats at the chosen cutoff; empty when the run did not train.
+    /// Per-tag cross-validated stats, each at its own cutoff; empty when the run did not train.
     pub tag_stats: Vec<TagStat>,
 }
 
@@ -46,21 +48,28 @@ pub struct TagStat {
     pub name: String,
     /// Positives among the training scenes.
     pub support: usize,
-    /// None when the tag is never predicted at the cutoff.
+    /// At the tag's cutoff (at `train::REFERENCE_CUTOFF` when it has none). None when the
+    /// tag is never predicted there.
     pub precision: Option<f64>,
     pub recall: f64,
     /// Whether the job writes it (`train::TagCv::eligible`); None in runs recorded before
     /// the precision floor existed.
     #[serde(default)]
     pub eligible: Option<bool>,
+    /// The tag's own cutoff (`train::TagCv::cutoff`); None when it is ineligible, or in runs
+    /// recorded before per-tag cutoffs.
+    #[serde(default)]
+    pub cutoff: Option<f32>,
 }
 
-/// One run: embed what is missing or stale, train on the tagged library, fill the gaps.
+/// One run: embed what is missing or stale, train on the tagged library, fill the gaps, and
+/// top up the scenes it tagged before with eligible tags they lack (never one removed by
+/// hand, and never removing any).
 ///
 /// A write replaces a scene's whole tag list, and the first read can be half an hour old by
-/// then, so the gaps are read again under `pass_lock`, the identify passes' lock, and the
+/// then, so the scenes are read again under `pass_lock`, the identify passes' lock, and the
 /// lock is held through the writes: tags identify or a person added in the meantime are
-/// kept, and a scene that stopped being a gap is left alone. The daemon passes its own
+/// kept, and a scene that stopped being a gap (or lost its marker) is left alone. The daemon passes its own
 /// lock; `plab autotag`, a separate process, cannot reach it and passes a fresh one.
 pub async fn run<S: AutotagStash, E: Embed>(
     stash: &S,
@@ -151,38 +160,139 @@ async fn tag_library<S: AutotagStash, E: Embed>(
         Some(pass_lock.lock().await)
     };
     let fresh = stash.tag_scenes().await?;
+    let mut w = Writer {
+        stash,
+        db,
+        dry_run,
+        now,
+        cv_precision: trained.cv_precision.unwrap_or(0.0),
+        marker: None,
+        topped_up: 0,
+    };
+
     let gaps = select::gaps(&fresh, &vocab, marker_id.as_deref(), &has_vector);
     let p = trained
         .model
         .predict(matrix(gaps.iter().map(|s| &vectors[&s.id]), dim)?.view());
-    let mut marker: Option<Option<String>> = None;
     for (i, scene) in gaps.iter().enumerate() {
-        let predicted = eligible_predictions(p.row(i), &labels, &trained, scene);
-        // Nothing eligible clears the cutoff: the scene stays a gap for the next run.
-        if predicted.is_empty() {
-            continue;
+        let predicted = eligible_predictions(p.row(i), &labels, &trained, scene, &HashSet::new());
+        // Nothing eligible clears its cutoff: the scene stays a gap for the next run.
+        if !predicted.is_empty() {
+            w.write(progress, scene, &predicted, false).await?;
         }
-        let names: Vec<String> = predicted.iter().map(|(t, _)| t.name.clone()).collect();
-        if dry_run {
+    }
+
+    // Top-up: auto-tagged scenes (marker still on, row on record) gain eligible tags they
+    // lack, except the ones a person took off.
+    if let Some(marker_id) = marker_id.as_deref() {
+        let rows: HashMap<String, crate::db::AutotagRow> = db
+            .autotag_rows()?
+            .into_iter()
+            .map(|r| (r.scene_id.clone(), r))
+            .collect();
+        // Names on record resolve to ids as Stash has them now.
+        let now_tags = stash.tags().await?;
+        let tag_ids: HashMap<&str, &str> = now_tags
+            .iter()
+            .map(|t| (t.name.as_str(), t.id.as_str()))
+            .collect();
+        let marked: Vec<&TagScene> = fresh
+            .iter()
+            .filter(|s| {
+                s.tag_ids.iter().any(|t| t == marker_id)
+                    && rows.contains_key(&s.id)
+                    && has_vector.contains(&s.id)
+            })
+            .collect();
+        let p = trained
+            .model
+            .predict(matrix(marked.iter().map(|s| &vectors[&s.id]), dim)?.view());
+        for (i, scene) in marked.iter().enumerate() {
+            let removed = removed_by_hand(&rows[&scene.id], scene, &tag_ids);
+            let predicted = eligible_predictions(p.row(i), &labels, &trained, scene, &removed);
+            if !predicted.is_empty() {
+                w.write(progress, scene, &predicted, true).await?;
+            }
+        }
+    }
+    let topped_up = w.topped_up;
+    tracing::info!(
+        "autotag{}: topped up {topped_up} auto-tagged scenes",
+        if dry_run { " (dry run)" } else { "" }
+    );
+    summary(&progress.report, dry_run);
+    Ok(())
+}
+
+/// Names the job wrote on `scene` (its row's `tags`) that the scene no longer carries: a
+/// person took them off, and the job never writes them again. A name Stash no longer has
+/// counts as removed.
+fn removed_by_hand(
+    row: &crate::db::AutotagRow,
+    scene: &TagScene,
+    tag_ids: &HashMap<&str, &str>,
+) -> HashSet<String> {
+    row.tags
+        .iter()
+        .filter(|n| {
+            tag_ids
+                .get(n.as_str())
+                .is_none_or(|id| !scene.tag_ids.iter().any(|t| t == id))
+        })
+        .cloned()
+        .collect()
+}
+
+/// The Stash and database writes of one run, shared by gap fills and top-ups.
+struct Writer<'a, S> {
+    stash: &'a S,
+    db: &'a Db,
+    dry_run: bool,
+    now: i64,
+    /// The run's micro CV precision, stored on each new `autotag` row.
+    cv_precision: f64,
+    /// The marker's id once looked up (created on first use).
+    marker: Option<Option<String>>,
+    /// Auto-tagged scenes that gained tags (in a dry run: would have).
+    topped_up: usize,
+}
+
+impl<S: AutotagStash> Writer<'_, S> {
+    /// Adds `predicted` (eligible, at or over their cutoffs, not on the scene) and the
+    /// marker to `scene`'s current tags, and records them: a new row for a gap, appended
+    /// to its row for a top-up. A dry run only logs and counts.
+    async fn write(
+        &mut self,
+        progress: &mut Progress,
+        scene: &TagScene,
+        predicted: &[(&TagInfo, f32, f32)],
+        top_up: bool,
+    ) -> anyhow::Result<()> {
+        let report = &mut progress.report;
+        let names: Vec<String> = predicted.iter().map(|(t, ..)| t.name.clone()).collect();
+        if self.dry_run {
             tracing::info!(
-                "scene {}: +{} tags: {}",
+                "scene {}: +{} tags{}: {}",
                 scene.id,
                 names.len(),
+                if top_up { " (top-up)" } else { "" },
                 names.join(", ")
             );
             report.tagged += 1;
             report.tags_written += names.len();
-            continue;
+            self.topped_up += usize::from(top_up);
+            return Ok(());
         }
-        if marker.is_none() {
-            marker = Some(stash.tag_id(select::MARKER, true).await?);
+        if self.marker.is_none() {
+            self.marker = Some(self.stash.tag_id(select::MARKER, true).await?);
         }
-        let marker = marker
+        let marker = self
+            .marker
             .clone()
             .flatten()
             .with_context(|| format!("Stash has no {:?} tag", select::MARKER))?;
         let mut ids = scene.tag_ids.clone();
-        for id in predicted.iter().map(|(t, _)| &t.id).chain([&marker]) {
+        for id in predicted.iter().map(|(t, ..)| &t.id).chain([&marker]) {
             if !ids.contains(id) {
                 ids.push(id.clone());
             }
@@ -190,31 +300,41 @@ async fn tag_library<S: AutotagStash, E: Embed>(
         // The run's row exists before its first write, so every written scene names it.
         // When it cannot be inserted the run fails here, before writing anything: tags
         // written with no record of the run that wrote them cannot be audited, which is
-        // worse than skipping a day (the gaps are tried again at the next slot).
+        // worse than skipping a day (the scenes are tried again at the next slot).
         let run_id = match progress.run_id {
             Some(id) => id,
             None => *progress
                 .run_id
-                .insert(db.save_autotag_run(None, now, report)?),
+                .insert(self.db.save_autotag_run(None, self.now, report)?),
         };
-        if let Err(e) = stash.set_tags(&scene.id, &ids).await {
+        if let Err(e) = self.stash.set_tags(&scene.id, &ids).await {
             tracing::warn!("autotag: scene {}: Stash write failed: {e:#}", scene.id);
             report.write_failed += 1;
-            continue;
+            return Ok(());
         }
         // The write happened: count it, and a lost row is logged, not the run's end.
         let scored: Vec<(String, f32)> = predicted
             .iter()
-            .map(|(t, p)| (t.name.clone(), *p))
+            .map(|(t, p, _)| (t.name.clone(), *p))
             .collect();
-        if let Err(e) = db.record_autotag(
-            &scene.id,
-            &scored,
-            f64::from(trained.cutoff),
-            trained.cv_precision,
-            run_id,
-            now,
-        ) {
+        let recorded = if top_up {
+            self.db.append_autotag(&scene.id, &scored, run_id, self.now)
+        } else {
+            // The row's single cutoff: the lowest of the cutoffs its tags cleared.
+            let cutoff = predicted
+                .iter()
+                .map(|(.., c)| *c)
+                .fold(f32::INFINITY, f32::min);
+            self.db.record_autotag(
+                &scene.id,
+                &scored,
+                f64::from(cutoff),
+                self.cv_precision,
+                run_id,
+                self.now,
+            )
+        };
+        if let Err(e) = recorded {
             tracing::error!(
                 "autotag: scene {}: written to Stash, but not recorded: {e:#}",
                 scene.id
@@ -223,9 +343,9 @@ async fn tag_library<S: AutotagStash, E: Embed>(
         }
         report.tagged += 1;
         report.tags_written += names.len();
+        self.topped_up += usize::from(top_up);
+        Ok(())
     }
-    summary(report, dry_run);
-    Ok(())
 }
 
 /// Stored vectors from `model` (every stored vector when the model is unknown).
@@ -309,17 +429,9 @@ async fn learn(
             }
         }
     }
-    let Some(trained) =
-        tokio::task::spawn_blocking(move || train::train(x.view(), y.view())).await?
-    else {
-        return Ok(Err(format!(
-            "no cutoff reaches precision {}",
-            train::TARGET_PRECISION
-        )));
-    };
-    report.cutoff = Some(trained.cutoff);
-    report.cv_precision = Some(trained.cv_precision);
-    report.cv_recall = Some(trained.cv_recall);
+    let trained = tokio::task::spawn_blocking(move || train::train(x.view(), y.view())).await?;
+    report.cv_precision = trained.cv_precision;
+    report.cv_recall = trained.cv_recall;
     report.tag_stats = labels
         .iter()
         .zip(&trained.per_tag)
@@ -329,9 +441,18 @@ async fn learn(
             support: cv.support,
             precision: cv.precision,
             recall: cv.recall,
-            eligible: Some(cv.eligible),
+            eligible: Some(cv.eligible()),
+            cutoff: cv.cutoff,
         })
         .collect();
+    // The stats are kept on the run, so the page shows why.
+    if !trained.per_tag.iter().any(train::TagCv::eligible) {
+        return Ok(Err(format!(
+            "no tag reaches precision {} with {} predictions at any cutoff",
+            train::TAG_PRECISION_FLOOR,
+            train::TAG_MIN_PREDICTED
+        )));
+    }
     Ok(Ok(Learned {
         vocab,
         marker_id,
@@ -342,21 +463,24 @@ async fn learn(
 }
 
 /// The tags to write on `scene` from its probabilities `p` (one per label): eligible, at
-/// or above the cutoff, and not already on the scene; each with its probability.
+/// or above the tag's own cutoff, not already on the scene and not in `never` (names a
+/// person removed); each with its probability and its cutoff.
 fn eligible_predictions<'a>(
     p: ArrayView1<f32>,
     labels: &'a [TagInfo],
     trained: &train::Trained,
     scene: &TagScene,
-) -> Vec<(&'a TagInfo, f32)> {
+    never: &HashSet<String>,
+) -> Vec<(&'a TagInfo, f32, f32)> {
     labels
         .iter()
         .zip(&trained.per_tag)
         .zip(p.iter().copied())
-        .filter(|((t, cv), pv)| {
-            cv.eligible && *pv >= trained.cutoff && !scene.tag_ids.contains(&t.id)
+        .filter_map(|((t, cv), pv)| {
+            let cutoff = cv.cutoff?;
+            (pv >= cutoff && !scene.tag_ids.contains(&t.id) && !never.contains(&t.name))
+                .then_some((t, pv, cutoff))
         })
-        .map(|((t, _), pv)| (t, pv))
         .collect()
 }
 
@@ -371,7 +495,7 @@ fn stop(report: &mut Report, why: String, dry_run: bool) {
 
 fn summary(r: &Report, dry_run: bool) {
     tracing::info!(
-        "autotag{}: embedded={} embed_failed={} skipped={} training={} vocab={} cutoff={:?} \
+        "autotag{}: embedded={} embed_failed={} skipped={} training={} vocab={} eligible={} \
          cv_precision={:?} cv_recall={:?} tagged={} tags_written={} write_failed={} \
          record_failed={} stopped={:?}",
         if dry_run { " (dry run)" } else { "" },
@@ -380,7 +504,10 @@ fn summary(r: &Report, dry_run: bool) {
         r.skipped,
         r.training,
         r.vocab,
-        r.cutoff,
+        r.tag_stats
+            .iter()
+            .filter(|t| t.eligible == Some(true))
+            .count(),
         r.cv_precision,
         r.cv_recall,
         r.tagged,

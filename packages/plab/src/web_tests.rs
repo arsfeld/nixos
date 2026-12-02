@@ -2237,7 +2237,6 @@ async fn autotag_marks_tags_removed_in_stash_and_scenes_deleted_from_it() {
     let db = &fx.state.db;
     let report = crate::autotag::Report {
         training: 210,
-        cutoff: Some(0.5),
         tagged: 2,
         tags_written: 3,
         tag_stats: vec![
@@ -2248,6 +2247,7 @@ async fn autotag_marks_tags_removed_in_stash_and_scenes_deleted_from_it() {
                 precision: Some(0.8),
                 recall: 0.4,
                 eligible: Some(true),
+                cutoff: Some(0.425),
             },
             crate::autotag::TagStat {
                 tag_id: "5".into(),
@@ -2256,6 +2256,7 @@ async fn autotag_marks_tags_removed_in_stash_and_scenes_deleted_from_it() {
                 precision: Some(0.4),
                 recall: 0.2,
                 eligible: Some(false),
+                cutoff: None,
             },
         ],
         ..Default::default()
@@ -2289,7 +2290,8 @@ async fn autotag_marks_tags_removed_in_stash_and_scenes_deleted_from_it() {
     assert_eq!(v["runs"].as_array().unwrap().len(), 1);
     assert_eq!(v["runs"][0]["id"], run);
     assert_eq!(v["runs"][0]["tagsWritten"], 3);
-    assert_eq!(v["runs"][0]["cutoff"], 0.5);
+    // Each tag has its own cutoff; a run has none.
+    assert!(v["runs"][0].get("cutoff").is_none());
     let scenes = v["scenes"].as_array().unwrap();
     assert_eq!(scenes.len(), 3);
     assert_eq!(scenes[0]["scene"]["id"], "a");
@@ -2317,13 +2319,13 @@ async fn autotag_marks_tags_removed_in_stash_and_scenes_deleted_from_it() {
         v["tagStats"],
         json!([
             {"tagId": "1", "name": "outdoor", "support": 40, "precision": 0.8, "recall": 0.4,
-             "eligible": true, "written": 2, "removed": 0, "pruned": 0},
+             "eligible": true, "cutoff": 0.425, "written": 2, "removed": 0, "pruned": 0},
             {"tagId": "5", "name": "dusk", "support": 30, "precision": 0.4, "recall": 0.2,
-             "eligible": false, "written": 0, "removed": 0, "pruned": 1},
+             "eligible": false, "cutoff": null, "written": 0, "removed": 0, "pruned": 1},
             {"tagId": null, "name": "night", "support": null, "precision": null, "recall": null,
-             "eligible": null, "written": 1, "removed": 1, "pruned": 0},
+             "eligible": null, "cutoff": null, "written": 1, "removed": 1, "pruned": 0},
             {"tagId": null, "name": "indoor", "support": null, "precision": null, "recall": null,
-             "eligible": null, "written": 1, "removed": 0, "pruned": 0}
+             "eligible": null, "cutoff": null, "written": 1, "removed": 0, "pruned": 0}
         ])
     );
 }

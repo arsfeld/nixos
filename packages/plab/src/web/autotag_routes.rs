@@ -1,6 +1,6 @@
 //! The auto-tag page's data (`/api/autotag`): the job's runs, per-tag quality, and the
 //! scenes it tagged, each written tag marked when it was later removed by hand in Stash or
-//! pruned under the per-tag precision floor.
+//! pruned for falling ineligible.
 //! Design: docs/superpowers/specs/2026-12-02-plab-autotag-page-design.md, and the addendum
 //! of docs/superpowers/specs/2026-12-01-plab-autotag-design.md.
 
@@ -43,7 +43,6 @@ struct RunDto {
     skipped: usize,
     training: usize,
     vocab: usize,
-    cutoff: Option<f32>,
     cv_precision: Option<f64>,
     cv_recall: Option<f64>,
     tagged: usize,
@@ -64,7 +63,6 @@ impl From<AutotagRun> for RunDto {
             skipped: p.skipped,
             training: p.training,
             vocab: p.vocab,
-            cutoff: p.cutoff,
             cv_precision: p.cv_precision,
             cv_recall: p.cv_recall,
             tagged: p.tagged,
@@ -87,9 +85,11 @@ struct TagStatDto {
     support: Option<usize>,
     precision: Option<f64>,
     recall: Option<f64>,
-    /// Whether the job writes it now (its own CV precision clears the floor); None when the
-    /// newest trained run did not train it, or was recorded before the floor existed.
+    /// Whether the job writes it now (it has a cutoff of its own); None when the newest
+    /// trained run did not train it, or was recorded before the floor existed.
     eligible: Option<bool>,
+    /// Its own cutoff in the newest trained run; None when ineligible or not trained.
+    cutoff: Option<f32>,
     /// Written and not pruned.
     written: usize,
     removed: usize,
@@ -117,8 +117,7 @@ struct WrittenTagDto {
     score: Option<f64>,
     /// The scene no longer carries the tag in Stash (or the tag is gone from Stash).
     removed: bool,
-    /// Taken back by `plab autotag --prune` for falling under the precision floor (never
-    /// also `removed`).
+    /// Taken back by `plab autotag --prune` for falling ineligible (never also `removed`).
     pruned: bool,
 }
 
@@ -178,6 +177,7 @@ fn tag_stats(
                 precision: s.precision,
                 recall: Some(s.recall),
                 eligible: s.eligible,
+                cutoff: s.cutoff,
                 written,
                 removed,
                 pruned,
@@ -194,6 +194,7 @@ fn tag_stats(
                 precision: None,
                 recall: None,
                 eligible: None,
+                cutoff: None,
                 written,
                 removed,
                 pruned,

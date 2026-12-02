@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ago, finishedRun, pct, pill, scenesWithTag, sortTags, totals, yesNo } from './autotag';
+import { ago, cutoff, finishedRun, pct, pill, scenesWithTag, sortTags, totals, yesNo } from './autotag';
 import type { AutotagScene, AutotagTagStat, Job, ServerEvent } from './types';
 
 const scene = (id: string, tags: [string, boolean, boolean?][]): AutotagScene => ({
@@ -43,6 +43,7 @@ const stat = (
   removed: number,
   precision: number | null,
   eligible: boolean | null = null,
+  cut: number | null = null,
 ): AutotagTagStat => ({
   tagId: null,
   name,
@@ -50,6 +51,7 @@ const stat = (
   precision,
   recall: null,
   eligible,
+  cutoff: cut,
   written,
   removed,
   pruned: 0,
@@ -109,4 +111,14 @@ it("reads the autotag job's latest finished run from a job event", () => {
   expect(finishedRun(job('autotag', null))).toBeNull();
   expect(finishedRun(job('sweep', 50))).toBeUndefined();
   expect(finishedRun({ type: 'resync' })).toBeUndefined();
+});
+
+it('shows each tag its own cutoff, a dash when it has none', () => {
+  expect([cutoff(0.425), cutoff(0.05), cutoff(null)]).toEqual(['42.5%', '5.0%', '–']);
+});
+
+it('sorts tags by their own cutoff, ineligible ones last', () => {
+  const s = [stat('a', 1, 0, 0.8, true, 0.6), stat('b', 1, 0, 0.4, false, null), stat('c', 1, 0, 0.9, true, 0.3)];
+  expect(sortTags(s, 'cutoff', false).map((t) => t.name)).toEqual(['c', 'a', 'b']);
+  expect(sortTags(s, 'cutoff', true).map((t) => t.name)).toEqual(['a', 'c', 'b']);
 });

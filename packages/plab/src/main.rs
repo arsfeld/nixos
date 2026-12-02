@@ -81,8 +81,8 @@ enum Cmd {
     Autotag {
         #[arg(long)]
         dry_run: bool,
-        /// Instead of a run: train, then remove the auto-written tags now under the
-        /// per-tag precision floor (no embedding, no new tags).
+        /// Instead of a run: train, then remove the auto-written tags now ineligible (no
+        /// cutoff of their own reaches the precision bar; no embedding, no new tags).
         #[arg(long)]
         prune: bool,
     },
