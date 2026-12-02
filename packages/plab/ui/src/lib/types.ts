@@ -267,3 +267,62 @@ export interface WatchlistReply {
   scenes: WatchScene[];
   error: string | null;
 }
+
+/** One auto-tag run (GET /api/autotag), newest first. */
+export interface AutotagRun {
+  id: number;
+  finishedAt: number;
+  embedded: number;
+  embedFailed: number;
+  skipped: number;
+  training: number;
+  vocab: number;
+  cutoff: number | null;
+  cvPrecision: number | null;
+  cvRecall: number | null;
+  tagged: number;
+  tagsWritten: number;
+  writeFailed: number;
+  recordFailed: number;
+  /** Why nothing was written, or the error the run failed with. */
+  stopped: string | null;
+}
+
+/** A tag's CV numbers from the newest trained run (null when it has none), and how often it
+ * was written and later removed by hand. */
+export interface AutotagTagStat {
+  tagId: string | null;
+  name: string;
+  support: number | null;
+  precision: number | null;
+  recall: number | null;
+  written: number;
+  removed: number;
+}
+
+export interface AutotagTag {
+  name: string;
+  /** The probability it was written with; null for tags written before scores were kept. */
+  score: number | null;
+  /** The scene no longer carries it in Stash. */
+  removed: boolean;
+}
+
+export interface AutotagScene {
+  /** Absent when Stash no longer has the scene. */
+  scene?: SceneCardData | null;
+  sceneId: string;
+  writtenAt: number;
+  runId: number | null;
+  tags: AutotagTag[];
+}
+
+export interface AutotagReply {
+  enabled: boolean;
+  nextRun: number;
+  runs: AutotagRun[];
+  tagStats: AutotagTagStat[];
+  scenes: AutotagScene[];
+  /** Why scenes could not be looked up in Stash; the rows are still listed. */
+  error: string | null;
+}

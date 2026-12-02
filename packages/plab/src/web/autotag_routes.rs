@@ -95,6 +95,8 @@ struct TaggedSceneDto {
     /// Absent when Stash no longer has the scene (or could not be asked).
     #[serde(skip_serializing_if = "Option::is_none")]
     scene: Option<SceneDto>,
+    /// The Stash scene id, so a scene Stash no longer has still names itself.
+    scene_id: String,
     written_at: i64,
     run_id: Option<i64>,
     tags: Vec<WrittenTagDto>,
@@ -206,6 +208,7 @@ pub async fn autotag<B: Backends>(st: &WebState<B>) -> Response<Body> {
         .zip(tags)
         .map(|(r, tags)| TaggedSceneDto {
             scene: lookup(&r.scene_id).map(|s| scene_dto(s, web)),
+            scene_id: r.scene_id.clone(),
             written_at: r.written_at,
             run_id: r.run_id,
             tags,

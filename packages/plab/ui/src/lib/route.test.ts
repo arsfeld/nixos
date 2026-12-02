@@ -24,3 +24,7 @@ it('parses the watchlist route', () => {
   expect(parse('/grabs', '')).toEqual({ view: 'grabs' });
   expect(parse('/votes', '')).toEqual({ view: 'votes' });
 });
+
+it('parses the auto-tag route', () => {
+  expect(parse('/autotag', '')).toEqual({ view: 'autotag' });
+});

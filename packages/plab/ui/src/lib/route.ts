@@ -8,6 +8,7 @@ export type Route =
   | { view: 'watchlist' }
   | { view: 'votes' }
   | { view: 'grabs' }
+  | { view: 'autotag' }
   | { view: 'assistant'; id: number | null };
 
 /** The view for a URL; anything unknown is For you. */
@@ -33,6 +34,8 @@ export function parse(path: string, search: string): Route {
       return { view: 'votes' };
     case '/grabs':
       return { view: 'grabs' };
+    case '/autotag':
+      return { view: 'autotag' };
     case '/search': {
       const q = new URLSearchParams(search).get('q')?.trim() ?? '';
       return q ? { view: 'search', q } : { view: 'video' };

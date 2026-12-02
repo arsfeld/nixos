@@ -2287,6 +2287,7 @@ async fn autotag_marks_tags_removed_in_stash_and_scenes_deleted_from_it() {
     );
     // Deleted from Stash: listed without a scene, nothing marked removed.
     assert!(scenes[1].get("scene").is_none());
+    assert_eq!(scenes[1]["sceneId"], "gone");
     assert_eq!(scenes[1]["tags"][0]["removed"], false);
     assert_eq!(scenes[2]["scene"]["id"], "b");
     assert!(scenes[2]["runId"].is_null());

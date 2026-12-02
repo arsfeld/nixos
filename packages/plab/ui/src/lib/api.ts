@@ -1,5 +1,6 @@
 import type {
   AddReply,
+  AutotagReply,
   Conversation,
   ConversationSummary,
   Daily,
@@ -78,6 +79,7 @@ export const fetchRecent = async () => (await getJson<{ scenes: SceneCardData[] 
 /** Stash's last plays, however short, newest first. */
 export const fetchPlays = async () => (await getJson<{ scenes: PlayedScene[] }>('/api/plays')).scenes;
 /** Every voted scene Stash still has, newest vote first. */
+export const fetchAutotag = () => getJson<AutotagReply>('/api/autotag');
 export const fetchVoted = () => getJson<VotedReply>('/api/votes/scenes');
 export const fetchVotes = async () => (await getJson<{ votes: Votes }>('/api/votes')).votes;
 /** Vote on scenes (0 clears); resolves to every vote after the change. */

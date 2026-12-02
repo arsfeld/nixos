@@ -1,11 +1,12 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import type { SceneCardData } from '../lib/types';
   import { deleted } from '../lib/deleted.svelte';
   import DeleteButton from './DeleteButton.svelte';
   import VoteButtons from './VoteButtons.svelte';
   import WatchButton from './WatchButton.svelte';
 
-  let { scene, reason }: { scene: SceneCardData; reason?: string } = $props();
+  let { scene, reason, children }: { scene: SceneCardData; reason?: string; children?: Snippet } = $props();
   let failed = $state(false);
 </script>
 
@@ -22,6 +23,7 @@
     {#if scene.studio}<p class="text-sm text-base-content/70">{scene.studio}</p>{/if}
     {#if scene.performers.length}<p class="text-sm text-base-content/70">{scene.performers.join(', ')}</p>{/if}
     {#if reason}<p class="text-sm italic">{reason}</p>{/if}
+    {@render children?.()}
     <div class="card-actions justify-end">
       <WatchButton scenes={[scene.id]} />
       <VoteButtons scenes={[scene.id]} />
