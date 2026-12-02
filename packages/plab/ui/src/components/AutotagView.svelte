@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { ago, pct, scenesWithTag, sortTags, totals, type TagKey } from '../lib/autotag';
+  import { ago, pct, pill, scenesWithTag, sortTags, totals, yesNo, type TagKey } from '../lib/autotag';
   import { autotag } from '../lib/autotag.svelte';
   import { clock } from '../lib/clock.svelte';
   import { duration } from '../lib/format';
@@ -27,6 +27,7 @@
 
   const columns: [TagKey, string][] = [
     ['name', 'Tag'],
+    ['eligible', 'Eligible'],
     ['written', 'Written'],
     ['removed', 'Removed by hand'],
     ['precision', 'CV precision'],
@@ -79,6 +80,7 @@
       <span>
         {sum.scenes} scenes tagged · {sum.written} tags written · {sum.removed} removed by hand
         {#if sum.share !== null}({pct(sum.share)}){/if}
+        {#if sum.pruned}· {sum.pruned} pruned{/if}
       </span>
     </div>
     {#if data.error}<div role="alert" class="alert alert-warning">{data.error}</div>{/if}
@@ -141,6 +143,7 @@
                   <td>
                     <button type="button" class="link link-hover" onclick={() => pick(t.name)}>{t.name}</button>
                   </td>
+                  <td class={[t.eligible === false && 'text-base-content/50']} title="written by the job: own CV precision at least 70%, predicted at least 5 times">{yesNo(t.eligible)}</td>
                   <td>{t.written}</td>
                   <td>{t.removed}</td>
                   <td>{pct(t.precision)}</td>
@@ -169,8 +172,9 @@
             {#snippet pills()}
               <div class="flex flex-wrap gap-1">
                 {#each s.tags as t (t.name)}
-                  <span class={['badge badge-sm badge-outline', t.removed && 'line-through opacity-60']} title={t.removed ? 'removed by hand in Stash' : ''}>
-                    {t.name} {pct(t.score)}
+                  {@const p = pill(t)}
+                  <span class={['badge badge-sm', p.cls]} title={p.title}>
+                    {t.name} {pct(t.score)}{#if t.pruned}&nbsp;pruned{/if}
                   </span>
                 {/each}
               </div>

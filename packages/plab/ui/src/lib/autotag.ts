@@ -1,4 +1,4 @@
-import type { AutotagScene, AutotagTagStat, ServerEvent } from './types';
+import type { AutotagScene, AutotagTag, AutotagTagStat, ServerEvent } from './types';
 
 // The auto-tag page's pure helpers.
 
@@ -6,6 +6,8 @@ export interface Totals {
   scenes: number;
   written: number;
   removed: number;
+  /** Taken back by a prune (not counted as removed). */
+  pruned: number;
   /** removed / written; null when nothing was written. */
   share: number | null;
 }
@@ -14,26 +16,44 @@ export interface Totals {
 export function totals(scenes: AutotagScene[]): Totals {
   let written = 0;
   let removed = 0;
+  let pruned = 0;
   for (const s of scenes) {
     written += s.tags.length;
     removed += s.tags.filter((t) => t.removed).length;
+    pruned += s.tags.filter((t) => t.pruned).length;
   }
-  return { scenes: scenes.length, written, removed, share: written ? removed / written : null };
+  return { scenes: scenes.length, written, removed, pruned, share: written ? removed / written : null };
 }
 
-export type TagKey = 'name' | 'written' | 'removed' | 'precision' | 'recall' | 'support';
+export type TagKey = 'name' | 'written' | 'removed' | 'precision' | 'recall' | 'support' | 'eligible';
+
+/** A column's value as a number (eligible counts as 1), null when absent. */
+const value = (t: AutotagTagStat, key: Exclude<TagKey, 'name'>): number | null => {
+  const v = t[key];
+  return typeof v === 'boolean' ? Number(v) : v;
+};
 
 /** A sorted copy: by `key`, nulls last in either direction, ties by name. */
 export function sortTags(stats: AutotagTagStat[], key: TagKey, desc: boolean): AutotagTagStat[] {
   const byName = (a: AutotagTagStat, b: AutotagTagStat) => a.name.localeCompare(b.name);
   return [...stats].sort((a, b) => {
     if (key === 'name') return desc ? byName(b, a) : byName(a, b);
-    const x = a[key];
-    const y = b[key];
+    const x = value(a, key);
+    const y = value(b, key);
     if (x === null || y === null) return x === y ? byName(a, b) : x === null ? 1 : -1;
     return (desc ? y - x : x - y) || byName(a, b);
   });
 }
+
+/** A written tag's pill: pruned under the precision floor, removed by hand, or still on. */
+export function pill(t: AutotagTag): { cls: string; title: string } {
+  if (t.pruned) return { cls: 'badge-ghost line-through opacity-40', title: 'pruned: under the precision floor' };
+  if (t.removed) return { cls: 'badge-outline line-through opacity-60', title: 'removed by hand in Stash' };
+  return { cls: 'badge-outline', title: '' };
+}
+
+/** Yes / no / dash for a tag's eligibility. */
+export const yesNo = (b: boolean | null) => (b === null ? '–' : b ? 'yes' : 'no');
 
 /** The scenes `tag` was written on; all of them when no tag is chosen. */
 export const scenesWithTag = (scenes: AutotagScene[], tag: string | null) =>

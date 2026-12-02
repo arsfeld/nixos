@@ -296,6 +296,8 @@ export interface AutotagTagStat {
   support: number | null;
   precision: number | null;
   recall: number | null;
+  /** Whether the job writes it now (its own CV precision clears the floor). */
+  eligible: boolean | null;
   written: number;
   removed: number;
 }
@@ -306,6 +308,8 @@ export interface AutotagTag {
   score: number | null;
   /** The scene no longer carries it in Stash. */
   removed: boolean;
+  /** Taken back by `plab autotag --prune` for falling under the precision floor. */
+  pruned: boolean;
 }
 
 export interface AutotagScene {

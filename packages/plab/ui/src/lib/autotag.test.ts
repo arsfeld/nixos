@@ -1,27 +1,55 @@
 import { expect, it } from 'vitest';
-import { ago, finishedRun, pct, scenesWithTag, sortTags, totals } from './autotag';
+import { ago, finishedRun, pct, pill, scenesWithTag, sortTags, totals, yesNo } from './autotag';
 import type { AutotagScene, AutotagTagStat, Job, ServerEvent } from './types';
 
-const scene = (id: string, tags: [string, boolean][]): AutotagScene => ({
+const scene = (id: string, tags: [string, boolean, boolean?][]): AutotagScene => ({
   sceneId: id,
   writtenAt: 1,
   runId: 1,
-  tags: tags.map(([name, removed]) => ({ name, score: 0.5, removed })),
+  tags: tags.map(([name, removed, pruned]) => ({ name, score: 0.5, removed, pruned: pruned ?? false })),
   scene: { ref: `s:${id}`, id, title: id, studio: null, performers: [], screenshot: null, preview: null, date: null, duration: null, link: null },
 });
 
 it('totals scenes, written tags and the share removed by hand', () => {
   const t = totals([scene('a', [['outdoor', false], ['night', true]]), scene('b', [['outdoor', true], ['indoor', false]])]);
-  expect(t).toEqual({ scenes: 2, written: 4, removed: 2, share: 0.5 });
-  expect(totals([])).toEqual({ scenes: 0, written: 0, removed: 0, share: null });
+  expect(t).toEqual({ scenes: 2, written: 4, removed: 2, pruned: 0, share: 0.5 });
+  expect(totals([])).toEqual({ scenes: 0, written: 0, removed: 0, pruned: 0, share: null });
 });
 
-const stat = (name: string, written: number, removed: number, precision: number | null): AutotagTagStat => ({
+it('counts pruned tags apart from those removed by hand', () => {
+  const t = totals([scene('a', [['outdoor', false], ['dusk', false, true], ['night', true]])]);
+  expect(t).toEqual({ scenes: 1, written: 3, removed: 1, pruned: 1, share: 1 / 3 });
+});
+
+it('styles pruned, removed and kept pills apart', () => {
+  const t = { name: 'x', score: 0.5, removed: false, pruned: false };
+  const kept = pill(t);
+  const removed = pill({ ...t, removed: true });
+  const pruned = pill({ ...t, pruned: true });
+  expect(new Set([kept.cls, removed.cls, pruned.cls]).size).toBe(3);
+  expect(pruned.cls).toContain('line-through');
+  expect(pruned.title).toMatch(/pruned/);
+  expect(removed.title).toMatch(/by hand/);
+  expect(kept.title).toBe('');
+});
+
+it('says yes, no or dash for eligibility', () => {
+  expect([yesNo(true), yesNo(false), yesNo(null)]).toEqual(['yes', 'no', '–']);
+});
+
+const stat = (
+  name: string,
+  written: number,
+  removed: number,
+  precision: number | null,
+  eligible: boolean | null = null,
+): AutotagTagStat => ({
   tagId: null,
   name,
   support: null,
   precision,
   recall: null,
+  eligible,
   written,
   removed,
 });
@@ -34,6 +62,12 @@ it('sorts tags by a column, nulls last either way, ties by name', () => {
   expect(sortTags(s, 'precision', false).map((t) => t.name)).toEqual(['c', 'a', 'b']);
   expect(sortTags(s, 'name', false).map((t) => t.name)).toEqual(['a', 'b', 'c']);
   expect(s.map((t) => t.name)).toEqual(['b', 'a', 'c']);
+});
+
+it('sorts by eligibility, eligible first descending, unknown last', () => {
+  const s = [stat('b', 1, 0, null, false), stat('a', 1, 0, null, null), stat('c', 1, 0, null, true)];
+  expect(sortTags(s, 'eligible', true).map((t) => t.name)).toEqual(['c', 'b', 'a']);
+  expect(sortTags(s, 'eligible', false).map((t) => t.name)).toEqual(['b', 'c', 'a']);
 });
 
 it('filters scenes to those a tag was written on', () => {
