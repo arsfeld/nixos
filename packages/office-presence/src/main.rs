@@ -1,11 +1,17 @@
 //! Is the phone near raider, at the basement office desk?
 //!
-//! Every 30 s it pings the phone over classic Bluetooth (`l2ping`, which pages
-//! a bonded device without connecting a profile) and, while that ping holds
-//! the link up, reads the link's RSSI (`btmgmt conn-info`). `GET /status`
-//! serves the last result as JSON for galactica's Home Assistant, or 503 once
-//! it is older than 3 minutes, so a wedged probe reads as unavailable rather
-//! than as a stale answer.
+//! Every 2 minutes it pings the phone once over classic Bluetooth (`l2ping`,
+//! which pages a bonded device without connecting a profile), reads the link's
+//! RSSI while it is still up (`btmgmt conn-info`), and hangs up at once
+//! (`btmgmt disconnect`). `GET /status` serves the last result as JSON for
+//! galactica's Home Assistant, or 503 once it is older than 5 minutes, so a
+//! wedged probe reads as unavailable rather than as a stale answer.
+//!
+//! Every probe is a new connection the phone has to serve on the same radio
+//! as whatever else it is connected to. At one probe every 30 s, 3 echoes each
+//! and a link left up for ~6 s, AirPods audio on the phone stuttered whenever
+//! it was home (2026-12-02), so the probe is kept as short and as rare as the
+//! heating allows: "Office vacant" already holds for 15 minutes.
 //!
 //! BR/EDR RSSI is relative to the controller's golden receive range: 0 means
 //! strong, negative means below it. It is reported for calibration; whether
@@ -21,8 +27,8 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use std::{env, fs, thread};
 
-const INTERVAL: Duration = Duration::from_secs(30);
-const STALE: Duration = Duration::from_secs(180);
+const INTERVAL: Duration = Duration::from_secs(120);
+const STALE: Duration = Duration::from_secs(300);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Probe {
@@ -46,33 +52,36 @@ fn parse_received(out: &str) -> u32 {
         .unwrap_or(0)
 }
 
-fn probe(phone: &str) -> Probe {
-    let ping = Command::new("l2ping")
-        .args(["-c", "3", "-t", "5", phone])
-        .stdout(Stdio::piped())
+fn btmgmt(args: &[&str]) -> Option<String> {
+    let out = Command::new("btmgmt")
+        .args(args)
+        .stdin(Stdio::null())
         .stderr(Stdio::null())
-        .spawn();
-    let Ok(mut ping) = ping else {
+        .output()
+        .ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+fn probe(phone: &str) -> Probe {
+    // One echo is enough: the RSSI read below needs only the link, and the
+    // kernel keeps it up for ~2 s after l2ping exits.
+    let Ok(ping) = Command::new("l2ping")
+        .args(["-c", "1", "-t", "5", phone])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
         eprintln!("office-presence: cannot run l2ping");
         return Probe { reachable: false, rssi: None };
     };
-    let mut rssi = None;
-    for _ in 0..8 {
-        thread::sleep(Duration::from_millis(500));
-        if let Ok(out) = Command::new("btmgmt")
-            .args(["conn-info", "-t", "0", phone])
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-        {
-            rssi = parse_rssi(&String::from_utf8_lossy(&out.stdout));
-        }
-        if rssi.is_some() || matches!(ping.try_wait(), Ok(Some(_))) {
-            break;
-        }
+    let rssi = btmgmt(&["conn-info", "-t", "0", phone]).and_then(|o| parse_rssi(&o));
+    if rssi.is_some() {
+        // Free the phone's radio now rather than at the idle timeout.
+        let _ = btmgmt(&["disconnect", "-t", "0", phone]);
     }
-    let out = ping.wait_with_output().map(|o| o.stdout).unwrap_or_default();
-    Probe { reachable: parse_received(&String::from_utf8_lossy(&out)) > 0, rssi }
+    // A lost echo on a link that answered conn-info is still the phone.
+    let reachable = parse_received(&String::from_utf8_lossy(&ping.stdout)) > 0 || rssi.is_some();
+    Probe { reachable, rssi }
 }
 
 fn status_json(last: Option<(Probe, Instant)>, now: Instant) -> (u16, String) {
