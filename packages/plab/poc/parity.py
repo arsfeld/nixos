@@ -1,6 +1,11 @@
 """Writes the PoC split and scikit-learn's result as JSON (column indices only,
 no tag names), for the Rust `parity_with_sklearn` test.
 
+Each tag's cutoff is the lowest grid value (0.05 + 0.025k, up to 0.875) at which its CV
+probabilities predict it at least 5 times with precision >= 0.7; tags with none are
+ineligible. The held-out score is micro precision/recall over the eligible tags, each at
+its own cutoff.
+
 uvx --with scikit-learn --with numpy --with modal python poc/parity.py <out.json>
 """
 import json, os, random, sys
@@ -16,7 +21,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 STASH = "http://localhost:19999/graphql"
-C, TARGET, FOLDS = 0.01, 0.65, 5
+C, BAR, MIN_PREDICTED, FOLDS = 0.01, 0.7, 5, 5
 
 tags = gql(STASH, "{ findTags(filter:{per_page:-1}){tags{name scene_count}} }")["findTags"]["tags"]
 names = sorted(t["name"] for t in tags if t["scene_count"] >= 10)
@@ -52,25 +57,35 @@ oof = np.zeros(Y.shape)
 for tr_i, te_i in PredefinedSplit(folds).split():
     oof[te_i] = model().fit(Xtr[tr_i], Y[tr_i]).predict_proba(Xtr[te_i])
 
-cutoff = None
-for k in range(34):
-    c = 0.05 + 0.025 * k
-    sel = oof >= c
-    if sel.sum() == 0:
-        continue
-    prec = (sel & (Y == 1)).sum() / sel.sum()
-    if prec >= TARGET:
-        cutoff, cv_p, cv_r = c, prec, (sel & (Y == 1)).sum() / Y.sum()
-        break
-assert cutoff is not None, "no cutoff reaches the target"
+grid = [np.float32(0.05 + 0.025 * k) for k in range(34)]
+cutoffs = []
+for j in range(Y.shape[1]):
+    found = None
+    for c in grid:
+        sel = oof[:, j] >= c
+        if sel.sum() >= MIN_PREDICTED and (sel & (Y[:, j] == 1)).sum() / sel.sum() >= BAR:
+            found = float(c)
+            break
+    cutoffs.append(found)
+eligible = [j for j, c in enumerate(cutoffs) if c is not None]
+assert eligible, "no tag reaches the bar"
+cv_sel = sum(int((oof[:, j] >= cutoffs[j]).sum()) for j in eligible)
+cv_tp = sum(int(((oof[:, j] >= cutoffs[j]) & (Y[:, j] == 1)).sum()) for j in eligible)
+cv_p, cv_r = cv_tp / cv_sel, cv_tp / int(Y[:, eligible].sum())
 
 P = model().fit(Xtr, Y).predict_proba(Xte)
-sel = P >= cutoff
+sel = np.zeros(P.shape, bool)
+for j in eligible:
+    sel[:, j] = P[:, j] >= cutoffs[j]
 tp = (sel & (T == 1)).sum()
-sk = {"precision": float(tp / sel.sum()), "recall": float(tp / T.sum()), "cutoff": float(cutoff)}
+sk = {
+    "precision": float(tp / sel.sum()),
+    "recall": float(tp / T[:, eligible].sum()),
+    "cutoffs": cutoffs,
+}
 print(f"train {Xtr.shape} tags {Y.shape[1]} test {Xte.shape}")
-print(f"cv cutoff {cutoff:.3f} precision {cv_p:.4f} recall {cv_r:.4f}")
-print("sklearn test", sk)
+print(f"eligible {len(eligible)} of {Y.shape[1]}, cv precision {cv_p:.4f} recall {cv_r:.4f}")
+print("sklearn test", {k: v for k, v in sk.items() if k != "cutoffs"})
 json.dump(
     {"x_train": Xtr.tolist(), "y_train": Y.tolist(), "x_test": Xte.tolist(), "y_test": T.tolist(), "sk": sk},
     open(sys.argv[1], "w"),
