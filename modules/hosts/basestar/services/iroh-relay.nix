@@ -15,12 +15,15 @@
     backend = config.virtualisation.oci-containers.backend;
 
     # Pinned by digest as well as tag: a re-published tag cannot swap the binary
-    # underneath us. v1.5.0 matches the iroh mydia's server and player link and
-    # closes a handshake connection leak. It carries v1.4.2, iroh's relay
-    # security release (one client could disconnect another with an empty or
-    # one-byte-oversized frame, a WebSocket ping flood, stuck writes blocking
-    # shutdown), and v1.4.0's rustls fixes; v1.1.0 to v1.3.0 shipped a
-    # vulnerable rustls. The v1.0.3 image
+    # underneath us. v1.6.0 matches the iroh mydia's server and player link. It
+    # adds relay protocol v3, which binds a client's handshake signature to the
+    # relay URL it dialed so a malicious relay cannot replay it here
+    # (GHSA-6c8f-xpqm-ff3v), and carries noq's fix for a crash from two forged
+    # Initial packets (GHSA-58v7-prvq-5462). It carries v1.5.0's handshake leak
+    # fix, v1.4.2, iroh's relay security release (one client could disconnect
+    # another with an empty or one-byte-oversized frame, a WebSocket ping flood,
+    # stuck writes blocking shutdown), and v1.4.0's rustls fixes; v1.1.0 to
+    # v1.3.0 shipped a vulnerable rustls. The v1.0.3 image
     # panics on the FIRST received datagram (n0-computer/noq#774), so run
     # iroh-relay-verify-image.sh before changing this; a plain boot test cannot
     # catch that class of bug.
@@ -31,7 +34,7 @@
     # container. Pulling a digest can only ever yield the same image, so that
     # timer is a permanent no-op here. Relaxing the pin back to a floating tag
     # re-arms daily auto-upgrade on a service with the v1.0.3 crash history.
-    image = "n0computer/iroh-relay:v1.5.0@sha256:50a2f5697d8f69537037503c81b989be17eeb694dbb2d3fdfd5418c9a71c8ec6";
+    image = "n0computer/iroh-relay:v1.6.0@sha256:2afcc01c0176e61667f31e9f7e9f4bee6b9255132001e5f267ec2d78e409b8a8";
 
     # https_bind_addr and quic_bind_addr belong inside [tls]; metrics is
     # metrics_bind_addr, not metrics_addr. The k8s ConfigMap this replaces had all
@@ -44,6 +47,17 @@
       enable_quic_addr_discovery = true
       http_bind_addr = "127.0.0.1:${toString cfg.httpPort}"
       metrics_bind_addr = "127.0.0.1:${toString cfg.metricsPort}"
+
+      # The URLs clients dial, against which relay protocol v3 (iroh 1.6) checks
+      # each handshake signature. Must be set here: left unset, the relay derives
+      # it from tls.hostname and https_bind_addr, giving
+      # https://cae1-1.relay.mydia.dev:8443/, which is the loopback port behind
+      # Caddy and the wrong name for the clients that reach this host as cae1-2.
+      # Caddy terminates TLS, so every client here authenticates by signature,
+      # and a 1.6 client signing for a URL missing from this list is refused.
+      # min_protocol_version stays at its default so pre-1.6 clients still
+      # connect over v1 and v2.
+      relay_urls = ["https://${cfg.stagingDomain}/", "https://${cfg.domain}/"]
 
       [tls]
       cert_mode = "Manual"

@@ -37,11 +37,11 @@ not just `mydia.dev`.
 iroh 1.0 has no STUN. The UDP 3478 port the k8s deployment published was
 vestigial and is not carried over.
 
-## Four things that will bite
+## Five things that will bite
 
-**The version pin.** Pinned to `v1.5.0` since 2026-11-20, matching the iroh
+**The version pin.** Pinned to `v1.6.0` since 2026-12-03, matching the iroh
 mydia's server and player link, after `iroh-relay-verify-image.sh` passed.
-Before that it ran `v1.4.2` from 2026-11-18, iroh's relay security release,
+It ran `v1.5.0` from 2026-11-20, and before that `v1.4.2` from 2026-11-18, iroh's relay security release,
 which it reached straight
 from `v1.0.0`: v1.1.0 to v1.3.0 carry a vulnerable rustls. The published v1.0.3
 image is a static musl build carrying noq-udp 1.1.0, which panics on the first
@@ -56,6 +56,16 @@ traffic.
 `nixpkgs#iroh-relay` is packaged at 1.0.3 as a glibc build, which is not
 affected. Switching to a native NixOS service rather than the container is the
 obvious way out of the pin, and is untried.
+
+**`relay_urls` is load-bearing from v1.6.0.** Relay protocol v3 binds each
+client's handshake signature to the URL it dialed, and the relay only accepts
+signatures for a URL in `relay_urls`. Caddy terminates TLS here, so every client
+authenticates by signature rather than by TLS keying material. Left unset, the
+relay derives `https://cae1-1.relay.mydia.dev:8443/` from `tls.hostname` and
+`https_bind_addr`: the loopback port and, for this host, the wrong name, since
+clients reach it as cae1-2. Every 1.6 client would then be refused. Keep the
+list in step with the names on the certificate. `min_protocol_version` is left
+at its default so older clients still connect over v1 and v2.
 
 **The config keys.** `https_bind_addr` and `quic_bind_addr` live inside `[tls]`,
 and metrics is `metrics_bind_addr`. The relay's `Config` and `TlsConfig` do not
