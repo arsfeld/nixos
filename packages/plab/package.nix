@@ -2,6 +2,8 @@
   lib,
   rustPlatform,
   buildNpmPackage,
+  pkg-config,
+  sqlite,
 }: let
   # The Svelte app, served by plab from PLAB_STATIC_DIR. Its own derivation: a Rust change
   # does not rebuild it, and a UI change does not rebuild plab.
@@ -49,6 +51,10 @@ in
       ];
     };
     cargoLock.lockFile = ./Cargo.lock;
+    # Since 26.11 nixpkgs' cargo hook sets LIBSQLITE3_SYS_USE_PKG_CONFIG=1, which
+    # overrides rusqlite's `bundled` feature: link the system sqlite.
+    nativeBuildInputs = [pkg-config];
+    buildInputs = [sqlite];
     # cargo test runs in checkPhase (the default): a failing test fails the galactica build.
     passthru = {inherit ui;};
     meta = {

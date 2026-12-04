@@ -31,6 +31,10 @@
 
       nativeBuildInputs = [pkgs.zola pkgs.sass];
 
+      # zola (26.11) builds its load_data HTTP client eagerly and panics when the
+      # sandbox has no CA bundle, even though the site fetches nothing.
+      SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+
       configurePhase = ''
         # The custom theme is already in the blog directory
         # Ensure we have all required directories

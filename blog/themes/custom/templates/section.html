@@ -44,7 +44,7 @@
     </div>
     
     <!-- Pagination -->
-    {% if paginator %}
+    {% if paginator is defined %}
     <nav class="pagination">
         {% if paginator.previous %}
         <a href="{{ paginator.previous }}" class="pagination-prev">← Previous</a>

@@ -73,29 +73,40 @@
         <!-- Related posts -->
         {% if config.extra.enable_related_posts and page.taxonomies.tags %}
         {% set section = get_section(path="posts/_index.md") %}
-        {% set_global related_posts = [] %}
+        {# Tera 2 has no array concat: count matches first, then list the first 5. #}
+        {% set_global related_count = 0 %}
         {% for post in section.pages %}
             {% if post.permalink != page.permalink and post.taxonomies.tags %}
                 {% for tag in page.taxonomies.tags %}
                     {% if tag in post.taxonomies.tags %}
-                        {% set_global related_posts = related_posts | concat(with=post) %}
+                        {% set_global related_count = related_count + 1 %}
                         {% break %}
                     {% endif %}
                 {% endfor %}
             {% endif %}
         {% endfor %}
         
-        {% if related_posts | length > 0 %}
+        {% if related_count > 0 %}
         <div class="related-posts">
             <h3>Related Posts</h3>
             <ul class="related-posts-list">
-                {% for post in related_posts | slice(end=5) %}
+                {% set_global related_shown = 0 %}
+                {% for post in section.pages %}
+                {% if related_shown < 5 and post.permalink != page.permalink and post.taxonomies.tags %}
+                {% set_global related_match = false %}
+                {% for tag in page.taxonomies.tags %}
+                    {% if tag in post.taxonomies.tags %}{% set_global related_match = true %}{% break %}{% endif %}
+                {% endfor %}
+                {% if related_match %}
+                {% set_global related_shown = related_shown + 1 %}
                 <li>
                     <a href="{{ post.permalink }}">{{ post.title }}</a>
                     {% if post.date %}
                     <span class="post-date">{{ post.date | date(format="%B %d, %Y") }}</span>
                     {% endif %}
                 </li>
+                {% endif %}
+                {% endif %}
                 {% endfor %}
             </ul>
         </div>

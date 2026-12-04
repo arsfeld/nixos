@@ -20,7 +20,11 @@ in
     # Downloads are delegated to yt-dlp (which itself needs ffmpeg for muxing
     # and thumbnail embedding); ensure both are on PATH at runtime.
     makeWrapperArgs = [
-      "--prefix PATH : ${lib.makeBinPath [pkgs.yt-dlp pkgs.ffmpeg]}"
+      # One argv element per word: buildPythonPackage uses __structuredAttrs since 26.11.
+      "--prefix"
+      "PATH"
+      ":"
+      (lib.makeBinPath [pkgs.yt-dlp pkgs.ffmpeg])
     ];
 
     pythonImportsCheck = ["telequebec_archiver"];
