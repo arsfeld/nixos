@@ -157,9 +157,46 @@
         ${lib.getExe claude} remote-control --name raider-${project} --permission-mode auto ${extraArgs} 2>&1 |
           ${lib.getExe pkgs.gawk} ${lib.escapeShellArg dedupeFrames}
       '';
+    projects = {
+      nixos = "--spawn same-dir";
+      mydia = "--spawn worktree";
+      job-hunting = "--spawn same-dir";
+    };
+    # The llm-agents attribute the claude wrapper runs, for the upgrader.
+    claudeAttr = let
+      pkgs' = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system} or {};
+    in
+      lib.findFirst (n: (pkgs'.${n}.meta.mainProgram or n) == "claude") null (builtins.attrNames pkgs');
+    # keep-old means nothing ever moves a server onto a newer Claude Code: it
+    # keeps the version it started with. Once a day this restarts each server
+    # whose sessions are all idle onto the latest one, retrying busy units
+    # every 30 minutes; the script says how "idle" is decided.
+    # `journalctl --user -u claude-rc-upgrade` shows each decision.
+    upgrade = pkgs.writers.writePython3Bin "claude-rc-upgrade" {
+      flakeIgnore = ["E501"];
+    } (builtins.readFile ./scripts/claude-rc-upgrade.py);
+    upgradeService = lib.optionalAttrs (claudeAttr != null) {
+      claude-rc-upgrade = {
+        Unit = {
+          Description = "Move idle claude-rc servers onto the latest Claude Code";
+          X-SwitchMethod = "keep-old";
+        };
+        Service = {
+          Type = "exec";
+          # The system's nix, so --refresh updates the same fetcher cache the
+          # servers' `nix run` reads.
+          Environment = ["PATH=/run/current-system/sw/bin"];
+          ExecStart = lib.escapeShellArgs (
+            ["${upgrade}/bin/claude-rc-upgrade" "github:numtide/llm-agents.nix#${claudeAttr}"]
+            ++ builtins.attrNames projects
+          );
+        };
+      };
+    };
   in
     lib.optionalAttrs (hostname == "raider" && claude != null) (
-      lib.mapAttrs' (project: extraArgs:
+      upgradeService
+      // lib.mapAttrs' (project: extraArgs:
         lib.nameValuePair "claude-rc-${project}" {
           Unit = {
             Description = "Claude Code remote-control for ~/Code/${project}";
@@ -190,11 +227,8 @@
             Slice = agentsSlice;
           };
           Install.WantedBy = ["default.target"];
-        }) {
-        nixos = "--spawn same-dir";
-        mydia = "--spawn worktree";
-        job-hunting = "--spawn same-dir";
-      }
+        })
+      projects
     );
 
   linuxOnlyPkgs = with pkgs;
@@ -828,6 +862,17 @@ in {
   };
 
   systemd.user.services = claudeRcServices;
+
+  systemd.user.timers = lib.optionalAttrs (claudeRcServices ? claude-rc-upgrade) {
+    claude-rc-upgrade = {
+      Unit.Description = "Daily claude-rc upgrade";
+      Timer = {
+        OnCalendar = "*-*-* 04:17";
+        Persistent = true;
+      };
+      Install.WantedBy = ["timers.target"];
+    };
+  };
 
   programs.atuin = {
     enable = true;
