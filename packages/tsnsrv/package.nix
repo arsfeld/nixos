@@ -9,7 +9,7 @@ pkgs.buildGoModule {
     ".sum"
   ];
 
-  vendorHash = "sha256-qMncnUr/VUidhyTfu9I7bIzQBuoiNPE3F7OHbmGXS9U=";
+  vendorHash = "sha256-oJYWkokzAgT5mWFgERCDE+3fR4Xnf+wvpRhBhTuPBlg=";
 
   subPackages = ["cmd/tsnsrv"];
 

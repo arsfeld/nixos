@@ -75,6 +75,22 @@
             touch $out
           '';
 
+        # tsnsrv's tailscale.com must be the one the flake's nixpkgs ships:
+        # nixpkgs has built that one with its own Go, and an older one broke
+        # at run time under a newer Go (see bump_tsnsrv in the justfile, which
+        # `just update-packages` runs to bring them back in line).
+        tsnsrv-tailscale-version = let
+          pkgs = inputs.nixpkgs.legacyPackages.${system};
+          inherit (pkgs) lib;
+          lines = lib.splitString "\n" (builtins.readFile ../../packages/tsnsrv/src/go.mod);
+          found = lib.concatMap (l: let m = builtins.match "[[:space:]]*tailscale\\.com v([^ ]+).*" l; in lib.optional (m != null) (builtins.head m)) lines;
+          have = builtins.head (found ++ ["(none)"]);
+          want = pkgs.tailscale.version;
+        in
+          if have == want
+          then pkgs.runCommand "tsnsrv-tailscale-version" {} "touch $out"
+          else throw "tsnsrv uses tailscale.com ${have}, nixpkgs ships ${want}: run `just update-packages tsnsrv`";
+
         # tuya-local-rehost's decision: when to scan for a moved Tuya device
         # and when to rewrite its host.
         tuya-local-rehost-test = let

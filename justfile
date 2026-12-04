@@ -33,6 +33,7 @@ update-packages *PKGS:
       librepods
       multiviewer-for-f1
       pantheon-global-menu
+      tsnsrv
     )
     # nix-update cannot handle buildHomeAssistantComponent: the derivation's
     # `version` is defined inside nixpkgs, and nix-update's eval throws on any
@@ -65,12 +66,37 @@ update-packages *PKGS:
       sed -i -E 's|version = "deb/([0-9.]+)\+[^"]*(-unstable-[0-9-]+)"|version = "\1\2"|' "packages/$p/package.nix"
     }
 
+    # tsnsrv embeds tailscale through tsnet, and tracks the tailscale.com of the
+    # flake's nixpkgs, which nixpkgs has already built with its own Go: a
+    # tailscale.com that predates the Go nixpkgs builds with can break at run
+    # time, not at build time (1.94.2 under Go 1.27 failed to decode every
+    # netmap and left all tsnsrv nodes offline). checks.tsnsrv-tailscale-version
+    # fails while the two differ. GOTOOLCHAIN=local: a tailscale.com that needs
+    # a newer Go than nixpkgs' fails here rather than downloading one.
+    bump_tsnsrv() {
+      local file=packages/tsnsrv/package.nix src=packages/tsnsrv/src want have go oldhash fake got
+      want=$(nix eval --raw --inputs-from . nixpkgs#tailscale.version) || return 1
+      have=$(sed -n 's/^\ttailscale\.com v//p' "$src/go.mod")
+      [ "$want" != "$have" ] || return 0
+      go=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#go)/bin/go || return 1
+      (cd "$src" && export GOTOOLCHAIN=local CGO_ENABLED=0 &&
+        "$go" get "tailscale.com@v$want" && "$go" mod tidy && "$go" vet ./... && "$go" test ./...) || return 1
+      oldhash=$(sed -n 's/.*vendorHash = "\([^"]*\)".*/\1/p' "$file")
+      fake=sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      sed -i "s|$oldhash|$fake|" "$file"
+      got=$(nix build .#tsnsrv --no-link 2>&1 | sed -n 's/^ *got: *//p')
+      [ -n "$got" ] || return 1
+      sed -i "s|$fake|$got|" "$file"
+      nix build .#tsnsrv --no-link
+    }
+
     updated=() current=() failed=()
     for p in "${pkgs[@]}"; do
       echo "==> $p"
       cmd=(nix-update --flake --build "$p")
       case "$p" in
         home-assistant-*) cmd=(bump_github_tag "$p") ;;
+        tsnsrv) cmd=(bump_tsnsrv) ;;
         # Tags are codeman@X.Y.Z.
         codeman) cmd+=(--version-regex 'codeman@(.*)') ;;
         # Not a forge nix-update can query: read the newest version from the
