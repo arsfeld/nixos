@@ -38,11 +38,6 @@
 
     users.users.syncthing.extraGroups = ["media"];
 
-    services.minio = {
-      enable = false;
-      dataDir = ["${vars.dataDir}/files/minio"];
-    };
-
     services.syncthing = {
       enable = true;
       guiAddress = "0.0.0.0:8384";

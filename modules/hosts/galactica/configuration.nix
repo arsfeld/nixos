@@ -132,10 +132,7 @@
 
     services.avahi = {
       enable = true;
-      publish = {
-        enable = true;
-        userServices = true;
-      };
+      settings.publish.disable-user-service-publishing = false;
     };
 
     programs.gnupg.agent = {

@@ -81,14 +81,8 @@
     services.avahi = {
       enable = true;
       nssmdns4 = true;
-      publish = {
-        enable = true;
-        addresses = true;
-        domain = true;
-        hinfo = true;
-        userServices = true;
-        workstation = true;
-      };
+      # base publishes addresses, workstation, domain and hinfo already.
+      settings.publish.disable-user-service-publishing = false;
       extraServiceFiles = {
         smb = ''
           <?xml version="1.0" standalone='no'?><!--*-nxml-*-->

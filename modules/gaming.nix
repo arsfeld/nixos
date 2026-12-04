@@ -829,19 +829,12 @@
           # mutually exclusive with the --performance that Gaming mode would pass), so
           # switching would mostly duplicate autopilot while costing a BPF
           # unload/reload stall at both game start and exit.
-          #
-          # scx-loader landed in nixpkgs after 26.05, so it exists only for hosts with
-          # `nixpkgs = "unstable"`. Hosts on stable fall back to services.scx: same daemon,
-          # same scheduler, minus the org.scx.Loader D-Bus interface. This lives as
-          # its own lib.mkMerge branch (rather than merged into `services` above via
-          # `// lib.optionalAttrs`) because gaming.nix's `services` value has several
-          # sibling dotted bindings (services.udev.extraRules, services.earlyoom,
-          # etc.) elsewhere in this file — making the `services = { ... };` binding's
-          # RHS a non-literal expression breaks Nix's own attrpath-merge sugar for
-          # those, raising "attribute 'services' already defined". mkIf/mkMerge at
-          # the config level sidesteps that: the module system merges `services.scx`
-          # or `services.scx-loader` in below with the plain `services = { ... };`
-          # literal above without touching its syntax.
+          (lib.mkIf (cfg.scheduler != "none") {
+            services.scx-loader = {
+              enable = true;
+              config.default_sched = "scx_${cfg.scheduler}";
+            };
+          })
           # The COSMIC module turns system76-scheduler back on by default. Besides the
           # context-switch problems above, it reniced cosmic-session to 12 at exec
           # (still under the greeter's system.slice cgroup), so every app the
@@ -849,21 +842,6 @@
           {
             services.system76-scheduler.enable = lib.mkForce false;
           }
-          (lib.mkIf (cfg.scheduler != "none") (
-            if options.services ? scx-loader
-            then {
-              services.scx-loader = {
-                enable = true;
-                config.default_sched = "scx_${cfg.scheduler}";
-              };
-            }
-            else {
-              services.scx = {
-                enable = true;
-                scheduler = "scx_${cfg.scheduler}";
-              };
-            }
-          ))
         ];
       })
     ];

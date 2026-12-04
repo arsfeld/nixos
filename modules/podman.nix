@@ -30,9 +30,7 @@ in {
         lib,
         pkgs,
         ...
-      }: let
-        toml = pkgs.formats.toml {};
-      in {
+      }: {
         config = lib.mkMerge [
           {
             virtualisation.podman = {
@@ -53,18 +51,16 @@ in {
               podman-compose
             ];
 
-            virtualisation.containers.registries.search = ["docker.io"];
-
-            environment.etc."containers/registry.conf".source = toml.generate "registry.conf" {
+            # Podman 6 reads only the V2 registries.conf. The mirror used to sit in
+            # /etc/containers/registry.conf (singular), a file nothing reads, so
+            # until 26.11 pulls never went through it.
+            virtualisation.containers.registries.settings = {
+              unqualified-search-registries = ["docker.io"];
               registry = [
                 {
                   prefix = "docker.io";
                   location = "registry-1.docker.io";
-                  mirror = [
-                    {
-                      location = "mirror.gcr.io";
-                    }
-                  ];
+                  mirror = [{location = "mirror.gcr.io";}];
                 }
               ];
             };

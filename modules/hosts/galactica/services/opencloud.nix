@@ -29,6 +29,7 @@
   configurations.nixos.galactica.module = {
     config,
     lib,
+    pkgs,
     ...
   }: let
     cfg = config.constellation.opencloud;
@@ -98,6 +99,9 @@
       ];
 
       services.opencloud = {
+        # 26.11 dropped the default. This install is on the 7.x production line;
+        # pkgs.opencloud is the rolling 9.x release, and OpenCloud cannot downgrade.
+        package = pkgs.opencloud-production;
         enable = true;
 
         # Network configuration

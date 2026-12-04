@@ -13,6 +13,13 @@
     };
 
     # Blog service
+    # stateVersion 22.05 defaulted to postgresql_14, which 26.11 removed. The
+    # 14 -> 17 pg_upgrade was done by hand on 2026-12-03, before the first boot on
+    # 26.11. 17 rather than 18: PG18's initdb turns data checksums on and this
+    # cluster has them off, which pg_upgrade refuses. A major bump is a data
+    # migration: never change this without a pg_upgrade.
+    services.postgresql.package = pkgs.postgresql_17;
+
     services.blog = {
       enable = true;
       domain = "blog.arsfeld.dev";

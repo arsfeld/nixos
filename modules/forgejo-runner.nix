@@ -1,8 +1,10 @@
 # Constellation Forgejo Actions runner module
 #
-# Registers a Forgejo Actions runner with the configured Forgejo instance.
-# The registration token is consumed once on first start and exchanged for a
-# long-lived auth token cached under the systemd state directory.
+# Runs a Forgejo Actions runner against the configured Forgejo instance.
+# services.forgejo-runner (NixOS 26.11+) takes an already-registered runner's
+# UUID and token, not a registration token: register once with
+# `forgejo-runner register`, put the UUID in `uuid` and the token, alone on one
+# line, in the host's `forgejo-runner-token` sops secret.
 {
   flake.modules.nixos.forgejo-runner = {
     key = "modules/forgejo-runner";
@@ -19,7 +21,12 @@
           name = lib.mkOption {
             type = lib.types.str;
             default = config.networking.hostName;
-            description = "Runner instance name shown in Forgejo's runner list.";
+            description = "Instance name; also the runner's state directory under /var/lib/forgejo-runner.";
+          };
+
+          uuid = lib.mkOption {
+            type = lib.types.str;
+            description = "UUID of the registered runner (the `uuid` field of its `.runner` file).";
           };
 
           url = lib.mkOption {
@@ -48,17 +55,16 @@
         config = {
           sops.secrets.forgejo-runner-token = {};
 
-          services.gitea-actions-runner = {
-            package = pkgs.forgejo-runner;
-            instances.${cfg.name} = {
-              enable = true;
-              inherit (cfg) name url labels;
-              tokenFile = config.sops.secrets.forgejo-runner-token.path;
-              settings = {
-                runner.capacity = cfg.capacity;
-                container.network = "host";
+          services.forgejo-runner.instances.${cfg.name} = {
+            enable = true;
+            settings = {
+              runner = {
+                inherit (cfg) labels capacity;
               };
+              container.network = "host";
+              server.connections.default = {inherit (cfg) url uuid;};
             };
+            secrets.server.connections.default.token_url = config.sops.secrets.forgejo-runner-token.path;
           };
         };
       })

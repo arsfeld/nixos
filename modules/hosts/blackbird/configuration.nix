@@ -49,8 +49,9 @@
     # Basic system configuration
     networking.hostName = "blackbird";
 
-    # Ventoy bundles an older GTK3 flagged insecure by nixpkgs
-    nixpkgs.config.permittedInsecurePackages = ["ventoy-gtk3-1.1.12"];
+    # Ventoy bundles an older GTK3 flagged insecure by nixpkgs. Matched by name,
+    # so a ventoy bump does not break evaluation (1.1.12 -> 1.1.18 did, at 26.11).
+    nixpkgs.config.allowInsecurePredicate = pkg: (pkg.pname or "") == "ventoy-gtk3";
 
     # Additional packages
     environment.systemPackages = with pkgs; [

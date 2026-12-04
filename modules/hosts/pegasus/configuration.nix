@@ -265,10 +265,7 @@
     # Avahi for service discovery
     services.avahi = {
       enable = true;
-      publish = {
-        enable = true;
-        userServices = true;
-      };
+      settings.publish.disable-user-service-publishing = false;
     };
 
     # GPG agent configuration

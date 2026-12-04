@@ -94,36 +94,17 @@
             nixPath = lib.mapAttrsToList (key: value: "${key}=${value.to.path}") (lib.filterAttrs (_: value: value.to ? path) config.nix.registry);
           };
 
-          services.avahi =
-            {
-              enable = true;
-              nssmdns4 = true; # Required for .local resolution via nsswitch
-            }
-            # nixpkgs-unstable replaced services.avahi.publish.* with
-            # services.avahi.settings and warns on the old names; stable (26.05)
-            # has no settings option yet. Drop the else branch once every host
-            # is on a nixpkgs with services.avahi.settings.
-            // (
-              if options.services.avahi ? settings
-              then {
-                settings.publish = {
-                  disable-publishing = false;
-                  publish-addresses = true;
-                  publish-workstation = true;
-                  publish-domain = true; # Optional: publishes domain info
-                  publish-hinfo = true; # Optional: publishes hardware/OS details
-                };
-              }
-              else {
-                publish = {
-                  enable = true;
-                  addresses = true;
-                  workstation = true;
-                  domain = true;
-                  hinfo = true;
-                };
-              }
-            );
+          services.avahi = {
+            enable = true;
+            nssmdns4 = true; # Required for .local resolution via nsswitch
+            settings.publish = {
+              disable-publishing = false;
+              publish-addresses = true;
+              publish-workstation = true;
+              publish-domain = true; # Optional: publishes domain info
+              publish-hinfo = true; # Optional: publishes hardware/OS details
+            };
+          };
 
           # Determinate Nix module (loaded via baseModules) manages nix.package
           # and experimental-features automatically
@@ -269,6 +250,12 @@
           i18n.defaultLocale = "en_CA.UTF-8";
           zramSwap.enable = true;
           services.earlyoom.enable = lib.mkDefault true;
+
+          # Automatic boot assessment: a new generation gets 3 tries, and one that
+          # never reaches boot-complete.target is skipped for the previous one, so a
+          # bad `just boot` + reboot on a headless host comes back on its own. Inert
+          # on hosts that do not use systemd-boot.
+          boot.loader.systemd-boot.bootCounting.enable = lib.mkDefault true;
           networking.nftables.enable = true;
           networking.firewall.allowedTCPPorts = [22];
 
