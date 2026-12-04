@@ -72,6 +72,13 @@
       port = headphonesPort;
     };
 
+    # Headphones' vendored confuse calls pkgutil.get_loader, which Python 3.14
+    # (the 26.11 default) removed; upstream has not released since 2020. The
+    # module has no package option, hence the overlay.
+    nixpkgs.overlays = [
+      (final: prev: {headphones = prev.headphones.override {python3 = final.python313;};})
+    ];
+
     services.resilio = {
       enable = true;
       enableWebUI = true;

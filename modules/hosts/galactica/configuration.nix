@@ -81,8 +81,12 @@
     boot.loader.systemd-boot.extraInstallCommands = ''
       set -eu
       if mountpoint -q /boot-fallback; then
-        ${pkgs.systemd}/bin/bootctl --esp-path=/boot-fallback install \
-          || ${pkgs.systemd}/bin/bootctl --esp-path=/boot-fallback update
+        # --no-variables: without it this install repoints "Linux Boot Manager" at
+        # the fallback ESP and moves it first in BootOrder, so the firmware boots
+        # the copy and systemd-bless-boot (which only looks at /boot) can never
+        # mark a boot good, and boot counting would retire every new generation.
+        ${pkgs.systemd}/bin/bootctl --esp-path=/boot-fallback --no-variables install \
+          || ${pkgs.systemd}/bin/bootctl --esp-path=/boot-fallback --no-variables update
         ${pkgs.rsync}/bin/rsync -aH --delete /boot/loader/ /boot-fallback/loader/
         ${pkgs.rsync}/bin/rsync -aH --delete /boot/EFI/nixos/ /boot-fallback/EFI/nixos/
       fi

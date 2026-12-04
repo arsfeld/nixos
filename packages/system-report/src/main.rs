@@ -82,7 +82,18 @@ fn activating() -> bool {
             "nixos-rebuild-switch-to-configuration.service",
         ],
     ) || succeeds("pgrep", &["-f", "bin/switch-to-configuration"])
-        || output("systemctl", &["is-system-running"]).trim() == "starting"
+        || other_jobs_pending(&output("systemctl", &["list-jobs", "--no-legend", "--plain"]))
+}
+
+/// Still booting, judged by the job queue rather than `is-system-running`:
+/// this oneshot's own start job keeps the system "starting" until it exits,
+/// so asking that question from here waited out MAX_WAIT on every boot that
+/// had a failure to report.
+fn other_jobs_pending(list_jobs: &str) -> bool {
+    list_jobs
+        .lines()
+        .filter_map(|l| l.split_whitespace().nth(1))
+        .any(|unit| unit != "system-report.service")
 }
 
 fn wait_for_steady_state() {
@@ -337,6 +348,15 @@ fn main() -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn own_job_does_not_count_as_pending() {
+        assert!(!other_jobs_pending("1181 system-report.service start running\n"));
+        assert!(!other_jobs_pending(""));
+        assert!(other_jobs_pending(
+            "1181 system-report.service start running\n1190 caddy.service start waiting\n"
+        ));
+    }
 
     fn scratch(name: &str) -> Paths {
         let dir = std::env::temp_dir().join(format!("system-report-{name}-{}", std::process::id()));
