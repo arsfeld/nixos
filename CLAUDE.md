@@ -89,7 +89,7 @@ nixos-rebuild fallback (single host, sequential): `just nr-deploy <host>`,
 
 **The invariant:** every deploy path must evaluate `.#nixosConfigurations` and must
 never `import inputs.nixpkgs` to build its own package set. Doing so loses the flake's
-revision and yields `…-26.05pre-git` derivations that differ from the dated ones CI
+revision and yields `…-26.11pre-git` derivations that differ from the dated ones CI
 builds and caches, so substitution never hits. That is what colmena did, and why it was
 removed. `just deploy` and the CI matrix (`ciMatrix`) both evaluate the
 same attribute today; keep it that way.
@@ -1208,7 +1208,7 @@ nothing switches it any more.
 - Bootstrap a new Mac: install Determinate Nix, move the installer's comment-only
   `/etc/nix/nix.custom.conf` to `nix.custom.conf.before-nix-darwin` (Determinate's darwin
   module owns that file and activation aborts on it), then
-  `sudo nix run github:nix-darwin/nix-darwin/nix-darwin-26.05#darwin-rebuild -- switch --refresh --flake github:arsfeld/nixos#<name>`, then
+  `sudo nix run github:nix-darwin/nix-darwin/nix-darwin-26.11#darwin-rebuild -- switch --refresh --flake github:arsfeld/nixos#<name>`, then
   `chsh -s /run/current-system/sw/bin/fish`.
 
 ## Architecture Overview

@@ -127,7 +127,7 @@ just tf apply
 ## Project Structure
 
 ```
-flake.nix              # Flake entry point (nixpkgs-26.05, flake-parts, import-tree ./modules)
+flake.nix              # Flake entry point (nixpkgs-26.11, flake-parts, import-tree ./modules)
 modules/               # Every .nix file is a flake-parts module (paths with /_ excepted)
   flake/               #   Flake plumbing
     lib.nix            #     mkLinuxSystem, overlays, baseModules
