@@ -127,7 +127,7 @@
         after = ["postgresql.service"];
         preStart = lib.mkAfter ''
           PASSWORD=$(cat ${config.sops.secrets.planka-db-password.path})
-          ENCODED_PASSWORD=$(${pkgs.python3}/bin/python3 -c "import sys, urllib.parse; print(urllib.parse.quote(sys.stdin.read().strip()))" <<< "$PASSWORD")
+          ENCODED_PASSWORD=$(${pkgs.python3}/bin/python3 -c "import sys, urllib.parse; print(urllib.parse.quote(sys.stdin.read().strip(), safe=\"\"))" <<< "$PASSWORD")
           cat > /run/planka/env <<EOF
           DATABASE_URL=postgresql://${cfg.database.user}:$ENCODED_PASSWORD@${cfg.database.host}:${toString cfg.database.port}/${cfg.database.name}
           SECRET_KEY=$(cat ${config.sops.secrets.planka-secret-key.path})
