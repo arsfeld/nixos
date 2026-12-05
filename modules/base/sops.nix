@@ -1,16 +1,15 @@
 # Constellation sops module
 #
 # This module provides sops-nix infrastructure setup for hosts.
-# It configures age encryption with automatic key generation from SSH host keys
-# and sets the default secrets file path.
+# It configures age decryption with a per-host post-quantum key and sets the
+# default secrets file path.
 #
 # The module is a thin wrapper around sops-nix that handles infrastructure setup.
 # Use the standard sops.secrets options for defining secrets.
 #
 # Key features:
-# - Automatic age key generation from SSH host keys
+# - A post-quantum age key per host, generated on first activation
 # - Sets defaultSopsFile to secrets/sops/<hostname>.yaml
-# - Configures age key paths and generation
 #
 # Usage:
 #   # Use standard sops-nix configuration for secrets
@@ -31,9 +30,11 @@
       ({
         lib,
         config,
+        pkgs,
         ...
       }: let
         cfg = config.constellation.sops;
+        pqKeyFile = "/var/lib/sops-nix/key-pq.txt";
         hostname =
           if cfg.hostname != null
           then cfg.hostname
@@ -66,16 +67,44 @@
             # Set default secrets file to host-specific file
             defaultSopsFile = "${self}/secrets/sops/${hostname}.yaml";
 
-            # Configure age encryption
             age = {
-              # Use the host's SSH key for decryption
+              # The recipients in .sops.yaml are post-quantum hybrid keys
+              # (ML-KEM-768 + X25519, `age1pq1…`), because this repo is public
+              # and its ciphertext can be harvested now and decrypted once
+              # X25519 falls. A hybrid key cannot be derived from the ed25519
+              # host key, so each host keeps its own, minted on first
+              # activation below. sops-nix's own `generateKey` only makes
+              # classic X25519 keys, hence the activation script.
+              keyFile = pqKeyFile;
+              generateKey = false;
+              # The ssh-derived X25519 identity is still loaded so a host
+              # with no PQ recipient yet (one that was offline during the
+              # migration) can decrypt whatever is still wrapped to it.
+              # Decrypting with it weakens nothing: what matters is which
+              # recipients a file is wrapped to, and .sops.yaml lists only PQ.
               sshKeyPaths = ["/etc/ssh/ssh_host_ed25519_key"];
-              # Generate age key from SSH key on first boot
-              keyFile = "/var/lib/sops-nix/key.txt";
-              generateKey = true;
             };
 
             # Secrets are defined directly via sops.secrets in host configuration
+          };
+
+          # Print the recipient for .sops.yaml with:
+          #   sudo age-keygen -y /var/lib/sops-nix/key-pq.txt
+          # A host reflashed or reinstalled gets a new key: put its recipient
+          # in .sops.yaml, `sops updatekeys` the files it reads, and deploy
+          # again (the first deploy only mints the key; its secrets fail to
+          # decrypt until the second).
+          system.activationScripts = lib.mkIf (config.sops.secrets != {}) {
+            sops-pq-age-key = lib.stringAfter [] ''
+              if [[ ! -s ${pqKeyFile} ]]; then
+                echo generating post-quantum sops age key...
+                mkdir -p "$(dirname ${pqKeyFile})"
+                rm -f ${pqKeyFile}.tmp
+                (umask 077; ${pkgs.age}/bin/age-keygen -pq -o ${pqKeyFile}.tmp) \
+                  && mv ${pqKeyFile}.tmp ${pqKeyFile}
+              fi
+            '';
+            setupSecrets.deps = ["sops-pq-age-key"];
           };
         };
       })
