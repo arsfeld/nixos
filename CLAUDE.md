@@ -941,8 +941,23 @@ existing file.
 ```bash
 nix develop -c sops secrets/sops/<hostname>.yaml    # Create/edit host secrets
 nix develop -c sops --decrypt secrets/sops/basestar.yaml  # View decrypted
-nix develop -c sops updatekeys secrets/sops/<file>.yaml  # Re-encrypt after key changes
+nix develop -c sops updatekeys -y secrets/sops/<file>.yaml  # Rewrap after a recipient change
+nix develop -c sops rotate -i secrets/sops/<file>.yaml      # New data key (after removing a recipient)
 ```
+
+**Every recipient is a post-quantum hybrid age key** (ML-KEM-768 + X25519, `age1pq1…`),
+since 2026-12-05. This repo is public, so its ciphertext can be stored now and decrypted
+the day X25519 falls, and a file is only as strong as its weakest recipient: never add a
+classic `age1…` recipient. Your key is the `AGE-SECRET-KEY-PQ-1` line in
+`~/.config/sops/age/keys.txt` on raider, and it is the **only** recipient of
+`infra.yaml`, `apt.yaml` and `cylon-link-hostkey.yaml`: lose it and those are gone.
+Each host's key is `/var/lib/sops-nix/key-pq.txt`, minted on first activation by
+`modules/base/sops.nix` (hybrid keys cannot be derived from the ed25519 host key, so
+ssh-to-age no longer applies); the module explains how to add a host. Hosts that were
+offline at the switch (blackbird, raspi3, r2s, octopi, cylon-link, router) are
+recipients of nothing until re-added: deploy once, add the recipient, `updatekeys`,
+deploy again. `updatekeys` alone keeps the old data key, which git history still holds
+wrapped to the removed recipient, so follow a removal with `sops rotate -i`.
 
 Configured via `.sops.yaml`. sops-nix is part of the `base` feature, so every host has it. Use standard `sops.secrets` options. Common/shared secrets: `config.constellation.sops.commonSopsFile`.
 
@@ -1177,10 +1192,13 @@ point.
   targets need xtables modules this kernel does not build.
 
 **Reinstall or recover** with `just flash-cylon-link /dev/disk/by-id/usb-…` from
-raider. It erases the stick. The SSH host key, and with it the sops identity,
-comes from `secrets/sops/cylon-link-hostkey.yaml`, so a reflash keeps
-`common.yaml` readable. Tailscale sees a new node: log it in as above and delete
-the old one in the admin console.
+raider. It erases the stick. The SSH host key comes from
+`secrets/sops/cylon-link-hostkey.yaml`, so the host keeps its SSH identity. It
+does not keep a sops identity: sops recipients are post-quantum keys minted on
+the host (see "Secret Management"), and cylon-link is currently a recipient of
+nothing, so its `common.yaml` secrets fail to decrypt until it is re-added.
+Tailscale sees a new node: log it in as above and delete the old one in the
+admin console.
 
 ### Macs (nix-darwin)
 
