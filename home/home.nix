@@ -231,6 +231,31 @@
       projects
     );
 
+  # Antigravity's remote-control daemon. `agy remote-control start` writes its
+  # own unit into ~/.config/systemd/user with the agy store path baked in, and
+  # since agy is `nix run` of the latest llm-agents build, that path is garbage
+  # collected sooner or later: it then failed to exec every 10 s (2354 times by
+  # 2026-12-04). This runs the wrapper instead, so it always finds an agy.
+  # Never run `agy remote-control start` again: it would write that file back
+  # and the next home-manager switch would refuse to replace it.
+  agyDaemonService = let
+    agy = lib.findFirst (p: p.name == "agy") null llmAgentScripts;
+  in
+    lib.optionalAttrs (hostname == "raider" && agy != null) {
+      antigravity-cli-daemon = {
+        Unit.Description = "Antigravity remote-control daemon";
+        Service = {
+          ExecStart = "${lib.getExe agy} remote-control serve";
+          Restart = "on-failure";
+          RestartSec = "10s";
+          RestartPreventExitStatus = 3;
+          TimeoutStopSec = "30s";
+          Slice = agentsSlice;
+        };
+        Install.WantedBy = ["default.target"];
+      };
+    };
+
   linuxOnlyPkgs = with pkgs;
     optionals stdenv.hostPlatform.isLinux [
       distrobox
@@ -861,7 +886,7 @@ in {
     };
   };
 
-  systemd.user.services = claudeRcServices;
+  systemd.user.services = claudeRcServices // agyDaemonService;
 
   systemd.user.timers = lib.optionalAttrs (claudeRcServices ? claude-rc-upgrade) {
     claude-rc-upgrade = {

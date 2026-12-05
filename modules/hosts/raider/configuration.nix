@@ -99,7 +99,18 @@
     boot.supportedFilesystems = ["nfs"];
 
     # Disable aggressive SATA power management to prevent SSD freezing
-    boot.kernelParams = ["ahci.mobile_lpm_policy=0"];
+    boot.kernelParams = [
+      "ahci.mobile_lpm_policy=0"
+      # The CachyOS kernel builds EFI pstore disabled by default, so the
+      # 2026-12-04 panic ("Fatal exception in interrupt") left nothing but the
+      # QR code on screen. With it on, a panic's dmesg is written to EFI
+      # variables and systemd-pstore moves it to /var/lib/systemd/pstore on
+      # the next boot.
+      "efi_pstore.pstore_disable=0"
+      # Reboot 10 s after a panic (once pstore has the dump) instead of
+      # sitting on the panic screen until someone notices.
+      "panic=10"
+    ];
     powerManagement.scsiLinkPolicy = "max_performance";
 
     # Filebrowser - web-based file manager accessible from browser/iPhone
