@@ -18,7 +18,9 @@
       # SETUID, SETGID: precautionary (the entrypoint appears to drop to PUID; the drop was not observed).
       container.hardening.caps = ["CHOWN" "DAC_OVERRIDE" "FOWNER" "SETUID" "SETGID"];
       port = 3000;
-      image = "ghcr.io/moldytaint/cinephage:latest";
+      # Upstream moved from MoldyTaint/Cinephage to the Cinephage org; the old
+      # package stopped receiving tags (its :latest is gone).
+      image = "ghcr.io/cinephage/cinephage:latest";
       bypassAuth = true;
       tailscaleExposed = true;
       container = {
