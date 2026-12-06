@@ -44,8 +44,14 @@
         #!${pkgs.runtimeShell}
         printf '\033]2;TITLEOK\007'
         printf '\033[31mRED\033[0m\n'
-        printf '\033]52;c;%s\007' "$(printf e2e-ok | base64)"
-        exec sleep infinity
+        # Repeated, not sent once: Mutter ignores a selection set by a client
+        # without keyboard focus, and on a loaded CI runner the single write
+        # at startup landed before Gala focused the new window, so the
+        # clipboard stayed empty for good (it passed in 0.2 s under KVM).
+        while :; do
+          printf '\033]52;c;%s\007' "$(printf e2e-ok | base64)"
+          sleep 2
+        done
       '';
     };
   };
