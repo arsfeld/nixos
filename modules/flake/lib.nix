@@ -16,11 +16,8 @@
 
     # Common overlays used everywhere
     overlays = [
-      (import ../../overlays/cve-2026-111497.nix)
       (import ../../overlays/python-packages.nix)
       (import ../../overlays/glances.nix)
-      (import ../../overlays/topgrade-aws-lc.nix)
-      (import ../../overlays/vscode-ripgrep-universal.nix)
       # nixpkgs-unstable as `pkgs.unstable`, one instance per package set.
       # It inherits the host's nixpkgs config (allowUnfree, …) and no overlays:
       # what we take from it is plain upstream packages, and our overlays
