@@ -36,7 +36,28 @@
       # Controller for the "matter" component (ws://localhost:5580/ws). Thread devices
       # (IKEA ALPSTUGA) are reached through the Nest hub's border router, whose RA route
       # br0 already carries; they are shared in from Google Home (multi-admin).
-      services.matter-server.enable = true;
+      services.matter-server = {
+        enable = true;
+        # At startup the server fetches every PAA root certificate from the CSA's DCL, and
+        # one of them carries trailing bytes that current `cryptography` rejects with
+        # "error parsing asn1 value: ... ExtraData". The exception aborts start(), so the
+        # server never listens on 5580. Skip such certificates instead (8.1.2; drop this
+        # once a release catches it).
+        package = pkgs.python-matter-server.overridePythonAttrs (old: {
+          postPatch =
+            (old.postPatch or "")
+            + ''
+              substituteInPlace matter_server/server/helpers/paa_certificates.py \
+                --replace-fail \
+                  '        cert = x509.load_pem_x509_certificate(pem_certificate.encode())' \
+                  '        try:
+                          cert = x509.load_pem_x509_certificate(pem_certificate.encode())
+                      except ValueError as err:
+                          LOGGER.warning("Skipping unparseable certificate %s: %s", subject, err)
+                          return False'
+            '';
+        });
+      };
 
       services.home-assistant = {
         enable = true;
