@@ -33,6 +33,11 @@
         bypassAuth = true;
       };
 
+      # Controller for the "matter" component (ws://localhost:5580/ws). Thread devices
+      # (IKEA ALPSTUGA) are reached through the Nest hub's border router, whose RA route
+      # br0 already carries; they are shared in from Google Home (multi-admin).
+      services.matter-server.enable = true;
+
       services.home-assistant = {
         enable = true;
 
