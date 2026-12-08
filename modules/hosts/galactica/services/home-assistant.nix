@@ -38,6 +38,9 @@
       # br0 already carries; they are shared in from Google Home (multi-admin).
       services.matter-server = {
         enable = true;
+        # Its websocket has no auth and binds every address by default; tailscale0 is a
+        # trusted interface, so that would hand every tailnet peer the Matter fabric.
+        extraArgs.listen-address = "127.0.0.1";
         # At startup the server fetches every PAA root certificate from the CSA's DCL, and
         # one of them carries trailing bytes that current `cryptography` rejects with
         # "error parsing asn1 value: ... ExtraData". The exception aborts start(), so the
