@@ -1,11 +1,11 @@
 # House heating, scheduled from Home Assistant rather than the Hilo app.
 # Design: docs/superpowers/specs/2026-10-28-dynamic-heating-design.md
 #
-#   policy     _zones.nix: each zone's weekly windows, base, boost, presence
-#              gating and warm-up rate. Change a schedule there.
+#   policy     _zones.nix: each zone's weekly windows, base, boost and
+#              warm-up rate. Change a schedule there.
 #   sensors    sensor.heating_<zone>_target is what each zone wants now (see
 #              _templates.nix `plan`); its `reason` attribute says why (base,
-#              schedule, preheat, boost, away) and `start` when the next
+#              schedule, preheat, boost) and `start` when the next
 #              pre-heat begins. sensor.living_area_temperature is the median
 #              of the IR hub and the two Hilo thermostats under the heat pump;
 #              the hub alone reads 1-1.5°C warm. binary_sensor.living_area_
@@ -45,7 +45,6 @@
       weekday = [];
       weekend = [];
       boost = null;
-      presence = false;
       rate = null;
       devices = [];
       assist = null;
@@ -85,8 +84,8 @@
     # the run's attributes, so the late path reads them from the old state.
     # Runs under 15 minutes, helped by the shortfall baseboards, during a Hilo
     # challenge, or with a baseboard dial moved off the target are not learned
-    # from; a boost or presence change takes the pre-heat to `boost`/`away`
-    # rather than `schedule`, so neither path sees it.
+    # from; a boost takes the pre-heat to `boost` rather than
+    # `schedule`, so neither path sees it.
     learn = name: z: let
       sensor = tpl.targetEntity name;
       run = attr: "{{ trigger.from_state.attributes.get('${attr}') if trigger.id == 'late' else state_attr('${sensor}', '${attr}') }}";
@@ -174,36 +173,6 @@
         })
       learning;
 
-      # Whether raider (the office desk) hears Alexandre's phone over
-      # Bluetooth; see modules/hosts/raider/office-presence.nix. raider
-      # answers 503 when its probe is stale, and the sensors then go
-      # unavailable, which "Office vacant" treats as "ask whether he's home".
-      rest = [
-        {
-          resource = "http://raider.bat-boa.ts.net:8593/status";
-          scan_interval = 30;
-          timeout = 10;
-          binary_sensor = [
-            {
-              # Measured 2026-11-17: 0 to -4 at the desk, -12 to -15 from a
-              # spot upstairs that is still in range. A probe without an
-              # RSSI reading counts as not near; the 15-minute hold in
-              # "Office vacant" covers a missed one.
-              name = "Office phone near";
-              unique_id = "office_phone_near";
-              value_template = "{{ value_json.reachable and value_json.rssi is not none and value_json.rssi >= -8 }}";
-            }
-          ];
-          sensor = [
-            {
-              name = "Office phone signal";
-              unique_id = "office_phone_signal";
-              value_template = "{{ value_json.rssi }}";
-            }
-          ];
-        }
-      ];
-
       template = [
         {
           sensor =
@@ -253,18 +222,6 @@
                 {% set t = states('sensor.living_area_temperature') | float(none) %}
                 {% set floor = ${backupFloor} %}
                 {{ t is not none and (t < floor or (this.state == 'on' and t < floor + 1)) }}
-              '';
-            }
-            {
-              # raider has not heard the phone for 15 minutes. If raider is not
-              # answering, fall back to whether he is home, with unknown
-              # counting as home, so heat fails warm.
-              name = "Office vacant";
-              unique_id = "office_vacant";
-              delay_on.minutes = 15;
-              state = ''
-                {%- set near = states('binary_sensor.office_phone_near') %}
-                {{ near == 'off' or (near != 'on' and states('person.alexandre_rosenfeld') not in ['home', 'unknown', 'unavailable']) }}
               '';
             }
             {

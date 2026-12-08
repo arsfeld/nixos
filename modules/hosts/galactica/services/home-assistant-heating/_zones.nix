@@ -2,15 +2,11 @@
 # a schedule; default.nix and _templates.nix turn this into Home Assistant.
 #
 #   base         °C outside every window (5 is a Hilo baseboard's off)
-#   weekday,     [from to °C] or [from to °C away°C] windows, "HH:MM",
+#   weekday,     [from to °C] windows, "HH:MM",
 #   weekend      "24:00" for midnight; they may not wrap midnight. Each is
 #                reached *by* `from`: zones with a `rate` pre-heat toward the
 #                next warmer window.
 #   boost        a one-click input_boolean (cleared at midnight) and its °C
-#   presence     once the office has been vacant 15 minutes
-#                (binary_sensor.office_vacant: raider no longer hears the
-#                phone over Bluetooth), each window drops to its away°C, or
-#                to base if it has none
 #   rate         warm-up rate in °C/h: the input_number `helper` (learned by
 #                the zone of that name), a `seed` until one is learned, and
 #                `maxLead`, the most minutes a pre-heat may start early
@@ -58,18 +54,16 @@
     devices = ["climate.bathroom"];
   };
 
-  # Basement: where the user works. Cold at night every day. Weekdays it is
-  # 20 08:30-24:00 and, when the phone leaves the desk, only drops to 18:
-  # dropping to base on every trip upstairs left it at 18.5-19. Weekends it
-  # holds 20 08:00-22:00 whether or not anyone is at the desk (2026-11-22:
-  # gated, it sat at 16.5-17 all weekend morning). No outdoor cap any more:
-  # 20 whatever the weather. Boost (21) is the "too cold" fix.
+  # Basement: where the user works. Cold at night every day; 20 08:30-24:00
+  # on weekdays and 08:00-22:00 on weekends. No outdoor cap: 20 whatever the
+  # weather. Boost (21) is the "too cold" fix. It used to drop to 18 while
+  # raider could not hear the phone over Bluetooth; that was removed on
+  # 2026-12-08 (worth ~10-20 cents a day, and a phone change broke it).
   office = {
     temperature = "sensor.office_temperature";
     base = 16;
-    weekday = [["08:30" "24:00" 20 18]];
-    weekend = [["08:00" "22:00" 20 20]];
-    presence = true;
+    weekday = [["08:30" "24:00" 20]];
+    weekend = [["08:00" "22:00" 20]];
     boost = {
       helper = "office";
       target = 21;
@@ -83,14 +77,13 @@
   };
   # Its door to the office stays open, so at the office's own temperature its
   # baseboard heated the office too and never stopped (2026-11-26). It is held
-  # 2 below the office at every step: window, away, base and boost.
+  # 2 below the office at every step: window, base and boost.
   # test_heating.py checks that across the week.
   bathroom_downstairs = {
     temperature = "sensor.bathroom_downstairs_temperature";
     base = 14;
-    weekday = [["08:30" "24:00" 18 16]];
-    weekend = [["08:00" "22:00" 18 18]];
-    presence = true;
+    weekday = [["08:30" "24:00" 18]];
+    weekend = [["08:00" "22:00" 18]];
     boost = {
       helper = "office";
       target = 19;
