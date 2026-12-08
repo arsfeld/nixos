@@ -351,7 +351,7 @@
           }
           {
             alias = "Heating - Baseboards";
-            description = "Set each zone's baseboards when its target changes, and all of them at 06:00 and when a Hilo challenge ends, unless one is running";
+            description = "Set each zone's baseboards when its target changes or a baseboard comes back, and all of them at 06:00 and when a Hilo challenge ends, unless one is running";
             triggers = [
               {
                 # HA arms triggers only once it has started, after most targets
@@ -368,6 +368,18 @@
                 entity_id = lib.attrNames baseboards;
                 not_to = ["unknown" "unavailable"];
                 id = "change";
+              }
+              {
+                # A target that changes while its baseboard is unavailable is
+                # skipped below, and nothing else retries before 06:00: on
+                # 2026-12-08 the family room's pre-heat went 16 -> 20 during a
+                # blip and the baseboard sat on 16 all evening. So a baseboard
+                # coming back gets its zone's current target.
+                trigger = "state";
+                entity_id = lib.concatLists (lib.attrValues baseboards);
+                from = ["unavailable" "unknown"];
+                not_to = ["unavailable" "unknown"];
+                id = "back";
               }
               {
                 # Re-assert every zone daily, so a dial turned by hand lasts at
@@ -402,8 +414,8 @@
             ];
             variables.pairs = ''
               {%- set ns = namespace(pairs=[]) %}
-              {%- for sensor, climates in (${builtins.toJSON baseboards}).items() if trigger.id == 'all' or sensor == trigger.entity_id %}
-                {%- for climate in climates %}
+              {%- for sensor, climates in (${builtins.toJSON baseboards}).items() %}
+                {%- for climate in climates if trigger.id == 'all' or trigger.entity_id in [sensor, climate] %}
                   {%- set ns.pairs = ns.pairs + [[climate, states(sensor)]] %}
                 {%- endfor %}
               {%- endfor %}

@@ -318,8 +318,24 @@ class Baseboards(unittest.TestCase):
         restart = {"id": "change", "from_state": SimpleNamespace(state="unknown"), "to_state": SimpleNamespace(state="21")}
         self.assertTrue(Hass(at(SATURDAY, "08:44")).render(condition, trigger=restart))
 
+    def test_a_baseboard_back_from_unavailable_gets_its_target(self):
+        # 2026-12-08: the family room's pre-heat target went 16 -> 20 while
+        # climate.living_room_2 was briefly unavailable; the command was
+        # skipped and the room stayed on 16 until the next change.
+        back = [t for t in automation(self.ALIAS)["triggers"] if t["id"] == "back"]
+        self.assertEqual(len(back), 1)
+        self.assertEqual(set(back[0]["entity_id"]), ALL_BASEBOARDS)
+        self.assertEqual(back[0]["from"], ["unavailable", "unknown"])
+        self.assertEqual(back[0]["not_to"], ["unavailable", "unknown"])
+        hass = Hass(at(MONDAY, "15:50"), {"sensor.heating_family_room_target": "20"})
+        trigger = {"id": "back", "entity_id": "climate.living_room_2"}
+        self.assertEqual(render_variables(hass, self.ALIAS, trigger)["pairs"], [["climate.living_room_2", "20"]])
+        condition = automation(self.ALIAS)["conditions"][1]["value_template"]
+        returned = {"id": "back", "from_state": SimpleNamespace(state="unavailable"), "to_state": SimpleNamespace(state="heat")}
+        self.assertTrue(hass.render(condition, trigger=returned))
+
     def test_start_morning_and_challenge_end_reassert_everything(self):
-        others = [t for t in automation(self.ALIAS)["triggers"] if t["id"] != "change"]
+        others = [t for t in automation(self.ALIAS)["triggers"] if t["id"] not in ("change", "back")]
         self.assertEqual({t["id"] for t in others}, {"all"})
         self.assertEqual(
             sorted((t["trigger"], t.get("at", t.get("event", "")), t.get("entity_id", ""), t.get("to", "")) for t in others),
