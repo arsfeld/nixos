@@ -1,9 +1,15 @@
-# Gradient CI worker (github.com/wavelens/gradient): evaluates and builds for the
-# Gradient server on galactica, https://gradient.arsfeld.one. On galactica the
-# server's own module turns this into its self-registering local worker; every
-# other host is a remote worker listed in ./_gradient-workers.nix and connects
-# over the tailnet. The server side: hosts/galactica/services/gradient.nix.
-{inputs, ...}: {
+# Gradient CI worker (nixpkgs' services.gradient.worker): evaluates and builds
+# for the Gradient server on galactica, https://gradient.arsfeld.one. On
+# galactica the server module turns this into its self-registering local
+# worker; every other host is a remote worker listed in ./_gradient-workers.nix
+# and connects over the tailnet. The server side:
+# hosts/galactica/services/gradient.nix.
+#
+# Gradient comes from nixpkgs, prebuilt on cache.nixos.org. Upstream's flake
+# (github:wavelens/gradient) is newer, but it overlays its own build onto each
+# host's package set, so every host compiled a patched Nix (with its test suite)
+# and ~900 crates, again on every nixpkgs bump.
+{
   flake.modules.nixos.gradient-worker = {
     config,
     lib,
@@ -14,7 +20,6 @@
     workers = import ./_gradient-workers.nix;
   in {
     key = "modules/gradient-worker";
-    imports = [inputs.gradient.nixosModules.default];
 
     config = lib.mkMerge [
       {
@@ -24,14 +29,11 @@
         # gaming.nix. As a top-level slice at weight 20 they take all idle
         # capacity but yield to the desktop and to services under contention.
         # The daemon also runs your own builds and deploys, so those yield too.
-        # Weights only, no quota or memory cap: the scheduler places builds by
-        # each worker's free memory.
+        # Weights only, no quota or memory cap.
         #
-        # build.metrics stays off. It would make Gradient's Nix fork the daemon
-        # (its mkDefault loses to Determinate Nix's nix.package today, which is
-        # what keeps the daemon Determinate's) and need build cgroups under
-        # system.slice/nix-daemon.service. The eval patches are in the worker
-        # binary itself, so the stock daemon is enough.
+        # The daemon stays Determinate Nix. The worker's evaluator is embedded
+        # in its binary, and the module's Nix fork is only on its PATH, for
+        # system feature detection.
         services.gradient.worker.enable = true;
         systemd.slices.builds.sliceConfig = {
           CPUWeight = 20;
@@ -59,7 +61,7 @@
         };
 
         services.gradient.worker = {
-          id = workers.${hostName} or "";
+          id = workers.${hostName} or null;
           # Over the tailnet, straight to the server's port: tailscale0 is
           # trusted on galactica, and /proto is not published through Caddy.
           serverUrl = "ws://galactica.bat-boa.ts.net:3000/proto";

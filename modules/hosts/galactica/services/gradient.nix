@@ -1,16 +1,18 @@
-# https://gradient.arsfeld.one: Gradient CI's server (github.com/wavelens/gradient).
+# https://gradient.arsfeld.one: Gradient CI's server (nixpkgs' services.gradient).
 # It holds no Nix: workers clone, evaluate and build, and the server keeps the
 # results in its binary cache under /var/lib/gradient. Workers: galactica's own
 # local worker, plus the remote ones in modules/_gradient-workers.nix, all in
-# team "server" and given to every new project. The worker side, and how CI
-# work yields to everything else: modules/gradient-worker.nix.
+# team "server", which the module gives to every new project. The worker side,
+# and how CI work yields to everything else: modules/gradient-worker.nix.
 {
   configurations.nixos.galactica.module = {
     config,
     lib,
     ...
   }: let
+    cfg = config.services.gradient;
     domain = config.media.config.domain;
+    port = 3000;
     remoteWorkers = import ../../../_gradient-workers.nix;
   in {
     sops.secrets = let
@@ -27,30 +29,26 @@
     services.gradient = {
       enable = true;
       domain = "gradient.${domain}";
-      # Remote workers dial ws://galactica.bat-boa.ts.net:3000/proto (the port is
-      # repeated in gradient-worker.nix). Only tailscale0 is trusted here, so the
-      # firewall keeps the port off the LAN; the public name goes through Caddy,
-      # which proxies everything but /proto.
-      listenAddr = "0.0.0.0";
-      port = 3000;
       secrets = {
         jwtFile = config.sops.secrets.gradient-jwt.path;
         cryptFile = config.sops.secrets.gradient-crypt.path;
       };
 
-      # The shared cluster in db.nix (PostgreSQL 19, which Gradient requires).
-      # Not postgres.enable: that also retunes the whole cluster for Gradient,
-      # synchronous_commit = off included, for every database on it.
-      postgres.enable = false;
-
-      # Gradient's own login, not Authelia: the API, the CLI and `nix` reading
-      # the cache all need the hostname without a browser session.
-      reverseProxy.caddy = {
-        enable = true;
-        useACMEHost = domain;
+      environmentVariables = {
+        # Remote workers dial ws://galactica.bat-boa.ts.net:3000/proto (the port
+        # is repeated in gradient-worker.nix). Only tailscale0 is trusted here,
+        # so the firewall keeps the port off the LAN; the public name goes
+        # through Caddy below, which does not proxy /proto.
+        GRADIENT_LISTEN_ADDR = "0.0.0.0";
+        GRADIENT_PORT = port;
+        # The shared cluster in db.nix (PostgreSQL 19; Gradient needs 18 or
+        # newer), over the socket with peer auth. Not postgres.enable, which
+        # would also raise max_locks_per_transaction for the whole cluster.
+        GRADIENT_DATABASE_URL = "postgresql://gradient@localhost/gradient?host=/run/postgresql";
       };
 
-      grantLocalWorkerToNewProjects = true;
+      # The module only knows nginx; galactica serves through Caddy.
+      nginx.enable = false;
 
       state = {
         users.arosenfeld = {
@@ -66,6 +64,26 @@
           })
           remoteWorkers;
       };
+    };
+
+    # Gradient's own login, not Authelia: the API, the CLI and `nix` reading
+    # the cache all need the hostname without a browser session. The paths
+    # mirror the module's nginx vhost, minus /proto.
+    services.caddy.virtualHosts."gradient.${domain}" = {
+      useACMEHost = domain;
+      extraConfig = ''
+        @server path /api/* /cache/*
+        handle @server {
+          reverse_proxy 127.0.0.1:${toString port} {
+            flush_interval -1
+          }
+        }
+        handle {
+          root * ${cfg.packages.frontend}/share/gradient-frontend
+          try_files {path} /index.html
+          file_server
+        }
+      '';
     };
 
     services.postgresql = {
