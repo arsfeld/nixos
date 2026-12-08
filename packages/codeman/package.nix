@@ -11,16 +11,16 @@
 }:
 buildNpmPackage rec {
   pname = "codeman";
-  version = "1.51.1";
+  version = "1.52.1";
 
   src = fetchFromGitHub {
     owner = "Ark0N";
     repo = "Codeman";
     tag = "codeman@${version}";
-    hash = "sha256-hJNMa+RFrHEJbl0QaLWCgyF7r1/cwVQ/3pXgYjvFV/Y=";
+    hash = "sha256-74LVsykniVgpS2KsvQTSCLwbUEzdzZsgR3u+GZGeS2U=";
   };
 
-  npmDepsHash = "sha256-y7OTCy3fy7Hv3OMSvi6qsgKnSNNSLKAqOffEVe33eyU=";
+  npmDepsHash = "sha256-Dw17tIgbXLTzOZeAogbQ03vP0Gkgql55S/i2zI5PxVU=";
   nodejs = nodejs_22;
 
   # puppeteer (a devDependency, for its tests) downloads Chrome on install.
