@@ -44,6 +44,10 @@
     # RecompLauncher (raider): its own flake packages it; we apply its overlay to raider's pkgs.
     recomplauncher.url = "github:elripalda/RecompLauncher";
     recomplauncher.inputs.nixpkgs.follows = "nixpkgs-unstable";
+    # Gradient CI (modules/gradient-worker.nix, galactica/services/gradient.nix). Its modules
+    # apply its overlay to our pkgs, so its own nixpkgs is only used by its packages output.
+    gradient.url = "github:wavelens/gradient/latest";
+    gradient.inputs.nixpkgs.follows = "nixpkgs-unstable";
     terranix.url = "github:terranix/terranix"; # Nix DSL for OpenTofu/Terraform configuration
     terranix.inputs.nixpkgs.follows = "nixpkgs";
     # ESP-IDF toolchain for firmware/cylon-bot (nixpkgs has none). Does NOT follow our nixpkgs:

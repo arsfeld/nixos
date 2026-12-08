@@ -17,6 +17,7 @@ in {
       features.check-stock
       features.development
       features.forgejo-runner
+      features.gradient-worker
       features.media
       features.podman
       features.tmpfs

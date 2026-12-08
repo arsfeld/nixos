@@ -15,6 +15,7 @@ in {
       features.desktop
       features.development
       features.gaming
+      features.gradient-worker
       features.media
       features.netdata-client
       features.tmpfs

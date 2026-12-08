@@ -8,6 +8,27 @@
     systemd.services =
       {
         mysql-backup.after = ["mysql.service"];
+
+        # A new major version's data dir is empty, and NixOS would initdb it and let
+        # every service start against empty databases. Refuse while an older
+        # cluster is still on disk. The migration, from the old system (16 -> 19 was
+        # done this way):
+        #   stop postgresql and its dependents; as postgres, with the new
+        #   finalPackage's bin: initdb -D <new dir> -U postgres --locale=en_US.UTF-8
+        #   --encoding=UTF8 --no-data-checksums (18+ defaults to checksums, which
+        #   pg_upgrade refuses against this cluster), then pg_upgrade --copy with
+        #   -O "-c shared_preload_libraries=vchord.so", then switch and run
+        #   vacuumdb --all --analyze-in-stages. --copy keeps the old dir as rollback.
+        postgresql.preStart = lib.mkBefore ''
+          if ! test -e ${config.services.postgresql.dataDir}/PG_VERSION; then
+            for old in /var/lib/postgresql/*/PG_VERSION; do
+              if test -e "$old"; then
+                echo "Refusing to initdb ${config.services.postgresql.dataDir}: an older cluster is in $(dirname "$old"). Migrate it with pg_upgrade first (see db.nix)." >&2
+                exit 1
+              fi
+            done
+          fi
+        '';
       }
       // (
         # Upstream postgresqlBackup sets Requires=postgresql.target without After=,
@@ -45,7 +66,9 @@
 
     services.postgresql = {
       enable = true;
-      package = pkgs.postgresql_16_jit;
+      # 19 for Gradient (services/gradient.nix). A major bump needs the cluster
+      # migrated first: see the preStart guard below.
+      package = pkgs.postgresql_19_jit;
       # Listen on all interfaces to allow container connections
       enableTCPIP = true;
       settings = {

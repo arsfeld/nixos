@@ -7,6 +7,7 @@ in {
     tier = "tier1";
     module.imports = [
       features.backrest
+      features.gradient-worker
       features.media
       features.netdata-client
       features.podman
