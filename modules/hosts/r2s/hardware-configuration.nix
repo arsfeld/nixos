@@ -5,7 +5,9 @@
     lib,
     modulesPath,
     ...
-  }: {
+  }: let
+    uboot = pkgs.callPackage ./_uboot/package.nix {};
+  in {
     imports = [
       (modulesPath + "/installer/sd-card/sd-image-aarch64.nix")
     ];
@@ -22,8 +24,8 @@
       firmwarePartitionOffset = 16; # 16 MiB, past the u-boot.itb region
       populateFirmwareCommands = lib.mkForce "";
       postBuildCommands = ''
-        dd if=${pkgs.ubootNanopiR2s}/idbloader.img of=$img conv=fsync,notrunc bs=512 seek=64
-        dd if=${pkgs.ubootNanopiR2s}/u-boot.itb of=$img conv=fsync,notrunc bs=512 seek=16384
+        dd if=${uboot}/idbloader.img of=$img conv=fsync,notrunc bs=512 seek=64
+        dd if=${uboot}/u-boot.itb of=$img conv=fsync,notrunc bs=512 seek=16384
       '';
     };
 
@@ -97,7 +99,6 @@
     systemd.additionalUpstreamSystemUnits = [
       "systemd-time-wait-sync.service"
     ];
-    services.fake-hwclock.enable = true;
     networking.timeServers = [
       "0.ca.pool.ntp.org"
       "1.ca.pool.ntp.org"

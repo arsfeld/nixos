@@ -9,9 +9,6 @@
         router-test = inputs.nixpkgs.legacyPackages.${system}.testers.nixosTest (
           import ../../tests/router-test.nix {inherit self inputs;}
         );
-        harmonia-cache-test = inputs.nixpkgs.legacyPackages.${system}.testers.nixosTest (
-          import ../../tests/harmonia-cache-test.nix {inherit self inputs;}
-        );
         blackbird-audio-control-test = import ../../tests/blackbird-audio-control-test.nix {
           inherit self inputs system;
         };

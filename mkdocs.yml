@@ -100,7 +100,6 @@ nav:
     - Service Catalog: services/catalog.md
   - Guides:
     - Getting Started: guides/getting-started.md
-    - Harmonia Binary Cache: guides/harmonia-cache.md
     - Disaster Recovery: guides/disaster-recovery.md
     - Router Installation: guides/router-installation.md
     - Router Testing: guides/router-testing.md

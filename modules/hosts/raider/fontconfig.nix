@@ -1,13 +1,13 @@
 # Advanced font configuration for optimal rendering
 # Configured for macOS typography (SF Pro, SF Mono, New York)
-{inputs, ...}: {
+{
   configurations.nixos.raider.module = {
     config,
     pkgs,
     lib,
     ...
   }: let
-    appleFontPkgs = inputs.apple-fonts.packages.${pkgs.stdenv.hostPlatform.system};
+    appleFontPkgs = pkgs.callPackage ./_apple-fonts.nix {};
   in {
     # mkBefore keeps the Apple fonts ahead of the desktop feature's fonts, the
     # order they had before the host moved under modules/hosts.

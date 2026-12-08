@@ -1,5 +1,7 @@
 {
   inputs = {
+    # Helper inputs of inputs (flake-parts, systems, home-manager, ...) follow ours to keep
+    # flake.lock small. Their nixpkgs is a separate decision, made per input below.
     nixpkgs.url = "github:nixos/nixpkgs/nixos-26.11"; # Core nixpkgs - stable 26.11
     nixpkgs-unstable.url = "github:nixos/nixpkgs/nixos-unstable"; # Unstable packages for latest versions
     determinate.url = "https://flakehub.com/f/DeterminateSystems/determinate/*"; # Determinate Nix
@@ -21,19 +23,16 @@
     nix-flatpak.url = "github:gmodena/nix-flatpak"; # Flatpak support for NixOS
     nix-index-database.url = "github:nix-community/nix-index-database"; # Faster command-not-found
     nix-index-database.inputs.nixpkgs.follows = "nixpkgs";
-    harmonia.url = "github:nix-community/harmonia"; # Binary cache server
-    harmonia.inputs.nixpkgs.follows = "nixpkgs";
-    eh5.url = "github:EHfive/flakes"; # EH5's flake collection (fake-hwclock module)
-    eh5.inputs.nixpkgs.follows = "nixpkgs";
     vpn-confinement.url = "github:Maroka-chan/VPN-Confinement"; # VPN namespace confinement for services
-    niri.url = "github:sodiboo/niri-flake"; # Niri compositor with declarative Nix config
     # Chaotic-Nyx: CachyOS kernel (BORE scheduler) and bleeding-edge Mesa et al.
     # Deliberately does NOT follow our nixpkgs — the nyxpkgs-unstable cache is
     # keyed to its own lock, and a `follows` makes every package a local build.
     chaotic.url = "github:chaotic-cx/nyx/nyxpkgs-unstable";
+    chaotic.inputs.home-manager.follows = "home-manager-unstable"; # only its HM module uses it
     det-nix-eval-jobs.url = "https://flakehub.com/f/DeterminateSystems/nix-eval-jobs/*"; # Determinate Nix eval-jobs
+    det-nix-eval-jobs.inputs.nix.follows = "determinate/nix"; # the nix it links is the one we run
     llm-agents.url = "github:numtide/llm-agents.nix"; # AI coding agents and development tools
-    apple-fonts.url = "github:Lyndeno/apple-fonts.nix"; # Apple fonts (SF Pro, SF Compact, SF Mono, New York)
+    llm-agents.inputs.flake-parts.follows = "flake-parts";
     niks3.url = "github:Mic92/niks3"; # S3-backed binary cache coordinator (nixosModules not in nixpkgs)
     niks3.inputs.nixpkgs.follows = "nixpkgs";
     # Hermes for the board's creature (cylon-bot-voice.nix). A fast-moving project whose
@@ -41,14 +40,20 @@
     # re-check `GET /v1/toolsets` after every bump. Does not follow our nixpkgs: it builds its own
     # python closure against its own lock.
     hermes-agent.url = "github:NousResearch/hermes-agent";
+    hermes-agent.inputs.flake-parts.follows = "flake-parts";
+    hermes-agent.inputs.home-manager.follows = "home-manager-unstable";
     # RecompLauncher (raider): its own flake packages it; we apply its overlay to raider's pkgs.
     recomplauncher.url = "github:elripalda/RecompLauncher";
     recomplauncher.inputs.nixpkgs.follows = "nixpkgs-unstable";
     terranix.url = "github:terranix/terranix"; # Nix DSL for OpenTofu/Terraform configuration
     terranix.inputs.nixpkgs.follows = "nixpkgs";
+    terranix.inputs.flake-parts.follows = "flake-parts";
+    terranix.inputs.import-tree.follows = "import-tree";
+    terranix.inputs.systems.follows = "llm-agents/systems";
     # ESP-IDF toolchain for firmware/cylon-bot (nixpkgs has none). Does NOT follow our nixpkgs:
     # its IDF build is pinned against its own lock.
     nixpkgs-esp-dev.url = "github:mirrexagon/nixpkgs-esp-dev";
+    nixpkgs-esp-dev.inputs.flake-utils.inputs.systems.follows = "llm-agents/systems";
     # Espressif's Rust (Xtensa) toolchain for the board firmware, fetched by fixed hash. Not a flake
     # input on purpose: its own flake points at itself with a path: input, so only package.nix is used.
     esp-rs-nix = {

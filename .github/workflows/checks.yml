@@ -31,7 +31,7 @@ jobs:
 
       - uses: actions/checkout@v6
 
-      # router-test, harmonia-cache-test and blackbird-audio-control-test boot
+      # router-test and blackbird-audio-control-test boot
       # VMs. Hosted runners have /dev/kvm but not readable by the runner user;
       # without this the tests fall back to TCG and crawl or time out.
       - name: Enable KVM

@@ -1,6 +1,6 @@
 # Unified desktop environment configuration for constellation
 #
-# Selects between GNOME, COSMIC, Niri and Pantheon via constellation.desktop.variant.
+# Selects between GNOME, COSMIC and Pantheon via constellation.desktop.variant.
 # All variants share the same user-facing UX: same flatpaks, terminal (ghostty),
 # editor (zed), fonts, printers, multimedia codecs, wallpapers, and virtualization
 # tooling. Variant only chooses the compositor/shell layer.
@@ -52,7 +52,7 @@ in {
       in {
         options.constellation.desktop = {
           variant = lib.mkOption {
-            type = lib.types.enum ["gnome" "cosmic" "niri" "pantheon"];
+            type = lib.types.enum ["gnome" "cosmic" "pantheon"];
             description = "Desktop environment variant to install";
           };
 
@@ -131,26 +131,6 @@ in {
             # is installed here -- the Executor command is host-specific, so the host
             # configures it in its own dconf database (e.g. blackbird's dGPU power readout).
             gpuMonitor.enable = lib.mkEnableOption "GNOME panel readouts for GPU power, clocks and load";
-          };
-
-          niri = {
-            useGdm = lib.mkOption {
-              type = lib.types.bool;
-              default = false;
-              description = "Use GDM instead of greetd for Niri display manager";
-            };
-
-            includeGnomeApps = lib.mkOption {
-              type = lib.types.bool;
-              default = true;
-              description = "Include GNOME applications (Nautilus, Calculator, etc.) on Niri";
-            };
-
-            gaming = lib.mkOption {
-              type = lib.types.bool;
-              default = false;
-              description = "Enable gaming support on Niri (Steam, Wine, gamescope)";
-            };
           };
         };
 
@@ -753,161 +733,6 @@ in {
 
             environment.sessionVariables.DCONF_PROFILE = "${pantheonProfile}";
           }))
-
-          # ======== NIRI VARIANT ========
-          (lib.mkIf (cfg.variant == "niri") {
-            programs.niri.enable = true;
-            niri-flake.cache.enable = true;
-
-            services.xserver.enable = true;
-
-            services.displayManager.gdm = lib.mkIf cfg.niri.useGdm {
-              enable = true;
-              wayland = true;
-            };
-
-            services.greetd = lib.mkIf (!cfg.niri.useGdm) {
-              enable = true;
-              settings = {
-                default_session = {
-                  command = "${pkgs.greetd.tuigreet}/bin/tuigreet --time --remember --remember-session --cmd niri-session";
-                  user = "greeter";
-                };
-              };
-            };
-
-            security.polkit.enable = true;
-            security.pam.services.swaylock = {};
-            services.gnome.gnome-keyring.enable = true;
-
-            programs.dconf.enable = true;
-            programs.dconf.profiles.user.databases = [
-              {
-                settings = {
-                  "org/gnome/desktop/interface" = {
-                    color-scheme = "prefer-dark";
-                    gtk-theme = "WhiteSur-Dark";
-                    icon-theme = "WhiteSur-dark";
-                    cursor-theme = "WhiteSur-cursors";
-                    cursor-size = lib.gvariant.mkInt32 24;
-                  };
-                  "org/gnome/desktop/wm/preferences" = {
-                    button-layout = "close,minimize,maximize:";
-                  };
-                };
-              }
-            ];
-
-            xdg.portal = {
-              enable = true;
-              extraPortals = with pkgs; [
-                xdg-desktop-portal-gtk
-                xdg-desktop-portal-gnome
-              ];
-              config.niri = {
-                default = ["gtk"];
-                "org.freedesktop.impl.portal.FileChooser" = ["gtk"];
-                "org.freedesktop.impl.portal.Secret" = ["gnome-keyring"];
-              };
-            };
-
-            environment.sessionVariables = {
-              NIXOS_OZONE_WL = "1";
-              MOZ_ENABLE_WAYLAND = "1";
-              QT_QPA_PLATFORM = "wayland;xcb";
-              SDL_VIDEODRIVER = "wayland";
-              _JAVA_AWT_WM_NONREPARENTING = "1";
-            };
-
-            services.pipewire = {
-              enable = true;
-              alsa.enable = true;
-              alsa.support32Bit = true;
-              pulse.enable = true;
-              jack.enable = true;
-            };
-
-            hardware.bluetooth = {
-              enable = true;
-              powerOnBoot = true;
-            };
-            services.blueman.enable = true;
-
-            networking.networkmanager.enable = true;
-
-            services.gvfs.enable = true;
-            services.udisks2.enable = true;
-            services.tumbler.enable = true;
-
-            hardware.steam-hardware.enable = lib.mkIf cfg.niri.gaming true;
-
-            environment.systemPackages = with pkgs;
-              [
-                xwayland-satellite
-                wl-clipboard
-                cliphist
-
-                waybar
-                alacritty
-                fuzzel
-
-                mako
-                libnotify
-
-                swaylock
-                swayidle
-                swaybg
-                waypaper
-
-                grim
-                slurp
-                swappy
-                wl-screenrec
-
-                pavucontrol
-                playerctl
-                brightnessctl
-                wlsunset
-
-                mate.mate-polkit
-                networkmanagerapplet
-                blueman
-
-                whitesur-gtk-theme
-                whitesur-icon-theme
-                whitesur-cursors
-                adwaita-icon-theme
-                gnome-themes-extra
-                hicolor-icon-theme
-              ]
-              ++ lib.optionals cfg.niri.includeGnomeApps [
-                nautilus
-                gnome-calculator
-                gnome-calendar
-                gnome-characters
-                gnome-clocks
-                gnome-contacts
-                gnome-disk-utility
-                gnome-font-viewer
-                gnome-system-monitor
-                gnome-weather
-                gnome-control-center
-                loupe
-                evince
-                file-roller
-                baobab
-                gnome-text-editor
-                seahorse
-                gnome-settings-daemon
-              ]
-              ++ lib.optionals cfg.niri.gaming [
-                wineWow64Packages.stable
-                gamescope
-                goverlay
-                vkbasalt
-                protonplus
-              ];
-          })
         ];
       })
     ];
