@@ -1,7 +1,7 @@
 # https://gradient.arsfeld.one: Gradient CI's server (nixpkgs' services.gradient).
 # It holds no Nix: workers clone, evaluate and build, and the server keeps the
 # results in its binary cache under /var/lib/gradient. Workers: galactica's own
-# local worker, plus the remote ones in modules/_gradient-workers.nix, all in
+# local worker, plus the remote ones in modules/_gradient.nix, all in
 # team "server", which the module gives to every new project. The worker side,
 # and how CI work yields to everything else: modules/gradient-worker.nix.
 {
@@ -12,8 +12,9 @@
   }: let
     cfg = config.services.gradient;
     domain = config.media.config.domain;
-    port = 3000;
-    remoteWorkers = import ../../../_gradient-workers.nix;
+    gradient = import ../../../_gradient.nix;
+    inherit (gradient) remoteWorkers;
+    port = gradient.serverPort;
   in {
     sops.secrets = let
       server.restartUnits = ["gradient-server.service"];
@@ -35,15 +36,14 @@
       };
 
       environmentVariables = {
-        # Remote workers dial ws://galactica.bat-boa.ts.net:3000/proto (the port
-        # is repeated in gradient-worker.nix). Only tailscale0 is trusted here,
-        # so the firewall keeps the port off the LAN; the public name goes
-        # through Caddy below, which does not proxy /proto.
+        # Remote workers dial ws://galactica.bat-boa.ts.net:<port>/proto. Only
+        # tailscale0 is trusted here, so the firewall keeps the port off the
+        # LAN; the public name goes through Caddy below, which does not proxy
+        # /proto.
         GRADIENT_LISTEN_ADDR = "0.0.0.0";
         GRADIENT_PORT = port;
         # The shared cluster in db.nix (PostgreSQL 19; Gradient needs 18 or
-        # newer), over the socket with peer auth. Not postgres.enable, which
-        # would also raise max_locks_per_transaction for the whole cluster.
+        # newer), over the socket with peer auth.
         GRADIENT_DATABASE_URL = "postgresql://gradient@localhost/gradient?host=/run/postgresql";
       };
 
@@ -87,6 +87,10 @@
     };
 
     services.postgresql = {
+      # Gradient refuses to run below 256: its graph writes hold an advisory
+      # lock per shared build and dependency. 1024 is what its own
+      # postgres.enable would set; it costs a little shared memory, cluster-wide.
+      settings.max_locks_per_transaction = 1024;
       ensureDatabases = ["gradient"];
       ensureUsers = [
         {

@@ -1,7 +1,7 @@
 # Gradient CI worker (nixpkgs' services.gradient.worker): evaluates and builds
 # for the Gradient server on galactica, https://gradient.arsfeld.one. On
 # galactica the server module turns this into its self-registering local
-# worker; every other host is a remote worker listed in ./_gradient-workers.nix
+# worker; every other host is a remote worker listed in ./_gradient.nix
 # and connects over the tailnet. The server side:
 # hosts/galactica/services/gradient.nix.
 #
@@ -17,7 +17,8 @@
   }: let
     remote = !config.services.gradient.enable;
     hostName = config.networking.hostName;
-    workers = import ./_gradient-workers.nix;
+    gradient = import ./_gradient.nix;
+    workers = gradient.remoteWorkers;
   in {
     key = "modules/gradient-worker";
 
@@ -47,7 +48,7 @@
         assertions = [
           {
             assertion = workers ? ${hostName};
-            message = "gradient-worker: ${hostName} has no worker ID in modules/_gradient-workers.nix.";
+            message = "gradient-worker: ${hostName} has no worker ID in modules/_gradient.nix.";
           }
         ];
 
@@ -64,7 +65,7 @@
           id = workers.${hostName} or null;
           # Over the tailnet, straight to the server's port: tailscale0 is
           # trusted on galactica, and /proto is not published through Caddy.
-          serverUrl = "ws://galactica.bat-boa.ts.net:3000/proto";
+          serverUrl = "ws://galactica.bat-boa.ts.net:${toString gradient.serverPort}/proto";
           peersFile = config.sops.templates.gradient-worker-peers.path;
         };
       })
