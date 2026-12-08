@@ -39,13 +39,13 @@ final: prev: {
         # component (packages/home-assistant-hilo). Not in nixpkgs.
         python-hilo = python-final.buildPythonPackage rec {
           pname = "python-hilo";
-          version = "2026.11.2";
+          version = "2026.12.1";
           pyproject = true;
 
           src = python-final.fetchPypi {
             pname = "python_hilo";
             inherit version;
-            hash = "sha256-LjkNWojy1Uo5Ib9ibk3yDe888hemM7ZiDxmqR7olehU=";
+            hash = "sha256-CHqqgRIFAaUbBGgBOVYbmBU/W4PmDfn2Sldk4U1mMGs=";
           };
 
           build-system = [python-final.hatchling];
