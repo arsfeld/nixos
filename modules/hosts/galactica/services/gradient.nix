@@ -24,6 +24,8 @@
         gradient-crypt = server;
         # argon2id hash of `gradient-admin-password` (also in galactica.yaml, to log in).
         gradient-admin-password-hash = server;
+        gradient-project-nixos-ssh-key = server;
+        gradient-cache-nixos-signing-key = server;
       }
       // lib.mapAttrs' (host: _: lib.nameValuePair "gradient-worker-${host}-token" server) remoteWorkers;
 
@@ -63,6 +65,57 @@
             token_file = config.sops.secrets."gradient-worker-${host}-token".path;
           })
           remoteWorkers;
+
+        # This repo, cloned over HTTPS (it is public; the SSH key is required
+        # by the schema and unused). Team "server" is granted explicitly: its
+        # new_projects default applies to projects made in the UI, not here.
+        projects.nixos = {
+          created_by = "arosenfeld";
+          private_key_file = config.sops.secrets.gradient-project-nixos-ssh-key.path;
+          teams = [
+            {
+              team = "server";
+              workers = true;
+              users = false;
+            }
+          ];
+        };
+
+        # Workers take jobs only from projects with a cache to write to.
+        # Public key: gradient-nixos:VZHeIdKWJVlRhaU+tYlUGtmAYQGZDwIAzkfgUS6EEX4=
+        # Setting upstream_caches replaces the cache.nixos.org default.
+        caches.nixos = {
+          created_by = "arosenfeld";
+          signing_key_file = config.sops.secrets.gradient-cache-nixos-signing-key.path;
+          projects = ["nixos"];
+          max_storage_gb = 50;
+          upstream_caches =
+            lib.mapAttrsToList (url: public_key: {
+              type = "external";
+              display_name = lib.removePrefix "https://" url;
+              inherit url public_key;
+            }) {
+              "https://cache.nixos.org" = "cache.nixos.org-1:6NCHdD59X431o0gWypbMrAURkbJ16ZPMQFGspcDShjY=";
+              "https://cache.arsfeld.dev" = "cache.arsfeld.dev-1:rf7PgrG/BVE3llOcYdiP0hNqIvOSvIQoz7zoH1kt1d8=";
+            };
+        };
+
+        # A small first target: the standalone home-manager configuration.
+        tasks.home-manager = {
+          project = "nixos";
+          created_by = "arosenfeld";
+          repository = "https://github.com/arsfeld/nixos.git";
+          wildcard = "legacyPackages.x86_64-linux.homeConfigurations.arosenfeld.activationPackage";
+          triggers = [
+            {
+              type = "polling";
+              config = {
+                interval_secs = 300;
+                branch = "master";
+              };
+            }
+          ];
+        };
       };
     };
 
