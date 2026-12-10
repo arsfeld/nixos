@@ -175,9 +175,6 @@ class OtherZones(unittest.TestCase):
         cold = {**states, "sensor.living_room_2_temperature": "15.0"}
         self.assertEqual(target("family_room", at(MONDAY, "12:00"), cold).attributes["start"], "13:00")
 
-    def test_unheated(self):
-        self.assertEqual(target("unheated", at(MONDAY, "12:00")).value, 5)
-
     def test_garage_holds_15_at_all_times(self):
         for now in (at(MONDAY, "03:00"), at(MONDAY, "12:00"), at(SATURDAY, "21:00")):
             with self.subTest(now):

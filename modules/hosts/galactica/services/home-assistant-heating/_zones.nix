@@ -110,15 +110,10 @@
     devices = ["climate.living_room_2"];
   };
 
-  # The garage holds 15 at all times (2026-11-17), whatever the schedule.
+  # The garage and the workshop hold 15 at all times, whatever the schedule
+  # (garage 2026-11-17; the workshop joined it 2026-12-09, until then off).
   garage = {
     base = 15;
-    devices = ["climate.garage"];
-  };
-
-  # Baseboards not ready yet.
-  unheated = {
-    base = 5;
-    devices = ["climate.workshop_1" "climate.workshop_2"];
+    devices = ["climate.garage" "climate.workshop_1" "climate.workshop_2"];
   };
 }
