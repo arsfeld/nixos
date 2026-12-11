@@ -1,6 +1,7 @@
 //! Releases from other indexers, curated hits, and album entries.
 
 use super::*;
+use crate::album_files::MediaCount;
 
 /// The first plab id of a release from another indexer: far above any tracker topic id,
 /// and exact in JavaScript (below 2^53), so the ids pass through the API unchanged.
@@ -22,6 +23,18 @@ pub struct External {
     pub kind: Kind,
     pub files: Option<u32>,
     pub first_seen: i64,
+    /// An album's counts from its pages; None until counted.
+    pub videos: Option<u32>,
+    pub images: Option<u32>,
+    /// `files` when the album was counted.
+    pub counted_files: Option<u32>,
+}
+
+impl External {
+    /// Never counted, or the index's file count changed since.
+    pub fn needs_count(&self) -> bool {
+        self.counted_files.is_none() || self.counted_files != self.files
+    }
 }
 
 /// What an external release is. Only torrents can be streamed or added.
@@ -167,7 +180,8 @@ impl Db {
     fn externals_where(&self, filter: &str, id: Option<u64>) -> Result<HashMap<u64, External>> {
         self.with(|c| {
             let sql = format!(
-                "SELECT id, indexer, link, info_url, scene_id, kind, files, first_seen
+                "SELECT id, indexer, link, info_url, scene_id, kind, files, first_seen,
+                        videos, images, counted_files
                  FROM external_release {filter}"
             );
             let mut stmt = c.prepare(&sql)?;
@@ -181,6 +195,9 @@ impl Db {
                     kind: Kind::from_db(&r.get::<_, String>(5)?),
                     files: r.get(6)?,
                     first_seen: r.get(7)?,
+                    videos: r.get(8)?,
+                    images: r.get(9)?,
+                    counted_files: r.get(10)?,
                 })
             };
             let rows = match id {
@@ -194,6 +211,17 @@ impl Db {
     /// Whether `id` is an album index entry: linked to, never streamed or added.
     pub fn is_album(&self, id: u64) -> Result<bool> {
         Ok(is_external(id) && self.external(id)?.is_some_and(|e| e.kind == Kind::Album))
+    }
+
+    /// Store an album's counts, made when the index listed `files` files.
+    pub fn set_media_count(&self, id: u64, count: MediaCount, files: u32) -> Result<()> {
+        self.with(|c| {
+            c.execute(
+                "UPDATE external_release SET videos = ?1, images = ?2, counted_files = ?3 WHERE id = ?4",
+                params![count.videos, count.images, files, id],
+            )?;
+            Ok(())
+        })
     }
 
     pub fn set_scene(&self, id: u64, scene_id: &str) -> Result<()> {
@@ -232,6 +260,77 @@ mod tests {
         // No topic and no hit: a torrent row would be pruned here, an album row is kept.
         db.save_curated(&[], &[], NOW).unwrap();
         assert!(db.external(id).unwrap().is_some());
+    }
+
+    fn album(files: u32) -> NewExternal<'static> {
+        NewExternal {
+            indexer: "Album index A",
+            guid: "AbC123",
+            link: "https://files.example/a/AbC123",
+            info_url: Some("https://files.example/a/AbC123"),
+            kind: Kind::Album,
+            files: Some(files),
+            seen: NOW,
+        }
+    }
+
+    fn counts(db: &Db, id: u64) -> (Option<u32>, Option<u32>, Option<u32>) {
+        let e = db.external(id).unwrap().unwrap();
+        (e.videos, e.images, e.counted_files)
+    }
+
+    #[test]
+    fn a_new_album_needs_counting_and_a_counted_one_does_not() {
+        let db = Db::open_in_memory().unwrap();
+        let id = db.upsert_external(&album(3)).unwrap();
+        assert!(db.external(id).unwrap().unwrap().needs_count());
+        assert_eq!(counts(&db, id), (None, None, None));
+        db.set_media_count(
+            id,
+            MediaCount {
+                videos: 2,
+                images: 1,
+            },
+            3,
+        )
+        .unwrap();
+        assert_eq!(counts(&db, id), (Some(2), Some(1), Some(3)));
+        assert!(!db.external(id).unwrap().unwrap().needs_count());
+    }
+
+    #[test]
+    fn upsert_keeps_the_counts() {
+        let db = Db::open_in_memory().unwrap();
+        let id = db.upsert_external(&album(3)).unwrap();
+        db.set_media_count(
+            id,
+            MediaCount {
+                videos: 2,
+                images: 1,
+            },
+            3,
+        )
+        .unwrap();
+        db.upsert_external(&album(3)).unwrap();
+        assert_eq!(counts(&db, id), (Some(2), Some(1), Some(3)));
+    }
+
+    #[test]
+    fn a_changed_file_count_needs_counting_again() {
+        let db = Db::open_in_memory().unwrap();
+        let id = db.upsert_external(&album(3)).unwrap();
+        db.set_media_count(
+            id,
+            MediaCount {
+                videos: 0,
+                images: 3,
+            },
+            3,
+        )
+        .unwrap();
+        db.upsert_external(&album(4)).unwrap();
+        assert!(db.external(id).unwrap().unwrap().needs_count());
+        assert_eq!(counts(&db, id), (Some(0), Some(3), Some(3)));
     }
 
     #[test]

@@ -104,6 +104,9 @@ fn a_card_says_what_kind_of_release_it_is() {
                 kind,
                 files,
                 first_seen: 0,
+                videos: None,
+                images: None,
+                counted_files: None,
             },
         );
         m
@@ -137,6 +140,9 @@ fn an_external_card_carries_its_indexer_and_page() {
             kind: crate::db::Kind::Torrent,
             files: None,
             first_seen: 0,
+            videos: None,
+            images: None,
+            counted_files: None,
         },
     );
     let dto = list_with_externals(id, &externals);
@@ -168,6 +174,9 @@ fn only_http_release_pages_become_links() {
                 kind: crate::db::Kind::Torrent,
                 files: None,
                 first_seen: 0,
+                videos: None,
+                images: None,
+                counted_files: None,
             },
         );
         list_with_externals(id, &externals).topics[0].link.clone()
@@ -524,6 +533,9 @@ fn ext(id: u64, kind: crate::db::Kind) -> crate::db::External {
         kind,
         files: None,
         first_seen: 0,
+        videos: None,
+        images: None,
+        counted_files: None,
     }
 }
 

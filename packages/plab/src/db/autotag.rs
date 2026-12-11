@@ -683,7 +683,7 @@ mod tests {
             c.pragma_update(None, "user_version", 14).unwrap();
         }
         let db = Db::open(&path).unwrap();
-        assert_eq!(db.user_version().unwrap(), 15);
+        assert_eq!(db.user_version().unwrap(), super::super::USER_VERSION);
         let rows = db.autotag_rows().unwrap();
         assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].tags, ["outdoor"]);
