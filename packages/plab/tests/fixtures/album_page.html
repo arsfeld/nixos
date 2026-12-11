@@ -1,49 +1,49 @@
 <!doctype html>
 <html><head><title>Album</title>
 <style>
-.theItem{position:relative} .type-Image{background:#ff476f!important} .type-Video{background:#a78bfa!important} .type-Audio{background:#52a6ff!important} .type-File{background:orange!important}
+.theItem{position:relative} .type-Image{background:#111111!important} .type-Video{background:#222222!important} .type-Audio{background:#333333!important} .type-File{background:#444444!important}
 </style>
 </head><body>
 <h1>Example album <span>5 files</span></h1>
-<div class="grid gap-4 grid-images" id="galleryGrid">
+<div class="files">
   <div class="relative group/item theItem"
-       style="direction:ltr;padding:.625rem;"
+       style="margin:0"
        title="clip one.mp4">
-    <span class="absolute flex items-center text-xs px-2 py-1 rounded type-Video"
+    <span class="badge rounded type-Video"
           style="top:0;right:0"><img src="https://cdn.example/icons/video.svg" alt="Video icon"></span>
-    <div class="grid-images_box-txt"><p class="truncate theName">clip one.mp4</p></div>
+    <div class="label"><p>clip one.mp4</p></div>
     <a href="https://files.example/f/one" aria-label="download"></a>
   </div>
   <div class="relative group/item theItem"
-       style="direction:ltr;padding:.625rem;"
+       style="margin:0"
        title="still.png">
-    <span class="absolute flex items-center text-xs px-2 py-1 rounded type-Image"
+    <span class="badge rounded type-Image"
           style="top:0;right:0"><img src="https://cdn.example/icons/image.svg" alt="Image icon"></span>
-    <div class="grid-images_box-txt"><p class="truncate theName">still.png</p></div>
+    <div class="label"><p>still.png</p></div>
     <a href="https://files.example/f/two" aria-label="download"></a>
   </div>
   <div class="relative group/item theItem"
-       style="direction:ltr;padding:.625rem;"
+       style="margin:0"
        title="old clip.AVI">
-    <span class="absolute flex items-center text-xs px-2 py-1 rounded type-File"
+    <span class="badge rounded type-File"
           style="top:0;right:0"><img src="https://cdn.example/icons/file.svg" alt="File icon"></span>
-    <div class="grid-images_box-txt"><p class="truncate theName">old clip.AVI</p></div>
+    <div class="label"><p>old clip.AVI</p></div>
     <a href="https://files.example/f/three" aria-label="download"></a>
   </div>
   <div class="relative group/item theItem"
-       style="direction:ltr;padding:.625rem;"
+       style="margin:0"
        title="song.mp3">
-    <span class="absolute flex items-center text-xs px-2 py-1 rounded type-Audio"
+    <span class="badge rounded type-Audio"
           style="top:0;right:0"><img src="https://cdn.example/icons/audio.svg" alt="Audio icon"></span>
-    <div class="grid-images_box-txt"><p class="truncate theName">song.mp3</p></div>
+    <div class="label"><p>song.mp3</p></div>
     <a href="https://files.example/f/four" aria-label="download"></a>
   </div>
   <div class="relative group/item theItem"
-       style="direction:ltr;padding:.625rem;"
+       style="margin:0"
        title="notes.txt">
-    <span class="absolute flex items-center text-xs px-2 py-1 rounded type-File"
+    <span class="badge rounded type-File"
           style="top:0;right:0"><img src="https://cdn.example/icons/file.svg" alt="File icon"></span>
-    <div class="grid-images_box-txt"><p class="truncate theName">notes.txt</p></div>
+    <div class="label"><p>notes.txt</p></div>
     <a href="https://files.example/f/five" aria-label="download"></a>
   </div>
 </div>
