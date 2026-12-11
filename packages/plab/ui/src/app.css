@@ -8,3 +8,30 @@
   --btn-color: var(--color-error);
   --btn-fg: var(--color-error-content);
 }
+
+/* Round frosted icon buttons laid over a picture (the scene card's actions). In the
+   components layer so a utility on the button (its on-state tint) wins. */
+@layer components {
+  .glass-btn {
+    @apply grid size-8 cursor-pointer place-items-center rounded-full bg-black/45 text-white shadow-md ring-1 ring-white/15 backdrop-blur-md transition duration-200;
+  }
+  .glass-btn > svg {
+    @apply size-4;
+  }
+  .glass-btn:hover:not(:disabled) {
+    @apply scale-110 bg-black/70;
+  }
+  .glass-btn:disabled {
+    @apply cursor-wait opacity-60;
+  }
+  .glass-btn.armed {
+    @apply w-auto bg-error px-3 text-xs font-semibold text-error-content;
+  }
+}
+/* With a pointer, idle actions appear when the card is hovered or focused; ones that are on
+   (watching, voted, armed) always show. Touch screens always show them all. */
+@media (hover: hover) {
+  .scene-card:not(:hover):not(:focus-within) .glass-btn:not(.on) {
+    display: none;
+  }
+}

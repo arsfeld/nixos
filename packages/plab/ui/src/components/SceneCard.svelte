@@ -13,73 +13,80 @@
   let failed = $state(false);
   let hover = $state(false);
   const meta = $derived([scene.studio, scene.date].filter(Boolean).join(' · '));
-  const chip = 'rounded-md bg-black/60 px-1.5 py-0.5 text-[0.7rem] font-medium text-white backdrop-blur-sm';
+  const chip = 'rounded-full bg-black/55 px-2 py-0.5 text-[0.68rem] font-medium text-white ring-1 ring-white/10 backdrop-blur-md';
 </script>
 
 {#if !deleted.has([scene.id])}
-<article class="group flex flex-col gap-2">
-  <!-- The picture is the main action: play in plab when Stash streams it, otherwise open it in Stash. -->
-  <svelte:element
-    this={scene.stream ? 'button' : scene.link ? 'a' : 'div'}
-    type={scene.stream ? 'button' : undefined}
-    href={!scene.stream ? (scene.link ?? undefined) : undefined}
-    target={!scene.stream && scene.link ? '_blank' : undefined}
-    rel={!scene.stream && scene.link ? 'noopener' : undefined}
-    title={scene.stream ? 'Play' : scene.link ? 'Open in Stash' : undefined}
-    onclick={scene.stream ? () => stashPlayer.open(scene) : undefined}
+<article
+  class="scene-card group flex flex-col overflow-hidden rounded-2xl bg-base-200 shadow-lg shadow-black/30 ring-1 ring-white/5 transition duration-300 hover:-translate-y-0.5 hover:shadow-2xl hover:ring-primary/30 focus-within:ring-primary/30"
+>
+  <div
+    class="relative aspect-video w-full overflow-hidden bg-base-300"
+    role="presentation"
     onmouseenter={() => (hover = true)}
     onmouseleave={() => (hover = false)}
-    onfocus={() => (hover = true)}
-    onblur={() => (hover = false)}
-    class="relative block aspect-video w-full overflow-hidden rounded-xl bg-base-300 text-left ring-1 ring-white/5 shadow-md transition-shadow group-hover:shadow-xl cursor-pointer"
-    role={scene.stream || scene.link ? undefined : 'presentation'}
   >
     {#if scene.screenshot && !failed}
       <img
-        class="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+        class="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
         loading="lazy"
         src={scene.screenshot}
         alt=""
         onerror={() => (failed = true)}
       />
     {:else}
-      <div class="absolute inset-0 bg-gradient-to-br from-base-300 to-base-100"></div>
+      <div class="absolute inset-0 bg-gradient-to-br from-base-300 via-base-200 to-base-100"></div>
     {/if}
     {#if hover && scene.preview}
       <video class="absolute inset-0 h-full w-full object-cover" src={scene.preview} muted loop autoplay playsinline></video>
     {/if}
-    {#if scene.stream}
-      <span class="absolute inset-0 grid place-items-center opacity-0 transition-opacity group-hover:opacity-100">
-        <span class="grid size-12 place-items-center rounded-full bg-black/55 text-white backdrop-blur-sm">
-          <svg viewBox="0 0 24 24" fill="currentColor" class="ml-0.5 size-5" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14Z" /></svg>
-        </span>
-      </span>
-    {/if}
-    {#if scene.duration}<span class={[chip, 'absolute top-2 right-2 font-mono']}>{runtime(scene.duration)}</span>{/if}
-    <span class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent px-3 pb-2.5 pt-10">
-      {#if meta}<span class="block truncate text-[0.65rem] font-semibold uppercase tracking-[0.15em] text-white/70">{meta}</span>{/if}
-      <span class="mt-0.5 line-clamp-2 font-semibold leading-snug text-white" title={scene.title}>{scene.title}</span>
-    </span>
-  </svelte:element>
+    <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-black/10"></div>
 
-  <div class="flex flex-1 flex-col gap-1 px-0.5 text-xs text-base-content/60">
-    {#if scene.performers.length}
-      <p class="truncate text-base-content/80" title={scene.performers.join(', ')}>{scene.performers.join(', ')}</p>
+    <!-- The picture is the main action: play in plab when Stash streams it, otherwise open it in Stash. -->
+    {#if scene.stream}
+      <button type="button" class="peer absolute inset-0 grid cursor-pointer place-items-center" title="Play"
+        aria-label={`Play ${scene.title}`} onclick={() => stashPlayer.open(scene)}
+        onfocus={() => (hover = true)} onblur={() => (hover = false)}
+      >
+        <span
+          class="grid size-14 scale-90 place-items-center rounded-full bg-white/15 text-white opacity-0 shadow-xl ring-1 ring-white/30 backdrop-blur-md transition duration-300 group-hover:scale-100 group-hover:opacity-100 hover:bg-primary hover:text-primary-content"
+        >
+          <svg viewBox="0 0 24 24" fill="currentColor" class="ml-0.5 size-6" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14Z" /></svg>
+        </span>
+      </button>
+    {:else if scene.link}
+      <a class="absolute inset-0" href={scene.link} target="_blank" rel="noopener" title="Open in Stash"
+        aria-label={`Open ${scene.title} in Stash`}></a>
     {/if}
-    {#if reason}<p class="italic">{reason}</p>{/if}
+
+    <div class="absolute top-2 left-2 flex items-center gap-1.5">
+      <WatchButton scenes={[scene.id]} glass />
+      <VoteButtons scenes={[scene.id]} glass />
+      <DeleteButton scenes={[scene.id]} glass />
+    </div>
+    {#if scene.duration}<span class={[chip, 'pointer-events-none absolute top-2.5 right-2.5 font-mono tabular-nums']}>{runtime(scene.duration)}</span>{/if}
+
+    <div class="pointer-events-none absolute inset-x-0 bottom-0 px-3.5 pb-3">
+      {#if meta}<p class="truncate text-[0.62rem] font-semibold uppercase tracking-[0.18em] text-primary/90">{meta}</p>{/if}
+      <h3 class="mt-0.5 line-clamp-2 text-[0.95rem] font-semibold leading-snug text-white drop-shadow" title={scene.title}>{scene.title}</h3>
+      {#if scene.performers.length}
+        <p class="mt-0.5 truncate text-xs text-white/70" title={scene.performers.join(', ')}>{scene.performers.join(', ')}</p>
+      {/if}
+    </div>
+  </div>
+
+  <div class="flex flex-1 flex-col gap-1.5 px-3 pt-2 pb-2.5 text-xs text-base-content/60">
+    {#if reason}<p class="line-clamp-2 italic">{reason}</p>{/if}
     {@render children?.()}
-    <div class="mt-auto flex flex-wrap items-center gap-x-1">
+    <div class="mt-auto flex items-center justify-between gap-2">
       <SceneControls {scene} small />
-      <span class="ml-auto flex items-center">
-        <WatchButton scenes={[scene.id]} small />
-        <VoteButtons scenes={[scene.id]} small />
-        <DeleteButton scenes={[scene.id]} small />
-        {#if scene.link}
-          <a class="btn btn-ghost btn-xs px-1" href={scene.link} target="_blank" rel="noopener" title="Open in Stash"
-            aria-label="Open in Stash">↗</a
-          >
-        {/if}
-      </span>
+      {#if scene.link}
+        <a class="btn btn-ghost btn-xs btn-circle text-base-content/50 hover:text-base-content" href={scene.link}
+          target="_blank" rel="noopener" title="Open in Stash" aria-label="Open in Stash"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3.5" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9" /></svg>
+        </a>
+      {/if}
     </div>
   </div>
 </article>
