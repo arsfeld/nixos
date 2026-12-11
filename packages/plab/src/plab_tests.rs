@@ -2123,6 +2123,49 @@ async fn an_image_only_album_that_grows_is_recounted() {
 }
 
 #[tokio::test]
+async fn counting_stops_for_the_run_after_three_failures() {
+    let server = MockServer::start().await;
+    album_host(
+        &server,
+        1,
+        ResponseTemplate::new(503),
+        ResponseTemplate::new(503),
+    )
+    .await;
+    let index = AlbumIndex::new(&format!("{}/", server.uri()), "Album index A", "strict");
+    let env = albums_env("[Group A]\n%Alpha\n%Beta\n%Gamma\n");
+    let lab = FakeTracker::new(vec![row(1)]);
+    env.curated_albums_with(&lab, &index, Some(&AlbumFiles::new()), NOW)
+        .await;
+    // Alpha: AbC123, Def_456; Beta: AbC123, the third failure; nothing after that.
+    assert_eq!(album_requests(&server).await.len(), 3);
+    assert_eq!(env.album_titles().len(), 2);
+}
+
+#[tokio::test]
+async fn a_grown_album_whose_recount_fails_is_listed() {
+    let server = MockServer::start().await;
+    mixed_and_image_only(&server).await;
+    let index = AlbumIndex::new(&format!("{}/", server.uri()), "Album index A", "strict");
+    let env = albums_env("[Group A]\n%Alpha\n");
+    let lab = FakeTracker::new(vec![row(1)]);
+    let files = AlbumFiles::new();
+    env.curated_albums_with(&lab, &index, Some(&files), NOW)
+        .await;
+    album_host(
+        &server,
+        2,
+        page_of(&[("a.mp4", "Video")]),
+        ResponseTemplate::new(503),
+    )
+    .await;
+    env.curated_albums_with(&lab, &index, Some(&files), NOW + 86400)
+        .await;
+    // Its zero-video count is for one file; the index now lists two.
+    assert_eq!(env.album_titles().len(), 2);
+}
+
+#[tokio::test]
 async fn an_aged_out_album_is_not_counted() {
     let server = MockServer::start().await;
     mixed_and_image_only(&server).await;

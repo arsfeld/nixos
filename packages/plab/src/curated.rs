@@ -35,13 +35,17 @@ const PER_TERM: usize = 20;
 /// The production class whose releases from other indexers are not shown.
 pub const DOWN_RANKED: &str = "industrial";
 
+/// Album counts that may fail in a row before a run stops counting: a host that hangs
+/// would otherwise cost 30 s per album and hold back the whole curated run.
+const COUNT_FAILURES_MAX: u32 = 3;
+
 /// What the external pass needs besides `Ctx`.
 pub struct Elsewhere<'a> {
     pub sources: &'a Sources,
     pub scenes: Option<&'a SceneDb>,
     /// None: `%` terms are searched nowhere else.
     pub albums: Option<&'a AlbumIndex>,
-    /// None: albums are never counted, so every one is listed.
+    /// None: no album is counted; one counted earlier with no video is still dropped.
     pub files: Option<&'a AlbumFiles>,
 }
 
@@ -237,6 +241,7 @@ async fn album_pass<B: Backends>(
     let mut topics = vec![];
     let mut hits = vec![];
     let mut kept: HashSet<u64> = HashSet::new();
+    let mut failures = 0u32;
     for (name, terms) in filters {
         for term in terms.iter().filter(|t| t.albums) {
             tokio::time::sleep(ctx.delay).await;
@@ -275,17 +280,28 @@ async fn album_pass<B: Backends>(
                 }
                 if let Some(files) = files
                     && row.needs_count()
+                    && failures < COUNT_FAILURES_MAX
                 {
                     tokio::time::sleep(ctx.delay).await;
                     match files.count(&a.href, a.files, ctx.delay).await {
                         Ok(c) => {
                             ctx.db.set_media_count(id, c, a.files)?;
                             row = ctx.db.external(id)?.unwrap_or(row);
+                            failures = 0;
                         }
-                        Err(err) => warn!("album files: count failed for {}: {err:#}", a.id),
+                        Err(err) => {
+                            warn!("album files: count failed for {}: {err:#}", a.id);
+                            failures += 1;
+                            if failures == COUNT_FAILURES_MAX {
+                                warn!(
+                                    "album files: {failures} counts failed in a row; no more this run"
+                                );
+                            }
+                        }
                     }
                 }
-                if row.videos == Some(0) {
+                // A count made before the index listed more files is stale: list the album.
+                if row.videos == Some(0) && !row.needs_count() {
                     continue;
                 }
                 let first_seen = row.first_seen;
