@@ -39,9 +39,9 @@ vestigial and is not carried over.
 
 ## Five things that will bite
 
-**The version pin.** Pinned to `v1.6.0` since 2026-12-03, matching the iroh
+**The version pin.** Pinned to `v1.7.0` since 2026-12-10, matching the iroh
 mydia's server and player link, after `iroh-relay-verify-image.sh` passed.
-It ran `v1.5.0` from 2026-11-20, and before that `v1.4.2` from 2026-11-18, iroh's relay security release,
+It ran `v1.6.0` from 2026-12-03, `v1.5.0` from 2026-11-20, and before that `v1.4.2` from 2026-11-18, iroh's relay security release,
 which it reached straight
 from `v1.0.0`: v1.1.0 to v1.3.0 carry a vulnerable rustls. The published v1.0.3
 image is a static musl build carrying noq-udp 1.1.0, which panics on the first

@@ -15,10 +15,15 @@
     backend = config.virtualisation.oci-containers.backend;
 
     # Pinned by digest as well as tag: a re-published tag cannot swap the binary
-    # underneath us. v1.6.0 matches the iroh mydia's server and player link. It
-    # adds relay protocol v3, which binds a client's handshake signature to the
-    # relay URL it dialed so a malicious relay cannot replay it here
-    # (GHSA-6c8f-xpqm-ff3v), and carries noq's fix for a crash from two forged
+    # underneath us. v1.7.0 matches the iroh mydia's server and player link. It
+    # prefers the post-quantum hybrid key exchange X25519MLKEM768 on every TLS
+    # connection it makes or accepts. Caddy terminates the public TLS here and
+    # already negotiates that group, so on this host the change is the relay's
+    # outbound calls and the noq fix that answers a rejected two-packet
+    # handshake instead of leaving the client to its idle timeout. v1.6.0 added
+    # relay protocol v3, which binds a client's handshake signature to the relay
+    # URL it dialed so a malicious relay cannot replay it here
+    # (GHSA-6c8f-xpqm-ff3v), and noq's fix for a crash from two forged
     # Initial packets (GHSA-58v7-prvq-5462). It carries v1.5.0's handshake leak
     # fix, v1.4.2, iroh's relay security release (one client could disconnect
     # another with an empty or one-byte-oversized frame, a WebSocket ping flood,
@@ -34,7 +39,7 @@
     # container. Pulling a digest can only ever yield the same image, so that
     # timer is a permanent no-op here. Relaxing the pin back to a floating tag
     # re-arms daily auto-upgrade on a service with the v1.0.3 crash history.
-    image = "n0computer/iroh-relay:v1.6.0@sha256:2afcc01c0176e61667f31e9f7e9f4bee6b9255132001e5f267ec2d78e409b8a8";
+    image = "n0computer/iroh-relay:v1.7.0@sha256:078355bb51c14833cdf023563767df6e76d72d08f19c47e983c27608b4f229c0";
 
     # https_bind_addr and quic_bind_addr belong inside [tls]; metrics is
     # metrics_bind_addr, not metrics_addr. The k8s ConfigMap this replaces had all
