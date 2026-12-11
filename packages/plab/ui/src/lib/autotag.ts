@@ -1,4 +1,4 @@
-import type { AutotagScene, AutotagTag, AutotagTagStat, ServerEvent } from './types';
+import type { AutotagRun, AutotagScene, AutotagTag, AutotagTagStat, ServerEvent } from './types';
 
 // The auto-tag page's pure helpers.
 
@@ -65,8 +65,27 @@ export function pill(t: AutotagTag): { cls: string; title: string } {
 /** A tag's own cutoff as a percentage, a dash when it has none. */
 export const cutoff = (c: number | null) => (c === null ? '–' : `${(c * 100).toFixed(1)}%`);
 
-/** Yes / no / dash for a tag's eligibility. */
-export const yesNo = (b: boolean | null) => (b === null ? '–' : b ? 'yes' : 'no');
+/** The tags worth listing: those the job writes now or has written, unless `all`; then
+ * those whose name contains `query` (case ignored). */
+export function visibleTags(stats: AutotagTagStat[], all: boolean, query: string): AutotagTagStat[] {
+  const q = query.trim().toLowerCase();
+  return stats.filter(
+    (t) => (all || t.eligible || t.written + t.removed + t.pruned > 0) && (!q || t.name.toLowerCase().includes(q)),
+  );
+}
+
+/** The newest run that trained a model (its CV numbers are the model's), null when none did. */
+export const lastTrained = (runs: AutotagRun[]) => runs.find((r) => r.cvPrecision !== null) ?? null;
+
+/** What went wrong in a run, in a few words; empty when nothing did. */
+export function runNote(r: AutotagRun): string {
+  const notes = [];
+  if (r.stopped) notes.push(r.stopped);
+  if (r.embedFailed && !r.stopped) notes.push(`${r.embedFailed} embed${r.embedFailed === 1 ? '' : 's'} failed`);
+  if (r.writeFailed) notes.push(`${r.writeFailed} Stash write${r.writeFailed === 1 ? '' : 's'} failed`);
+  if (r.recordFailed) notes.push(`${r.recordFailed} written but not recorded`);
+  return notes.join(' · ');
+}
 
 /** The scenes `tag` was written on; all of them when no tag is chosen. */
 export const scenesWithTag = (scenes: AutotagScene[], tag: string | null) =>

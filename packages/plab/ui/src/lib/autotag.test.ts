@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import { ago, cutoff, finishedRun, pct, pill, scenesWithTag, sortTags, totals, yesNo } from './autotag';
-import type { AutotagScene, AutotagTagStat, Job, ServerEvent } from './types';
+import { ago, cutoff, finishedRun, lastTrained, pct, pill, runNote, scenesWithTag, sortTags, totals, visibleTags } from './autotag';
+import type { AutotagRun, AutotagScene, AutotagTagStat, Job, ServerEvent } from './types';
 
 const scene = (id: string, tags: [string, boolean, boolean?][]): AutotagScene => ({
   sceneId: id,
@@ -33,9 +33,6 @@ it('styles pruned, removed and kept pills apart', () => {
   expect(kept.title).toBe('');
 });
 
-it('says yes, no or dash for eligibility', () => {
-  expect([yesNo(true), yesNo(false), yesNo(null)]).toEqual(['yes', 'no', '–']);
-});
 
 const stat = (
   name: string,
@@ -121,4 +118,30 @@ it('sorts tags by their own cutoff, ineligible ones last', () => {
   const s = [stat('a', 1, 0, 0.8, true, 0.6), stat('b', 1, 0, 0.4, false, null), stat('c', 1, 0, 0.9, true, 0.3)];
   expect(sortTags(s, 'cutoff', false).map((t) => t.name)).toEqual(['c', 'a', 'b']);
   expect(sortTags(s, 'cutoff', true).map((t) => t.name)).toEqual(['a', 'c', 'b']);
+});
+
+it('lists eligible or written tags unless asked for all, filtered by name', () => {
+  const stats = [stat('Outdoor', 3, 0, 0.8, true), stat('Night', 0, 0, 0.8, true), stat('Dusk', 1, 0, 0.4, false), stat('Rain', 0, 0, 0.2, false)];
+  const names = (all: boolean, q: string) => visibleTags(stats, all, q).map((t) => t.name);
+  expect(names(false, '')).toEqual(['Outdoor', 'Night', 'Dusk']);
+  expect(names(true, '')).toEqual(['Outdoor', 'Night', 'Dusk', 'Rain']);
+  expect(names(true, ' ra ')).toEqual(['Rain']);
+  expect(names(false, 'OUT')).toEqual(['Outdoor']);
+});
+
+const run = (over: Partial<AutotagRun>): AutotagRun => ({
+  id: 1, finishedAt: 1, embedded: 0, embedFailed: 0, skipped: 0, training: 0, vocab: 0, cvPrecision: null, cvRecall: null,
+  tagged: 0, tagsWritten: 0, writeFailed: 0, recordFailed: 0, stopped: null, ...over,
+});
+
+it('finds the newest run that trained a model', () => {
+  expect(lastTrained([run({ id: 3 }), run({ id: 2, cvPrecision: 0.7 }), run({ id: 1, cvPrecision: 0.6 })])?.id).toBe(2);
+  expect(lastTrained([run({})])).toBeNull();
+});
+
+it('notes what went wrong in a run', () => {
+  expect(runNote(run({}))).toBe('');
+  expect(runNote(run({ embedFailed: 1 }))).toBe('1 embed failed');
+  expect(runNote(run({ embedFailed: 2, stopped: 'every embed failed (2 of 2)' }))).toBe('every embed failed (2 of 2)');
+  expect(runNote(run({ writeFailed: 2, recordFailed: 1 }))).toBe('2 Stash writes failed · 1 written but not recorded');
 });
