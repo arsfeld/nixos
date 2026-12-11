@@ -277,7 +277,7 @@ async fn album_pass<B: Backends>(
                     && row.needs_count()
                 {
                     tokio::time::sleep(ctx.delay).await;
-                    match files.count(&a.href, ctx.delay).await {
+                    match files.count(&a.href, a.files, ctx.delay).await {
                         Ok(c) => {
                             ctx.db.set_media_count(id, c, a.files)?;
                             row = ctx.db.external(id)?.unwrap_or(row);

@@ -118,8 +118,14 @@ impl AlbumFiles {
 
     /// The album's videos and images over all its pages (`MAX_PAGES` at most), `delay`
     /// apart. Any page that fails fails the count: a partial one could call an album
-    /// image-only whose videos sit on a later page.
-    pub async fn count(&self, href: &str, delay: Duration) -> anyhow::Result<MediaCount> {
+    /// image-only whose videos sit on a later page. So does reading fewer files than the
+    /// index lists (`expected`) below the cap: the page links were misread.
+    pub async fn count(
+        &self,
+        href: &str,
+        expected: u32,
+        delay: Duration,
+    ) -> anyhow::Result<MediaCount> {
         let base = url::Url::parse(href)?;
         let first = self.page(base.clone(), 1).await?;
         let last = first.pages.unwrap_or(1).min(MAX_PAGES);
@@ -129,6 +135,12 @@ impl AlbumFiles {
             let mut url = base.clone();
             url.query_pairs_mut().append_pair("page", &n.to_string());
             files.extend(self.page(url, n).await?.files);
+        }
+        if last < MAX_PAGES && (files.len() as u64) < u64::from(expected) {
+            anyhow::bail!(
+                "read {} files over {last} pages, the index lists {expected}",
+                files.len()
+            );
         }
         let of = |k| files.iter().filter(|&&f| f == k).count() as u32;
         Ok(MediaCount {
@@ -245,7 +257,7 @@ mod tests {
         let server = three_pages().await;
         let href = format!("{}/a/X", server.uri());
         let c = AlbumFiles::new()
-            .count(&href, Duration::ZERO)
+            .count(&href, 7, Duration::ZERO)
             .await
             .unwrap();
         assert_eq!(
@@ -268,7 +280,7 @@ mod tests {
         serve(&server, None, ok(page(&[("a.png", "Image")], None))).await;
         let href = format!("{}/a/X", server.uri());
         let c = AlbumFiles::new()
-            .count(&href, Duration::ZERO)
+            .count(&href, 1, Duration::ZERO)
             .await
             .unwrap();
         assert_eq!(
@@ -290,7 +302,7 @@ mod tests {
         let href = format!("{}/a/X", server.uri());
         assert!(
             AlbumFiles::new()
-                .count(&href, Duration::ZERO)
+                .count(&href, 7, Duration::ZERO)
                 .await
                 .is_err()
         );
@@ -305,7 +317,22 @@ mod tests {
         let href = format!("{}/a/X", server.uri());
         assert!(
             AlbumFiles::new()
-                .count(&href, Duration::ZERO)
+                .count(&href, 7, Duration::ZERO)
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn fewer_files_than_the_index_lists_fail_the_count() {
+        // Page 1 lists one image and no other page, but the index says 3 files: the
+        // page links were misread, so the rest may hold videos.
+        let server = MockServer::start().await;
+        serve(&server, None, ok(page(&[("a.png", "Image")], None))).await;
+        let href = format!("{}/a/X", server.uri());
+        assert!(
+            AlbumFiles::new()
+                .count(&href, 3, Duration::ZERO)
                 .await
                 .is_err()
         );
@@ -322,7 +349,7 @@ mod tests {
             .await;
         let href = format!("{}/a/X", server.uri());
         let c = AlbumFiles::new()
-            .count(&href, Duration::ZERO)
+            .count(&href, 80, Duration::ZERO)
             .await
             .unwrap();
         assert_eq!(c.images, MAX_PAGES);
