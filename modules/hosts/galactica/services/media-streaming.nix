@@ -47,9 +47,13 @@
           mediaVolumes = true;
           network = "host";
           devices = ["/dev/dri:/dev/dri"];
+          # HLS and DASH live transcodes write their segments here, and Stash refuses them
+          # ("cache dir is unset") without it. STASH_<KEY> overrides config.yml.
+          environment.STASH_CACHE = "/root/.stash/cache";
         };
         tailscaleExposed = true;
       };
+      systemd.tmpfiles.rules = ["d ${vars.configDir}/stash/cache 0755 ${vars.user} ${vars.group} -"];
 
       media.services.kavita = {
         port = 5000;
