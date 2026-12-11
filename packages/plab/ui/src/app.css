@@ -35,3 +35,6 @@
     display: none;
   }
 }
+.scene-actions.previewing:not(:hover) .glass-btn {
+  @apply opacity-0;
+}
