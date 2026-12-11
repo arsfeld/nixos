@@ -4,7 +4,7 @@ import { sceneTaken } from './status';
 // The filter state and its URL-hash form, ported unchanged from the old page.js so saved
 // filters (localStorage and bookmarked hashes) keep working.
 
-export const TOGGLES = ['h24', 'new', 'hide'] as const;
+export const TOGGLES = ['h24', 'new', 'hide', 'hideInd'] as const;
 /** In the old page's key order, which toHash keeps. f: the active curated filter. */
 export const SELECTS = ['cat', 'q', 'studio', 'prod', 'f'] as const;
 export type Toggle = (typeof TOGGLES)[number];
@@ -14,6 +14,8 @@ export interface Filters {
   h24: boolean;
   new: boolean;
   hide: boolean;
+  /** Hide releases classified industrial. */
+  hideInd: boolean;
   f: string;
   cat: string;
   q: string;
@@ -22,10 +24,17 @@ export interface Filters {
   tags: string[];
 }
 
-export const empty = (): Filters => ({ h24: false, new: false, hide: false, f: '', cat: '', q: '', studio: '', prod: '', tags: [] });
+export const empty = (): Filters => ({
+  h24: false, new: false, hide: false, hideInd: false, f: '', cat: '', q: '', studio: '', prod: '', tags: [],
+});
 
-export function fromHash(h: string): Filters {
-  const o = empty();
+/** The Tracker's and Indexers' defaults: what plab already has, and industrial releases, hidden. */
+export const listDefaults = (): Filters => ({ ...empty(), hide: true, hideInd: true });
+
+/** A toggle in the hash is `k=1` or `k=0`; one left out keeps its default, so a default
+ * that is on can still be turned off and the URL stays short. */
+export function fromHash(h: string, defaults: Filters = empty()): Filters {
+  const o = { ...defaults, tags: [...defaults.tags] };
   for (const p of h.replace(/^#/, '').split('&')) {
     if (!p) continue;
     const i = p.indexOf('=');
@@ -49,9 +58,9 @@ export function fromHash(h: string): Filters {
   return o;
 }
 
-export function toHash(s: Filters): string {
+export function toHash(s: Filters, defaults: Filters = empty()): string {
   const p: string[] = [];
-  for (const k of TOGGLES) if (s[k]) p.push(k + '=1');
+  for (const k of TOGGLES) if (s[k] !== defaults[k]) p.push(k + '=' + (s[k] ? '1' : '0'));
   for (const k of SELECTS) if (s[k]) p.push(k + '=' + encodeURIComponent(s[k]));
   if (s.tags.length) p.push('tags=' + s.tags.map(encodeURIComponent).join(','));
   return p.join('&');
@@ -76,6 +85,7 @@ export function isVisible(s: Filters, t: Topic, fresh: boolean, isNew: boolean):
     (!s.h24 || fresh) &&
     (!s.new || isNew) &&
     (!s.hide || !sceneTaken(t)) &&
+    (!s.hideInd || t.production !== 'industrial') &&
     (!s.f || t.filters.includes(s.f)) &&
     (!s.cat || valueOf(t, 'cat') === s.cat) &&
     (!s.q || valueOf(t, 'q') === s.q) &&

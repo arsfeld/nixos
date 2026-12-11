@@ -14,7 +14,13 @@
   const toggles = $derived<[Toggle, string][]>(
     search
       ? [['h24', 'Last 24h'], ['hide', 'Hide added']]
-      : [['h24', 'Last 24h'], ['new', 'New'], ['hide', 'Hide added']],
+      : [
+          ['h24', 'Last 24h'],
+          ['new', 'New'],
+          ['hide', 'Hide added'],
+          // Only the Tracker and Indexers classify releases by production.
+          ...(kind === 'video' || kind === 'indexers' ? [['hideInd', 'Hide industrial'] as [Toggle, string]] : []),
+        ],
   );
   const selects = $derived.by(() => {
     const keys: [Exclude<Select, 'f'>, string][] = [

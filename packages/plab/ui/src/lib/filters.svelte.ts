@@ -1,4 +1,4 @@
-import { empty, fromHash, toHash, type Filters, type Toggle } from './filters';
+import { empty, fromHash, listDefaults, toHash, type Filters, type Toggle } from './filters';
 import { readStr, writeStr } from './storage';
 
 /** One view's filters. The lists keep theirs in the URL hash and localStorage (the old
@@ -6,18 +6,24 @@ import { readStr, writeStr } from './storage';
 export class FilterState {
   st = $state<Filters>(empty());
 
-  constructor(private key: string | null) {}
+  /** `defaults`: the filters a view starts with, and what Clear goes back to. */
+  constructor(
+    private key: string | null,
+    private defaults: () => Filters = empty,
+  ) {
+    this.st = defaults();
+  }
 
   /** On entering the view: the hash wins, then the saved filters. */
   activate() {
     if (this.key === null) return;
     const raw = location.hash.length > 1 ? location.hash : readStr(this.key);
-    this.st = raw ? fromHash(raw) : empty();
+    this.st = raw ? fromHash(raw, this.defaults()) : this.defaults();
   }
 
   save() {
     if (this.key === null) return;
-    const h = toHash(this.st);
+    const h = toHash(this.st, this.defaults());
     try {
       history.replaceState(history.state, '', h ? '#' + h : location.pathname + location.search);
     } catch {
@@ -41,13 +47,13 @@ export class FilterState {
   }
 
   clear() {
-    this.st = empty();
+    this.st = this.defaults();
   }
 }
 
 export const filters = {
-  video: new FilterState('plab.filters'),
-  indexers: new FilterState('plab.filters.indexers'),
+  video: new FilterState('plab.filters', listDefaults),
+  indexers: new FilterState('plab.filters.indexers', listDefaults),
   albums: new FilterState('plab.filters.albums'),
   games: new FilterState('plab.filters.games'),
   search: new FilterState(null),

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { empty, fromHash, isVisible, mostCommon, offered, prune, toHash } from './filters';
+import { empty, fromHash, isVisible, listDefaults, mostCommon, offered, prune, toHash } from './filters';
 import type { List, Topic } from './types';
 
 const topic = (over: Partial<Topic> = {}): Topic => ({
@@ -18,6 +18,15 @@ describe('hash', () => {
     expect(toHash(s)).toBe('new=1&hide=1&q=4K&prod=amateur&tags=x%2Cy');
     expect(fromHash(toHash(s))).toEqual(s);
     expect(toHash(empty())).toBe('');
+  });
+  it('keeps a list default unless the hash turns it off', () => {
+    const d = listDefaults();
+    expect(fromHash('', d)).toEqual(d);
+    expect(fromHash('#cat=Foo', d)).toEqual({ ...d, cat: 'Foo' });
+    const off = { ...d, hide: false };
+    expect(toHash(off, d)).toBe('hide=0');
+    expect(fromHash(toHash(off, d), d)).toEqual(off);
+    expect(toHash(d, d)).toBe('');
   });
   it('ignores junk', () => {
     expect(fromHash('#zzz=1&cat=%E0%A4%A&&tags=,,')).toEqual(empty());
@@ -38,6 +47,8 @@ describe('isVisible', () => {
     expect(isVisible({ ...empty(), hide: true }, topic({ ownedBy: 4 }), false, false)).toBe(false);
     const alsoAdded = { id: 2, source: 'Indexer A', seeders: 1, size: 0, quality: null, link: null, state: 'added' as const };
     expect(isVisible({ ...empty(), hide: true }, topic({ also: [alsoAdded] }), false, false)).toBe(false);
+    expect(isVisible({ ...empty(), hideInd: true }, topic({ production: 'industrial' }), false, false)).toBe(false);
+    expect(isVisible({ ...empty(), hideInd: true }, t, false, false)).toBe(true);
     expect(isVisible({ ...empty(), f: 'other' }, t, false, false)).toBe(false);
     expect(isVisible({ ...empty(), cat: 'Couples', q: '1080p', studio: 'Studio', prod: 'amateur' }, t, false, false)).toBe(true);
     expect(isVisible({ ...empty(), studio: 'Studio' }, topic({ studio: null }), false, false)).toBe(false);
