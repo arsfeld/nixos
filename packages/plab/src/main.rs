@@ -1,3 +1,4 @@
+mod album_files;
 mod albums;
 mod api;
 mod app;

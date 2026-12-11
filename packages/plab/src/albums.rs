@@ -1,6 +1,7 @@
 //! The album index: a site that lists albums kept on a direct-HTTP file host. The curated
-//! job scrapes its search page for terms marked `%`; plab never streams, downloads or
-//! resolves anything on the file host, whose album page the card links to. The index's
+//! job scrapes its search page for terms marked `%`. The card links to the album's page on
+//! the file host, which plab reads only to count its file types (`album_files`); it never
+//! streams, downloads or resolves a file there. The index's
 //! address and label come from `plab-sources`, never from this repository.
 
 use std::sync::LazyLock;

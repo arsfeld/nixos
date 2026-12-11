@@ -1,0 +1,56 @@
+<!doctype html>
+<html><head><title>Album</title>
+<style>
+.theItem{position:relative} .type-Image{background:#ff476f!important} .type-Video{background:#a78bfa!important} .type-Audio{background:#52a6ff!important} .type-File{background:orange!important}
+</style>
+</head><body>
+<h1>Example album <span>5 files</span></h1>
+<div class="grid gap-4 grid-images" id="galleryGrid">
+  <div class="relative group/item theItem"
+       style="direction:ltr;padding:.625rem;"
+       title="clip one.mp4">
+    <span class="absolute flex items-center text-xs px-2 py-1 rounded type-Video"
+          style="top:0;right:0"><img src="https://cdn.example/icons/video.svg" alt="Video icon"></span>
+    <div class="grid-images_box-txt"><p class="truncate theName">clip one.mp4</p></div>
+    <a href="https://files.example/f/one" aria-label="download"></a>
+  </div>
+  <div class="relative group/item theItem"
+       style="direction:ltr;padding:.625rem;"
+       title="still.png">
+    <span class="absolute flex items-center text-xs px-2 py-1 rounded type-Image"
+          style="top:0;right:0"><img src="https://cdn.example/icons/image.svg" alt="Image icon"></span>
+    <div class="grid-images_box-txt"><p class="truncate theName">still.png</p></div>
+    <a href="https://files.example/f/two" aria-label="download"></a>
+  </div>
+  <div class="relative group/item theItem"
+       style="direction:ltr;padding:.625rem;"
+       title="old clip.AVI">
+    <span class="absolute flex items-center text-xs px-2 py-1 rounded type-File"
+          style="top:0;right:0"><img src="https://cdn.example/icons/file.svg" alt="File icon"></span>
+    <div class="grid-images_box-txt"><p class="truncate theName">old clip.AVI</p></div>
+    <a href="https://files.example/f/three" aria-label="download"></a>
+  </div>
+  <div class="relative group/item theItem"
+       style="direction:ltr;padding:.625rem;"
+       title="song.mp3">
+    <span class="absolute flex items-center text-xs px-2 py-1 rounded type-Audio"
+          style="top:0;right:0"><img src="https://cdn.example/icons/audio.svg" alt="Audio icon"></span>
+    <div class="grid-images_box-txt"><p class="truncate theName">song.mp3</p></div>
+    <a href="https://files.example/f/four" aria-label="download"></a>
+  </div>
+  <div class="relative group/item theItem"
+       style="direction:ltr;padding:.625rem;"
+       title="notes.txt">
+    <span class="absolute flex items-center text-xs px-2 py-1 rounded type-File"
+          style="top:0;right:0"><img src="https://cdn.example/icons/file.svg" alt="File icon"></span>
+    <div class="grid-images_box-txt"><p class="truncate theName">notes.txt</p></div>
+    <a href="https://files.example/f/five" aria-label="download"></a>
+  </div>
+</div>
+<nav class="pagination"><a href="?page=2">2</a> <a href="?page=3">3</a></nav>
+<script>
+document.querySelectorAll('.theItem').forEach(item => {
+  const isImage = !!item.querySelector('.type-Image');
+});
+</script>
+</body></html>
