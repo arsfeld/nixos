@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { age, alsoLabel, day, duration, filesLabel, freshShort, isFresh, size } from './format';
+import { age, alsoLabel, day, duration, filesLabel, freshShort, isFresh, mediaLabel, size } from './format';
 
 describe('format', () => {
   it('names another release of a card\'s scene', () => {
@@ -12,6 +12,13 @@ describe('format', () => {
     expect(filesLabel(1)).toBe('1 file');
     expect(filesLabel(3)).toBe('3 files');
     expect(filesLabel(0)).toBe('0 files');
+  });
+
+  it('counts an album\'s videos and images', () => {
+    expect(mediaLabel(12, 3)).toBe('12 videos · 3 images');
+    expect(mediaLabel(1, 1)).toBe('1 video · 1 image');
+    expect(mediaLabel(2, 0)).toBe('2 videos');
+    expect(mediaLabel(1, null)).toBe('1 video');
   });
 
   it('sizes in binary units', () => {

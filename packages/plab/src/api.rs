@@ -152,6 +152,9 @@ pub struct TopicDto {
     pub kind: &'static str,
     /// An album's file count.
     pub files: Option<u32>,
+    /// An album's videos and images, counted from its pages; None until counted.
+    pub video_count: Option<u32>,
+    pub image_count: Option<u32>,
     /// The scene's other releases, on this tab or the other: one card per scene.
     pub also: Vec<AlsoDto>,
     /// The download that already has this scene, through this release or another.
@@ -364,6 +367,8 @@ pub(crate) fn topic(
             Some(crate::db::Kind::Album) => "album",
         },
         files: ext.and_then(|e| e.files),
+        video_count: ext.and_then(|e| e.videos),
+        image_count: ext.and_then(|e| e.images),
         also: vec![],
         owned_by: None,
     }

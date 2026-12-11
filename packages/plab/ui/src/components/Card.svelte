@@ -2,7 +2,7 @@
   import { fetchImages, imgUrl, thumbUrl } from '../lib/api';
   import type { FilterState } from '../lib/filters.svelte';
   import { sceneTaken } from '../lib/status';
-  import { age, alsoLabel, day, filesLabel, freshShort, isFresh, size } from '../lib/format';
+  import { age, alsoLabel, day, filesLabel, freshShort, isFresh, mediaLabel, size } from '../lib/format';
   import type { Section, Topic } from '../lib/types';
   import AddButton from './AddButton.svelte';
   import StatusBadge from './StatusBadge.svelte';
@@ -101,7 +101,7 @@
     {/if}
     <div class="text-xs text-base-content/60">
       {#if album}
-        {filesLabel(topic.files ?? 0)} · first seen {day(topic.added)}
+        {topic.videoCount != null ? mediaLabel(topic.videoCount, topic.imageCount) : filesLabel(topic.files ?? 0)} · first seen {day(topic.added)}
       {:else}
         {size(topic.size)} · ▲ {topic.seeders} ▼ {topic.leechers} ·
         {#if fresh}<span class="text-warning font-bold">uploaded {age(topic.added, now)}</span>{:else}{day(topic.added)}{/if}

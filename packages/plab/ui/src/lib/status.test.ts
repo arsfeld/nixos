@@ -15,7 +15,7 @@ it('reads each status as the page always has', () => {
 const card = (over: Partial<Topic> = {}): Topic => ({
   id: 1, title: '', name: '', studio: null, quality: null, category: '', production: null, tags: [],
   filters: [], size: 0, seeders: 0, leechers: 0, added: 0, images: [], state: '', status: null,
-  source: null, link: null, kind: 'tracker', files: null, also: [], ownedBy: null, ...over,
+  source: null, link: null, kind: 'tracker', files: null, videoCount: null, imageCount: null, also: [], ownedBy: null, ...over,
 });
 const also = (state: Topic['state']) => ({ id: 2, source: 'Indexer A', seeders: 1, size: 0, quality: null, link: null, state });
 

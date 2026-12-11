@@ -40,6 +40,12 @@ export function duration(s: number): string {
 
 export const filesLabel = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`;
 
+/** An album's counted videos, then its images when it has any: "12 videos · 3 images". */
+export const mediaLabel = (videos: number, images: number | null) => {
+  const v = `${videos} ${videos === 1 ? 'video' : 'videos'}`;
+  return images ? `${v} · ${images} ${images === 1 ? 'image' : 'images'}` : v;
+};
+
 /** Another release of a card's scene: where it is, how well seeded, what quality. */
 export function alsoLabel(a: Also): string {
   return `${a.source ?? 'Tracker'} · ${a.seeders} seeders` + (a.quality ? ` · ${a.quality}` : '');

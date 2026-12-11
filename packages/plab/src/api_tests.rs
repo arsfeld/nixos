@@ -126,6 +126,45 @@ fn a_card_says_what_kind_of_release_it_is() {
 }
 
 #[test]
+fn an_album_card_carries_its_counts() {
+    let id = crate::db::EXTERNAL_BASE;
+    let ext = |kind, videos, images| {
+        let mut m = std::collections::HashMap::new();
+        m.insert(
+            id,
+            crate::db::External {
+                id,
+                indexer: "Album index A".into(),
+                link: "https://files.example/a/AbC123".into(),
+                info_url: Some("https://files.example/a/AbC123".into()),
+                scene_id: None,
+                kind,
+                files: Some(15),
+                first_seen: 0,
+                videos,
+                images,
+                counted_files: Some(15),
+            },
+        );
+        m
+    };
+    let album = list_with_externals(id, &ext(crate::db::Kind::Album, Some(12), Some(3)));
+    let t = &album.topics[0];
+    assert_eq!((t.video_count, t.image_count), (Some(12), Some(3)));
+    let uncounted = list_with_externals(id, &ext(crate::db::Kind::Album, None, None));
+    let t = &uncounted.topics[0];
+    assert_eq!((t.video_count, t.image_count), (None, None));
+    let tracker = list_with_externals(5, &ext(crate::db::Kind::Album, Some(12), Some(3)));
+    let t = &tracker.topics[0];
+    assert_eq!((t.video_count, t.image_count), (None, None));
+    let json = serde_json::to_value(&album.topics[0]).unwrap();
+    assert_eq!(
+        (json["videoCount"].as_u64(), json["imageCount"].as_u64()),
+        (Some(12), Some(3))
+    );
+}
+
+#[test]
 fn an_external_card_carries_its_indexer_and_page() {
     let mut externals = std::collections::HashMap::new();
     let id = crate::db::EXTERNAL_BASE;

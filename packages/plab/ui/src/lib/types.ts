@@ -39,6 +39,9 @@ export interface Topic {
   kind: 'tracker' | 'torrent' | 'album';
   /** An album's file count. */
   files: number | null;
+  /** An album's videos and images, counted from its pages; null until counted. */
+  videoCount: number | null;
+  imageCount: number | null;
   /** The scene's other releases, from this tab or the other: one card per scene. */
   also: Also[];
   /** The download that already has this scene, through this release or another. */
