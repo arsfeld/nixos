@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use anyhow::{Context, bail};
 use tracing::{info, warn};
 
+use crate::album_files::AlbumFiles;
 use crate::albums::AlbumIndex;
 use crate::db::{CuratedHit, Kind, Listed, NewExternal, Section, Topic};
 use crate::external::{Candidate, collapse, scene_query, words};
@@ -40,6 +41,8 @@ pub struct Elsewhere<'a> {
     pub scenes: Option<&'a SceneDb>,
     /// None: `%` terms are searched nowhere else.
     pub albums: Option<&'a AlbumIndex>,
+    /// None: albums are never counted, so every one is listed.
+    pub files: Option<&'a AlbumFiles>,
 }
 
 pub async fn run_curated<B: Backends, K: Classify>(
@@ -118,7 +121,16 @@ pub async fn run_curated<B: Backends, K: Classify>(
     }
     if filters.iter().any(|(_, t)| t.iter().any(|t| t.albums)) {
         match elsewhere.as_ref().and_then(|e| e.albums) {
-            Some(index) => match album_pass(ctx, index, &filters, &excludes, now).await {
+            Some(index) => match album_pass(
+                ctx,
+                index,
+                elsewhere.as_ref().and_then(|e| e.files),
+                &filters,
+                &excludes,
+                now,
+            )
+            .await
+            {
                 Ok((t, h)) => {
                     topics.extend(t);
                     hits.extend(
@@ -210,10 +222,13 @@ pub async fn rebuild_external<B: Backends>(ctx: &Ctx<'_, B>, now: i64) -> anyhow
 
 /// Every `%` term searched on the album index. An album's age is from plab's first sight
 /// of it (the index shows no dates); one first seen more than `WINDOW_DAYS` ago is not a
-/// hit. No classification and no scene lookup: album names are free text.
+/// hit. No classification and no scene lookup: album names are free text. With `files`,
+/// an album is counted from its pages when new or when its file count changed, and one
+/// counted with no video is dropped; an uncounted one is listed.
 async fn album_pass<B: Backends>(
     ctx: &Ctx<'_, B>,
     index: &AlbumIndex,
+    files: Option<&AlbumFiles>,
     filters: &FilterTerms,
     excludes: &crate::filters::Excludes,
     now: i64,
@@ -252,10 +267,28 @@ async fn album_pass<B: Backends>(
                     files: Some(a.files),
                     seen: now,
                 })?;
-                let first_seen = ctx.db.external(id)?.map_or(now, |e| e.first_seen);
-                if first_seen < cutoff {
+                let Some(mut row) = ctx.db.external(id)? else {
+                    continue;
+                };
+                if row.first_seen < cutoff {
                     continue;
                 }
+                if let Some(files) = files
+                    && row.needs_count()
+                {
+                    tokio::time::sleep(ctx.delay).await;
+                    match files.count(&a.href, ctx.delay).await {
+                        Ok(c) => {
+                            ctx.db.set_media_count(id, c, a.files)?;
+                            row = ctx.db.external(id)?.unwrap_or(row);
+                        }
+                        Err(err) => warn!("album files: count failed for {}: {err:#}", a.id),
+                    }
+                }
+                if row.videos == Some(0) {
+                    continue;
+                }
+                let first_seen = row.first_seen;
                 hits.push(CuratedHit {
                     topic_id: id,
                     filter: name.clone(),

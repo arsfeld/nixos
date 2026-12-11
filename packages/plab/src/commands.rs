@@ -139,10 +139,15 @@ async fn curated_with(
             .as_deref()
             .map(|u| crate::albums::AlbumIndex::new(u, s.album_label(), s.album_mode()))
     });
+    // Albums are counted wherever there is an album index to list them.
+    let files = albums
+        .as_ref()
+        .map(|_| crate::album_files::AlbumFiles::new());
     let elsewhere = sources.as_ref().map(|s| curated::Elsewhere {
         sources: s,
         scenes: scenes.as_ref(),
         albums: albums.as_ref(),
+        files: files.as_ref(),
     });
     curated::run_curated(&ctx, classify, elsewhere, now_f64() as i64).await
 }

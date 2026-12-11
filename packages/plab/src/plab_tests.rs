@@ -6,6 +6,7 @@
 //! every curated search).
 
 use super::*;
+use crate::album_files::AlbumFiles;
 use crate::albums::AlbumIndex;
 use crate::curated::{Elsewhere, run_curated};
 use crate::db::{Kind, Production};
@@ -1423,6 +1424,7 @@ async fn curated_lists_classified_releases_from_other_indexers() {
             sources: &s,
             scenes: None,
             albums: None,
+            files: None,
         }),
         NOW,
     )
@@ -1470,6 +1472,7 @@ async fn curated_drops_the_down_ranked_class_and_holds_back_unclassified() {
                 sources: &s,
                 scenes: None,
                 albums: None,
+                files: None,
             }),
             NOW,
         )
@@ -1509,6 +1512,7 @@ async fn curated_drops_excluded_releases_from_other_indexers_before_classifying(
             sources: &s,
             scenes: None,
             albums: None,
+            files: None,
         }),
         NOW,
     )
@@ -1564,6 +1568,7 @@ async fn curated_drops_what_the_tracker_already_has() {
             sources: &s,
             scenes: None,
             albums: None,
+            files: None,
         }),
         NOW,
     )
@@ -1597,6 +1602,7 @@ async fn curated_keeps_tracker_hits_when_prowlarr_is_down_and_ids_stay_stable() 
             sources: &s,
             scenes: None,
             albums: None,
+            files: None,
         }),
         NOW,
     )
@@ -1627,6 +1633,7 @@ async fn curated_keeps_tracker_hits_when_prowlarr_is_down_and_ids_stay_stable() 
                 sources: &s,
                 scenes: None,
                 albums: None,
+                files: None,
             }),
             NOW,
         )
@@ -1685,6 +1692,7 @@ async fn curated_sets_scene_images_on_an_accepted_hit_only() {
             sources: &s,
             scenes: Some(&db),
             albums: None,
+            files: None,
         }),
         NOW,
     )
@@ -1842,6 +1850,16 @@ async fn album_index() -> MockServer {
 
 impl Env {
     async fn curated_albums(&self, lab: &FakeTracker, index: &AlbumIndex, now: i64) {
+        self.curated_albums_with(lab, index, None, now).await
+    }
+
+    async fn curated_albums_with(
+        &self,
+        lab: &FakeTracker,
+        index: &AlbumIndex,
+        files: Option<&AlbumFiles>,
+        now: i64,
+    ) {
         let s = Sources::default();
         run_curated::<_, FakeClassify>(
             &self.ctx(lab),
@@ -1850,6 +1868,7 @@ impl Env {
                 sources: &s,
                 scenes: None,
                 albums: Some(index),
+                files,
             }),
             now,
         )
@@ -1917,6 +1936,203 @@ async fn an_album_keeps_its_first_sight_and_ages_out_for_good() {
     // And not re-seen as new once their topics are gone.
     env.curated_albums(&lab, &index, NOW + 34 * 86400).await;
     assert!(env.album_hits().is_empty());
+}
+
+/// An album page with one card per `(file name, badge)`.
+fn album_page(cards: &[(&str, &str)]) -> String {
+    let cards: String = cards
+        .iter()
+        .map(|(name, badge)| {
+            format!(
+                "<div class=\"relative group/item theItem\" style=\"x\" title=\"{name}\">\
+                 <span class=\"absolute px-2 rounded type-{badge}\" style=\"y\"></span></div>"
+            )
+        })
+        .collect();
+    format!("<html><body>{cards}</body></html>")
+}
+
+/// One server for both sides: the index page (the placeholder fixture, its album links
+/// pointed at this server, Def_456 listing `def_files` files) and the two album pages.
+async fn album_host(
+    server: &MockServer,
+    def_files: u32,
+    abc: ResponseTemplate,
+    def: ResponseTemplate,
+) {
+    server.reset().await;
+    let index = fixture("albums_search.html")
+        .replace("https://files.example", &server.uri())
+        .replace(">1 file<", &format!(">{def_files} files<"));
+    Mock::given(method("GET"))
+        .and(path("/"))
+        .respond_with(ResponseTemplate::new(200).set_body_string(index))
+        .mount(server)
+        .await;
+    for (p, body) in [("/a/AbC123", abc), ("/a/Def_456", def)] {
+        Mock::given(method("GET"))
+            .and(path(p))
+            .respond_with(body)
+            .mount(server)
+            .await;
+    }
+}
+
+fn page_of(cards: &[(&str, &str)]) -> ResponseTemplate {
+    ResponseTemplate::new(200).set_body_string(album_page(cards))
+}
+
+/// AbC123 holds a video and two images; Def_456 one image.
+async fn mixed_and_image_only(server: &MockServer) {
+    album_host(
+        server,
+        1,
+        page_of(&[("a.mp4", "Video"), ("b.png", "Image"), ("c.png", "Image")]),
+        page_of(&[("d.png", "Image")]),
+    )
+    .await;
+}
+
+async fn album_requests(server: &MockServer) -> Vec<String> {
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.url.path().to_string())
+        .filter(|p| p.starts_with("/a/"))
+        .collect()
+}
+
+impl Env {
+    fn album_row(&self, guid: &str) -> crate::db::External {
+        self.db
+            .externals()
+            .unwrap()
+            .into_values()
+            .find(|e| e.link.ends_with(&format!("/a/{guid}")))
+            .unwrap()
+    }
+
+    fn album_titles(&self) -> Vec<String> {
+        self.album_hits().into_iter().map(|h| h.0).collect()
+    }
+}
+
+fn albums_env(filters: &str) -> Env {
+    let mut env = Env::new();
+    env.filter_file = Some(env.write("f.txt", filters));
+    env
+}
+
+#[tokio::test]
+async fn an_image_only_album_is_dropped_and_one_with_a_video_kept() {
+    let server = MockServer::start().await;
+    mixed_and_image_only(&server).await;
+    let index = AlbumIndex::new(&format!("{}/", server.uri()), "Album index A", "strict");
+    let env = albums_env("[Group A]\n%Alpha\n");
+    let lab = FakeTracker::new(vec![row(1)]);
+    env.curated_albums_with(&lab, &index, Some(&AlbumFiles::new()), NOW)
+        .await;
+    assert_eq!(env.album_titles(), vec!["Alpha One & Two".to_string()]);
+    let abc = env.album_row("AbC123");
+    assert_eq!((abc.videos, abc.images), (Some(1), Some(2)));
+    let def = env.album_row("Def_456");
+    assert_eq!(
+        (def.videos, def.images, def.counted_files),
+        (Some(0), Some(1), Some(1))
+    );
+}
+
+#[tokio::test]
+async fn an_album_whose_count_fails_is_kept_uncounted() {
+    let server = MockServer::start().await;
+    album_host(
+        &server,
+        1,
+        page_of(&[("a.mp4", "Video")]),
+        ResponseTemplate::new(503),
+    )
+    .await;
+    let index = AlbumIndex::new(&format!("{}/", server.uri()), "Album index A", "strict");
+    let env = albums_env("[Group A]\n%Alpha\n");
+    let lab = FakeTracker::new(vec![row(1)]);
+    env.curated_albums_with(&lab, &index, Some(&AlbumFiles::new()), NOW)
+        .await;
+    assert_eq!(env.album_titles().len(), 2);
+    assert_eq!(env.album_row("Def_456").counted_files, None);
+}
+
+#[tokio::test]
+async fn a_counted_album_is_not_fetched_again() {
+    let server = MockServer::start().await;
+    mixed_and_image_only(&server).await;
+    let index = AlbumIndex::new(&format!("{}/", server.uri()), "Album index A", "strict");
+    let env = albums_env("[Group A]\n%Alpha\n");
+    let lab = FakeTracker::new(vec![row(1)]);
+    let files = AlbumFiles::new();
+    env.curated_albums_with(&lab, &index, Some(&files), NOW)
+        .await;
+    env.curated_albums_with(&lab, &index, Some(&files), NOW + 86400)
+        .await;
+    let mut asked = album_requests(&server).await;
+    asked.sort();
+    assert_eq!(asked, vec!["/a/AbC123", "/a/Def_456"]);
+    assert_eq!(env.album_titles(), vec!["Alpha One & Two".to_string()]);
+}
+
+#[tokio::test]
+async fn an_album_found_twice_is_counted_once() {
+    let server = MockServer::start().await;
+    mixed_and_image_only(&server).await;
+    let index = AlbumIndex::new(&format!("{}/", server.uri()), "Album index A", "strict");
+    let env = albums_env("[Group A]\n%Alpha\n%Beta\n");
+    let lab = FakeTracker::new(vec![row(1)]);
+    env.curated_albums_with(&lab, &index, Some(&AlbumFiles::new()), NOW)
+        .await;
+    let mut asked = album_requests(&server).await;
+    asked.sort();
+    assert_eq!(asked, vec!["/a/AbC123", "/a/Def_456"]);
+}
+
+#[tokio::test]
+async fn an_image_only_album_that_grows_is_recounted() {
+    let server = MockServer::start().await;
+    mixed_and_image_only(&server).await;
+    let index = AlbumIndex::new(&format!("{}/", server.uri()), "Album index A", "strict");
+    let env = albums_env("[Group A]\n%Alpha\n");
+    let lab = FakeTracker::new(vec![row(1)]);
+    let files = AlbumFiles::new();
+    env.curated_albums_with(&lab, &index, Some(&files), NOW)
+        .await;
+    assert_eq!(env.album_titles(), vec!["Alpha One & Two".to_string()]);
+    // The index now lists two files for Def_456, and one is a video.
+    album_host(
+        &server,
+        2,
+        page_of(&[("a.mp4", "Video")]),
+        page_of(&[("d.png", "Image"), ("e.mp4", "Video")]),
+    )
+    .await;
+    env.curated_albums_with(&lab, &index, Some(&files), NOW + 86400)
+        .await;
+    assert_eq!(album_requests(&server).await, vec!["/a/Def_456"]);
+    assert_eq!(env.album_titles().len(), 2);
+    let def = env.album_row("Def_456");
+    assert_eq!((def.videos, def.counted_files), (Some(1), Some(2)));
+}
+
+#[tokio::test]
+async fn an_aged_out_album_is_not_counted() {
+    let server = MockServer::start().await;
+    mixed_and_image_only(&server).await;
+    let index = AlbumIndex::new(&format!("{}/", server.uri()), "Album index A", "strict");
+    let env = albums_env("[Group A]\n%Alpha\n");
+    let lab = FakeTracker::new(vec![row(1)]);
+    env.curated_albums(&lab, &index, NOW).await;
+    env.curated_albums_with(&lab, &index, Some(&AlbumFiles::new()), NOW + 33 * 86400)
+        .await;
+    assert!(album_requests(&server).await.is_empty());
 }
 
 #[tokio::test]
