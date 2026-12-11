@@ -4,6 +4,7 @@ import type {
   Conversation,
   ConversationSummary,
   Daily,
+  DiscoverRow,
   Grab,
   GrabLogReply,
   Job,
@@ -75,6 +76,8 @@ export const postWatch = async (action: 'add' | 'remove', scenes: string[]) =>
   (await sendJson<{ ids: string[] }>(`/api/watchlist/${action}`, 'POST', { scenes })).ids;
 
 /** Scenes really watched in the last two weeks, newest first. */
+/** For you's library shelves: grabbed lately, more from a favourite, the archive. */
+export const fetchDiscover = async () => (await getJson<{ rows: DiscoverRow[] }>('/api/discover')).rows;
 export const fetchRecent = async () => (await getJson<{ scenes: SceneCardData[] }>('/api/recent')).scenes;
 /** Stash's last plays, however short, newest first. */
 export const fetchPlays = async () => (await getJson<{ scenes: PlayedScene[] }>('/api/plays')).scenes;

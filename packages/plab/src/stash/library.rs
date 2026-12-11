@@ -115,6 +115,59 @@ impl Stash {
         Ok(out)
     }
 
+    /// Unplayed scenes, newest in the library first: what was grabbed lately.
+    pub async fn recently_added(&self, limit: usize) -> anyhow::Result<Vec<LibScene>> {
+        let q = format!(
+            "query($n: Int!) {{ findScenes(
+               scene_filter: {{play_count: {{value: 0, modifier: EQUALS}}}},
+               filter: {{sort: \"created_at\", direction: DESC, per_page: $n}})
+               {{ scenes {{ {FIELDS} }} }} }}"
+        );
+        self.query(&q, json!({"n": limit}), SCENES).await
+    }
+
+    /// Unplayed scenes in the library since before `before` (`YYYY-MM-DD`), in Stash's
+    /// random order for `seed`: the same seed gives the same order.
+    pub async fn archive(
+        &self,
+        before: &str,
+        seed: u32,
+        limit: usize,
+    ) -> anyhow::Result<Vec<LibScene>> {
+        let q = format!(
+            "query($before: String!, $n: Int!) {{ findScenes(
+               scene_filter: {{play_count: {{value: 0, modifier: EQUALS}},
+                               created_at: {{value: $before, modifier: LESS_THAN}}}},
+               filter: {{sort: \"random_{seed}\", per_page: $n}})
+               {{ scenes {{ {FIELDS} }} }} }}"
+        );
+        self.query(&q, json!({"before": before, "n": limit}), SCENES)
+            .await
+    }
+
+    /// Unplayed scenes with one performer (`field` "performers") or studio ("studios"),
+    /// newest first.
+    pub async fn unplayed_with(
+        &self,
+        field: &str,
+        id: &str,
+        limit: usize,
+    ) -> anyhow::Result<Vec<LibScene>> {
+        anyhow::ensure!(
+            matches!(field, "performers" | "studios"),
+            "unknown field {field}"
+        );
+        let q = format!(
+            "query($ids: [ID!], $n: Int!) {{ findScenes(
+               scene_filter: {{play_count: {{value: 0, modifier: EQUALS}},
+                               {field}: {{value: $ids, modifier: INCLUDES}}}},
+               filter: {{sort: \"date\", direction: DESC, per_page: $n}})
+               {{ scenes {{ {FIELDS} }} }} }}"
+        );
+        self.query(&q, json!({"ids": [id], "n": limit}), SCENES)
+            .await
+    }
+
     pub async fn search_scenes(&self, q: &str, limit: usize) -> anyhow::Result<Vec<LibScene>> {
         let query = format!(
             "query($q: String!, $n: Int!) {{ findScenes(filter: {{q: $q, per_page: $n}})

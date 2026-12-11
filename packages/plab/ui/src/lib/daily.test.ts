@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { dailyAnswer, groupPicks, show } from './daily';
-import type { Conversation, Daily, PickedTopic } from './types';
+import { dailyAnswer, groupPicks, show, withoutPicked } from './daily';
+import type { Conversation, Daily, DiscoverRow, PickedTopic, SceneCardData } from './types';
 
 const topic = { id: 5, title: 'Alpha One', section: 'video' } as PickedTopic;
 const conv: Conversation = {
@@ -41,5 +41,17 @@ describe('show', () => {
     expect(show(d({ refreshing: true }))).toBe('first');
     expect(show(d({ conversation: conv, refreshing: true }))).toBe('picks');
     expect(show(d({ error: 'no prompt', ready: false }))).toBe('empty');
+  });
+});
+
+describe('withoutPicked', () => {
+  const sc = (id: string) => ({ ...conv.scenes[0], ref: `s:${id}`, id }) as SceneCardData;
+  const row = (key: DiscoverRow['key'], ids: string[]): DiscoverRow => ({ key, title: key, scenes: ids.map(sc) });
+  const picked = groupPicks(conv, dailyAnswer(conv)!).watch; // scene 4
+
+  it('drops scenes the assistant picked and rows left too short', () => {
+    const out = withoutPicked([row('grabbed', ['1', '4', '5', '6']), row('archive', ['4', '7', '8'])], picked);
+    expect(out.map((r) => r.key)).toEqual(['grabbed']);
+    expect(out[0].scenes.map((s) => s.id)).toEqual(['1', '5', '6']);
   });
 });

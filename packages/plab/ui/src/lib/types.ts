@@ -335,3 +335,10 @@ export interface AutotagReply {
   /** Why scenes could not be looked up in Stash; the rows are still listed. */
   error: string | null;
 }
+
+/** A shelf of the library on For you (`/api/discover`), none of them the assistant's. */
+export interface DiscoverRow {
+  key: 'grabbed' | 'performer' | 'studio' | 'archive';
+  title: string;
+  scenes: SceneCardData[];
+}

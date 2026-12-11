@@ -29,6 +29,7 @@ use tracing::{info, warn};
 mod assistant_routes;
 mod autotag_routes;
 mod delete_routes;
+mod discover_routes;
 mod grab_routes;
 mod scene_dto;
 mod vote_routes;
@@ -339,6 +340,9 @@ async fn handle<B: Backends>(
     }
     if path == "/api/plays" && method == Method::GET {
         return vote_routes::plays(&st).await;
+    }
+    if path == "/api/discover" && method == Method::GET {
+        return discover_routes::discover(&st).await;
     }
     if path == "/api/recent" && method == Method::GET {
         return vote_routes::recent(&st).await;

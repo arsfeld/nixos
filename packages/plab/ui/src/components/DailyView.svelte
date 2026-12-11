@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { fetchRecent } from '../lib/api';
-  import type { SceneCardData } from '../lib/types';
+  import { fetchDiscover, fetchRecent } from '../lib/api';
+  import type { DiscoverRow, SceneCardData } from '../lib/types';
   import { unvotedFirst } from '../lib/votes';
   import { votes } from '../lib/votes.svelte';
-  import { dailyAnswer, groupPicks, show } from '../lib/daily';
+  import { GET_MAX, dailyAnswer, groupPicks, show, withoutPicked } from '../lib/daily';
   import { daily } from '../lib/daily.svelte';
   import { live } from '../lib/events.svelte';
   import { link } from '../lib/router.svelte';
@@ -13,6 +13,7 @@
   import Picks from './Picks.svelte';
   import Player from './Player.svelte';
   import SceneCard from './SceneCard.svelte';
+  import Shelf from './Shelf.svelte';
 
   let gallery = $state<ReturnType<typeof Gallery>>();
   let player = $state<ReturnType<typeof Player>>();
@@ -22,10 +23,17 @@
   let recent = $state<SceneCardData[]>([]);
   const recentShown = $derived(unvotedFirst(recent, votes.map));
 
+  // The library's shelves, none of them the assistant's. A failure hides them, as above.
+  let discover = $state<DiscoverRow[]>([]);
+
   onMount(() => {
     void daily.load();
     fetchRecent().then(
       (s) => (recent = s),
+      () => {},
+    );
+    fetchDiscover().then(
+      (r) => (discover = r),
       () => {},
     );
   });
@@ -43,14 +51,16 @@
   const c = $derived(d?.conversation ?? null);
   const answer = $derived(c ? dailyAnswer(c) : null);
   const groups = $derived(c && answer ? groupPicks(c, answer) : { watch: [], get: [] });
+  const shelves = $derived(withoutPicked(discover, groups.watch));
   const ongallery = (images: string[]) => gallery?.open(images);
   const onstream = (id: number) => player?.open(id);
 </script>
 
 <Navbar />
-<section class="flex flex-col gap-4">
+<section class="flex flex-col gap-6">
   <div class="flex flex-wrap items-center gap-2">
-    <h2 class="text-lg font-semibold">{d?.generatedOn ? `Picks for ${d.generatedOn}` : 'Picks'}</h2>
+    <h2 class="text-lg font-semibold">For you</h2>
+    {#if d?.generatedOn}<span class="text-sm text-base-content/60">picks for {d.generatedOn}</span>{/if}
     {#if d?.refreshing}
       <span class="flex items-center gap-1 text-sm text-base-content/60"><span class="loading loading-dots loading-sm"></span>refreshing…</span>
     {/if}
@@ -85,25 +95,35 @@
       <div role="alert" class="alert alert-warning text-sm">Stash is not answering; watch picks are hidden.</div>
     {/if}
     {#if answer?.text}
-      <button class={['text-left whitespace-pre-wrap text-base-content/80', !expanded && 'line-clamp-3']} onclick={() => (expanded = !expanded)}>{answer.text}</button>
+      <button class={['text-left text-sm whitespace-pre-wrap text-base-content/70', !expanded && 'line-clamp-2']} onclick={() => (expanded = !expanded)}>{answer.text}</button>
     {/if}
     {#if groups.watch.length}
-      <h3 class="font-semibold">Watch</h3>
-      <Picks {c} items={groups.watch} {ongallery} {onstream} />
-    {/if}
-    {#if groups.get.length}
-      <h3 class="font-semibold">Stream / download</h3>
-      <Picks {c} items={groups.get} {ongallery} {onstream} />
+      <Shelf title="Picked for you" ai>
+        <Picks {c} items={groups.watch} {ongallery} {onstream} bare />
+      </Shelf>
     {/if}
   {/if}
 
+  {#each shelves as row (row.key)}
+    <Shelf title={row.title}>
+      {#each row.scenes as scene (scene.id)}
+        <SceneCard {scene} />
+      {/each}
+    </Shelf>
+  {/each}
+
   {#if recentShown.length}
-    <h3 class="font-semibold">Recently watched</h3>
-    <div class="grid gap-3 grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
+    <Shelf title="Recently watched">
       {#each recentShown as scene (scene.id)}
         <SceneCard {scene} />
       {/each}
-    </div>
+    </Shelf>
+  {/if}
+
+  {#if c && groups.get.length}
+    <Shelf title="Worth grabbing" ai>
+      <Picks {c} items={groups.get.slice(0, GET_MAX)} {ongallery} {onstream} bare />
+    </Shelf>
   {/if}
 </section>
 
