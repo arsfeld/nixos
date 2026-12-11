@@ -2343,3 +2343,105 @@ async fn autotag_without_stash_lists_rows_with_an_error() {
     assert_eq!(v["scenes"].as_array().unwrap().len(), 1);
     assert_eq!(v["scenes"][0]["tags"][0]["removed"], false);
 }
+
+/// A fixture whose Stash answers every GraphQL request with `data`.
+async fn scene_fx(server: &wiremock::MockServer, data: Value) -> Fx {
+    use wiremock::{Mock, ResponseTemplate, matchers::path};
+    Mock::given(path("/graphql"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "data": data })))
+        .mount(server)
+        .await;
+    let uri = server.uri();
+    Fx::with(FakeTracker::default(), move |_, st| {
+        st.stash = Some(crate::stash::Stash::new(&format!("{uri}/graphql"), None));
+    })
+}
+
+#[tokio::test]
+async fn scene_o_adds_and_removes() {
+    let server = wiremock::MockServer::start().await;
+    let fx = scene_fx(
+        &server,
+        json!({"sceneAddO": {"count": 4}, "sceneDeleteO": {"count": 3}}),
+    )
+    .await;
+    let r = fx.post("/api/scene/12/o").await;
+    assert_eq!(r.status, 200);
+    assert_eq!(r.json(), json!({"oCounter": 4}));
+    assert_eq!(
+        fx.request("DELETE", "/api/scene/12/o").await.json(),
+        json!({"oCounter": 3})
+    );
+    let sent: Vec<Value> = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| serde_json::from_slice(&r.body).unwrap())
+        .collect();
+    assert!(sent[0]["query"].as_str().unwrap().contains("sceneAddO"));
+    assert!(sent[1]["query"].as_str().unwrap().contains("sceneDeleteO"));
+    assert_eq!(sent[0]["variables"]["id"], "12");
+}
+
+#[tokio::test]
+async fn scene_rating_sets_clears_and_validates() {
+    let server = wiremock::MockServer::start().await;
+    let fx = scene_fx(&server, json!({"sceneUpdate": {"rating100": 80}})).await;
+    let r = fx
+        .send_body(
+            "PUT",
+            "/api/scene/12/rating",
+            br#"{"rating100": 80}"#.to_vec(),
+        )
+        .await;
+    assert_eq!(r.status, 200);
+    assert_eq!(r.json(), json!({"rating100": 80}));
+    fx.send_body(
+        "PUT",
+        "/api/scene/12/rating",
+        br#"{"rating100": null}"#.to_vec(),
+    )
+    .await;
+    let sent = server.received_requests().await.unwrap();
+    let last: Value = serde_json::from_slice(&sent[1].body).unwrap();
+    assert!(last["variables"]["r"].is_null());
+    for bad in [
+        &br#"{"rating100": 0}"#[..],
+        br#"{"rating100": 101}"#,
+        b"nope",
+    ] {
+        let r = fx
+            .send_body("PUT", "/api/scene/12/rating", bad.to_vec())
+            .await;
+        assert_eq!(r.status, 400);
+    }
+    assert_eq!(server.received_requests().await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn scene_play_records_one() {
+    let server = wiremock::MockServer::start().await;
+    let fx = scene_fx(&server, json!({"sceneAddPlay": {"count": 2}})).await;
+    assert_eq!(
+        fx.post("/api/scene/12/play").await.json(),
+        json!({"playCount": 2})
+    );
+}
+
+#[tokio::test]
+async fn scene_routes_reject_bad_ids_and_methods() {
+    let server = wiremock::MockServer::start().await;
+    let fx = scene_fx(&server, json!({})).await;
+    assert_eq!(fx.post("/api/scene/1x/o").await.status, 404);
+    assert_eq!(fx.post("/api/scene//o").await.status, 404);
+    assert_eq!(fx.get("/api/scene/12/o").await.status, 404);
+    assert_eq!(fx.post("/api/scene/12/nope").await.status, 404);
+    assert!(server.received_requests().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn scene_routes_without_stash_are_502() {
+    let r = Fx::new().post("/api/scene/12/o").await;
+    assert_eq!(r.status, 502);
+}

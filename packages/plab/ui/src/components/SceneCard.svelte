@@ -2,7 +2,9 @@
   import type { Snippet } from 'svelte';
   import type { SceneCardData } from '../lib/types';
   import { deleted } from '../lib/deleted.svelte';
+  import { stashPlayer } from '../lib/stashplay.svelte';
   import DeleteButton from './DeleteButton.svelte';
+  import SceneControls from './SceneControls.svelte';
   import VoteButtons from './VoteButtons.svelte';
   import WatchButton from './WatchButton.svelte';
 
@@ -24,12 +26,16 @@
     {#if scene.performers.length}<p class="text-sm text-base-content/70">{scene.performers.join(', ')}</p>{/if}
     {#if reason}<p class="text-sm italic">{reason}</p>{/if}
     {@render children?.()}
+    <SceneControls {scene} small />
     <div class="card-actions justify-end">
       <WatchButton scenes={[scene.id]} />
       <VoteButtons scenes={[scene.id]} />
       <DeleteButton scenes={[scene.id]} />
+      {#if scene.stream}
+        <button type="button" class="btn btn-sm btn-primary" onclick={() => stashPlayer.open(scene)}>Play</button>
+      {/if}
       {#if scene.link}
-        <a class="btn btn-sm btn-primary" href={scene.link} target="_blank" rel="noopener">Open in Stash</a>
+        <a class="btn btn-sm {scene.stream ? '' : 'btn-primary'}" href={scene.link} target="_blank" rel="noopener">Open in Stash</a>
       {/if}
     </div>
   </div>

@@ -32,6 +32,7 @@ mod delete_routes;
 mod discover_routes;
 mod grab_routes;
 mod scene_dto;
+mod scene_routes;
 mod vote_routes;
 mod watchlist_routes;
 
@@ -346,6 +347,9 @@ async fn handle<B: Backends>(
     }
     if path == "/api/recent" && method == Method::GET {
         return vote_routes::recent(&st).await;
+    }
+    if let Some(rest) = path.strip_prefix("/api/scene/") {
+        return scene_routes::route(&st, &method, rest, body).await;
     }
     if let Some(rest) = path.strip_prefix("/api/watchlist") {
         return watchlist_routes::route(&st, &method, rest, body).await;

@@ -128,3 +128,12 @@ export const postRetry = (id: number) => sendJson<Conversation>(`${A}/conversati
 export const deleteConversation = (id: number) => sendJson<void>(`${A}/conversations/${id}`, 'DELETE');
 export const fetchDaily = () => getJson<Daily>(`${A}/daily`);
 export const postDailyRefresh = () => sendJson<Daily>(`${A}/daily/refresh`, 'POST');
+
+/** Add an O to a Stash scene, or take its latest away; resolves to its O count after. */
+export const sceneO = async (id: string, up: boolean) =>
+  (await sendJson<{ oCounter: number }>(`/api/scene/${id}/o`, up ? 'POST' : 'DELETE')).oCounter;
+/** Rate a Stash scene 1..100, or clear it with null; resolves to its rating after. */
+export const sceneRating = async (id: string, rating100: number | null) =>
+  (await sendJson<{ rating100: number | null }>(`/api/scene/${id}/rating`, 'PUT', { rating100 })).rating100;
+/** Record a play of a Stash scene. */
+export const scenePlay = (id: string) => sendJson<{ playCount: number }>(`/api/scene/${id}/play`, 'POST');

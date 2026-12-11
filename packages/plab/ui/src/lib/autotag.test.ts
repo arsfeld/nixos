@@ -7,7 +7,7 @@ const scene = (id: string, tags: [string, boolean, boolean?][]): AutotagScene =>
   writtenAt: 1,
   runId: 1,
   tags: tags.map(([name, removed, pruned]) => ({ name, score: 0.5, removed, pruned: pruned ?? false })),
-  scene: { ref: `s:${id}`, id, title: id, studio: null, performers: [], screenshot: null, preview: null, date: null, duration: null, link: null },
+  scene: { ref: `s:${id}`, id, title: id, studio: null, performers: [], screenshot: null, preview: null, date: null, duration: null, link: null, oCounter: 0, rating100: null, stream: null, transcode: null, directOk: false },
 });
 
 it('totals scenes, written tags and the share removed by hand', () => {

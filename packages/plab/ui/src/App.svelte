@@ -18,6 +18,7 @@
   import ListView from './components/ListView.svelte';
   import VotesView from './components/VotesView.svelte';
   import WatchlistView from './components/WatchlistView.svelte';
+  import StashPlayer from './components/StashPlayer.svelte';
 
   onMount(() => {
     live.on((ev) => {
@@ -66,3 +67,4 @@
     {#key router.route.view}<ListView kind={router.route.view} />{/key}
   {/if}
 </div>
+<StashPlayer />

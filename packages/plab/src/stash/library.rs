@@ -72,7 +72,7 @@ impl LibScene {
 }
 
 const FIELDS: &str = "id title date studio { id name } performers { id name gender } tags { id name } \
-    play_count o_counter rating100 play_duration last_played_at paths { screenshot preview } files { path duration }";
+    play_count o_counter rating100 play_duration last_played_at paths { screenshot preview } files { path duration format video_codec audio_codec }";
 
 const SCENES: &[&str] = &["findScenes", "scenes"];
 
@@ -230,6 +230,37 @@ impl Stash {
                     .unwrap_or_default()
             })
             .collect())
+    }
+
+    /// Add one O to the scene (`up`) or take its latest away, at the current time; the
+    /// scene's O count after it.
+    pub async fn change_o(&self, id: &str, up: bool) -> anyhow::Result<u32> {
+        let name = if up { "sceneAddO" } else { "sceneDeleteO" };
+        let q = format!("mutation($id: ID!) {{ {name}(id: $id) {{ count }} }}");
+        self.query(&q, json!({"id": id}), &[name, "count"]).await
+    }
+
+    /// Set the scene's rating (1..=100), or clear it with None; the rating after it.
+    pub async fn set_rating(
+        &self,
+        id: &str,
+        rating100: Option<u32>,
+    ) -> anyhow::Result<Option<u32>> {
+        const Q: &str = "mutation($id: ID!, $r: Int) {
+            sceneUpdate(input: {id: $id, rating100: $r}) { rating100 } }";
+        self.query(
+            Q,
+            json!({"id": id, "r": rating100}),
+            &["sceneUpdate", "rating100"],
+        )
+        .await
+    }
+
+    /// Record a play of the scene now; its play count after it.
+    pub async fn add_play(&self, id: &str) -> anyhow::Result<u32> {
+        const Q: &str = "mutation($id: ID!) { sceneAddPlay(id: $id) { count } }";
+        self.query(Q, json!({"id": id}), &["sceneAddPlay", "count"])
+            .await
     }
 
     /// Delete each scene in `ids` from Stash with its files and generated media. A scene
@@ -529,5 +560,89 @@ mod tests {
             .await
             .unwrap_err();
         assert!(format!("{e:#}").contains("permission denied"), "{e:#}");
+    }
+
+    #[tokio::test]
+    async fn change_o_adds_and_deletes() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(body_string_contains("sceneAddO(id: $id)"))
+            .and(body_partial_json(json!({"variables": {"id": "7"}})))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"data": {"sceneAddO": {"count": 3}}})),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(body_string_contains("sceneDeleteO(id: $id)"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"data": {"sceneDeleteO": {"count": 2}}})),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        let s = stash(&server).await;
+        assert_eq!(s.change_o("7", true).await.unwrap(), 3);
+        assert_eq!(s.change_o("7", false).await.unwrap(), 2);
+    }
+
+    #[tokio::test]
+    async fn set_rating_sends_null_to_clear() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(body_string_contains("rating100: $r"))
+            .and(body_partial_json(
+                json!({"variables": {"id": "7", "r": null}}),
+            ))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"data": {"sceneUpdate": {"rating100": null}}})),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(body_partial_json(
+                json!({"variables": {"id": "7", "r": 80}}),
+            ))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"data": {"sceneUpdate": {"rating100": 80}}})),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        let s = stash(&server).await;
+        assert_eq!(s.set_rating("7", None).await.unwrap(), None);
+        assert_eq!(s.set_rating("7", Some(80)).await.unwrap(), Some(80));
+    }
+
+    #[tokio::test]
+    async fn add_play_returns_the_count() {
+        let server = MockServer::start().await;
+        Mock::given(method("POST"))
+            .and(body_string_contains("sceneAddPlay(id: $id)"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"data": {"sceneAddPlay": {"count": 5}}})),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        assert_eq!(stash(&server).await.add_play("7").await.unwrap(), 5);
+    }
+
+    #[test]
+    fn files_parse_codecs() {
+        let s: LibScene = serde_json::from_value(json!({"id": "1", "files": [
+            {"path": "/a.mkv", "duration": 1.0, "format": "matroska",
+             "video_codec": "hevc", "audio_codec": "aac"}]}))
+        .unwrap();
+        assert_eq!(s.files[0].format.as_deref(), Some("matroska"));
+        assert_eq!(s.files[0].video_codec.as_deref(), Some("hevc"));
+        assert_eq!(s.files[0].audio_codec.as_deref(), Some("aac"));
     }
 }

@@ -188,6 +188,15 @@ export interface SceneCardData {
   /** Seconds. */
   duration: number | null;
   link: string | null;
+  oCounter: number;
+  /** 1..100; null when unrated. */
+  rating100: number | null;
+  /** The file as it is, from Stash; null without a file or Stash's address. */
+  stream: string | null;
+  /** Stash's live MP4 transcode; seek by reloading with `&start=<secs>`. */
+  transcode: string | null;
+  /** The browser can play `stream` as it is. */
+  directOk: boolean;
 }
 
 export type PickAction = 'watch' | 'stream' | 'download';

@@ -36,6 +36,15 @@ pub struct VideoFile {
     pub path: String,
     #[serde(default, deserialize_with = "de::lenient_f64")]
     pub duration: Option<f64>,
+    /// Container, video and audio codec as Stash's scan read them (`mp4`, `h264`, `aac`);
+    /// asked for by the library reads only, which decide on them whether a browser can
+    /// play the file as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video_codec: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_codec: Option<String>,
 }
 
 /// A library scene (`SCENE_FIELDS`).
