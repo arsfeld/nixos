@@ -327,6 +327,7 @@ pub async fn serve(
                     monitor: crate::monitor::global().clone(),
                     prowlarr: a.prowlarr.clone(),
                     sources_file: a.cfg.sources_file.clone(),
+                    grab_rules_file: a.cfg.grab_rules_file.clone(),
                     assistant: crate::app::assistant(&a.cfg, crate::llm::OPENROUTER)?.map(Arc::new),
                     stash: Some(crate::app::stash(&a.cfg)),
                     autotag_enabled: autotag_scheduled,

@@ -6,9 +6,11 @@
 //! readable date has no signature, so it is never merged and never owned: a miss shows a
 //! duplicate, it never hides a different scene.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chrono::NaiveDate;
+
+use crate::grab::{Rule, same_scene, scene_keys};
 
 use crate::external::{DMY, GROUPS, SHORT, STOP, YMD, release_date, words};
 
@@ -141,11 +143,22 @@ pub struct DownloadTitle {
     pub title: String,
 }
 
-/// Which downloads already cover a release: by its own topic id, else by scene.
+/// One grab job download and the scene keys it was recorded under (`grab::scene_keys`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct GrabKeys {
+    pub download_id: i64,
+    pub studio: String,
+    pub keys: BTreeSet<String>,
+}
+
+/// Which downloads already cover a release: by its own topic id, else by scene, else by
+/// the grab job's keys for the release's studio.
 pub struct Owned {
     by_topic: HashMap<u64, i64>,
     /// (download id, its topic, its scene)
     sigs: Vec<(i64, Option<u64>, SceneSig)>,
+    rules: Vec<Rule>,
+    grabs: Vec<GrabKeys>,
 }
 
 impl Owned {
@@ -160,7 +173,38 @@ impl Owned {
                 sigs.push((d.id, d.topic_id, s));
             }
         }
-        Owned { by_topic, sigs }
+        Owned {
+            by_topic,
+            sigs,
+            rules: vec![],
+            grabs: vec![],
+        }
+    }
+
+    /// Also match releases to the grab job's downloads the way the grab job does: a
+    /// release one of `rules` matches is owned by a grab of that studio whose keys name
+    /// the same scene (`grab::same_scene`).
+    pub fn with_grabs(mut self, rules: Vec<Rule>, grabs: Vec<GrabKeys>) -> Owned {
+        self.rules = rules;
+        self.grabs = grabs;
+        self
+    }
+
+    /// The grab job's download of the scene `title` names, if any.
+    pub fn by_grab(&self, title: &str) -> Option<i64> {
+        self.rules
+            .iter()
+            .filter(|r| r.pattern.find(title).ok().flatten().is_some())
+            .find_map(|rule| {
+                let keys = scene_keys(rule, title);
+                if keys.is_empty() {
+                    return None;
+                }
+                self.grabs
+                    .iter()
+                    .find(|g| g.studio == rule.name && same_scene(&g.keys, &keys))
+                    .map(|g| g.download_id)
+            })
     }
 
     /// The id of a download of this release's scene: its own topic's first, then the
@@ -328,5 +372,34 @@ mod tests {
         // A re-post at another resolution still is one.
         let c = s("[NetA.com / Studio A] Ann Lee - Sunny Morning Big Red Car (03.11.2026) [720p]");
         assert!(scene(&a, &c));
+    }
+
+    #[test]
+    fn a_grab_named_without_a_day_owns_the_dated_release_of_its_scene() {
+        let rule = Rule::compile("Studio X", "studiox", r"(\[studiox\.com\]|studio x\s)").unwrap();
+        let grabbed =
+            "[StudioX.com] Mia Way - Before Night Comes [2026 г.,Feature, All Sex, 1080p]";
+        let keys = scene_keys(&rule, grabbed);
+        let owned = Owned::new(&[], &[]).with_grabs(
+            vec![rule],
+            vec![GrabKeys {
+                download_id: 7,
+                studio: "Studio X".into(),
+                keys,
+            }],
+        );
+        assert_eq!(
+            owned.by_grab("Studio X 26 11 20 Mia Way Before Night Comes TAG 480p MP4 GRP [XC]"),
+            Some(7)
+        );
+        assert_eq!(
+            owned.by_grab("Studio X 26 11 21 Ann Lee Other Scene TAG 480p MP4 GRP [XC]"),
+            None
+        );
+        // Another studio's grab never owns it.
+        assert_eq!(
+            owned.by_grab("Studio Y 26 11 20 Mia Way Before Night Comes TAG 480p"),
+            None
+        );
     }
 }

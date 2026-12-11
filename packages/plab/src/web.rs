@@ -24,7 +24,7 @@ use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tracing::info;
+use tracing::{info, warn};
 
 mod assistant_routes;
 mod autotag_routes;
@@ -64,6 +64,8 @@ pub struct WebState<B: Backends> {
     pub prowlarr: Option<Arc<Prowlarr>>,
     /// plab-sources, read per assistant search as the curated job reads it per run.
     pub sources_file: Option<PathBuf>,
+    /// The grab job's rules, so a card of a scene it grabbed shows as owned.
+    pub grab_rules_file: Option<PathBuf>,
     /// The assistant; None without an OpenRouter key (its routes answer 503).
     pub assistant: Option<Arc<crate::assistant::Assistant>>,
     /// Stash's GraphQL API, for the watchlist; None in tests that do not need it.
@@ -590,7 +592,19 @@ fn owned<B: Backends>(st: &WebState<B>) -> anyhow::Result<(Vec<String>, Owned)> 
     let noise = crate::sources::load(st.sources_file.as_deref())
         .map(|s| s.noise)
         .unwrap_or_default();
-    let owned = Owned::new(&st.db.download_titles()?, &noise);
+    // Read per request, as the grab job reads it per run; an unreadable file only loses
+    // the grab match.
+    let rules = st
+        .grab_rules_file
+        .as_deref()
+        .map(crate::grab::load_rules)
+        .transpose()
+        .unwrap_or_else(|e| {
+            warn!("grab rules unreadable, grabs matched by scene only: {e:#}");
+            None
+        })
+        .unwrap_or_default();
+    let owned = Owned::new(&st.db.download_titles()?, &noise).with_grabs(rules, st.db.grab_keys()?);
     Ok((noise, owned))
 }
 

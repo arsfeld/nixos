@@ -219,6 +219,7 @@ impl Fx {
             stream_public_url: Some("https://plab-stream.example".into()),
             prowlarr: None,
             sources_file: None,
+            grab_rules_file: None,
             assistant: None,
             stash: None,
             autotag_enabled: false,

@@ -298,6 +298,27 @@ impl Db {
         })
     }
 
+    /// The grab job's scene keys per download it made, for the owned check: a grabbed
+    /// release often names its scene without a day (`[2026 г., …]`), which `same::sig`
+    /// cannot sign, so cards are matched to it by the grab job's own keys. Grabs imported
+    /// from vault-grab have no download and are left out.
+    pub fn grab_keys(&self) -> Result<Vec<crate::same::GrabKeys>> {
+        self.with(|c| {
+            let mut stmt = c.prepare(
+                "SELECT download_id, studio, GROUP_CONCAT(scene_key, ' ') FROM grab_seen
+                 WHERE download_id IS NOT NULL GROUP BY download_id, studio ORDER BY download_id",
+            )?;
+            all(stmt.query_map([], |r| {
+                let keys: String = r.get(2)?;
+                Ok(crate::same::GrabKeys {
+                    download_id: r.get(0)?,
+                    studio: r.get(1)?,
+                    keys: keys.split(' ').map(str::to_owned).collect(),
+                })
+            })?)
+        })
+    }
+
     /// Every video download, queued or added and of any age, for the owned check
     /// (`same::Owned`).
     pub fn download_titles(&self) -> Result<Vec<crate::same::DownloadTitle>> {

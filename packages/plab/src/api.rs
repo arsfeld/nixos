@@ -251,7 +251,12 @@ pub fn list(
             }
             card.owned_by = std::iter::once(i)
                 .chain(rest())
-                .find_map(|m| owned.other_than(card.id, pool[m].topic.row.id, sigs[m].as_ref()));
+                .find_map(|m| owned.other_than(card.id, pool[m].topic.row.id, sigs[m].as_ref()))
+                .or_else(|| {
+                    std::iter::once(i)
+                        .chain(rest())
+                        .find_map(|m| owned.by_grab(&pool[m].topic.row.title))
+                });
             if let Some(d) = card.owned_by
                 && card.status.is_none()
             {
