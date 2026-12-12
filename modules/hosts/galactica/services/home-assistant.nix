@@ -62,6 +62,17 @@
         });
       };
 
+      # orjson is replaced by meteorjson in every Python package set on galactica until
+      # a fixed Home Assistant (2026.12.2+) reaches this channel; see ./_meteorjson.nix.
+      # Host-wide rather than through home-assistant's packageOverrides: custom
+      # components are built from the global set (pysignalr propagated the original
+      # orjson onto Home Assistant's path), and matter-server parses JSON too.
+      nixpkgs.overlays = [
+        (_: prev: {
+          pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [(import ./_meteorjson.nix)];
+        })
+      ];
+
       services.home-assistant = {
         enable = true;
 
