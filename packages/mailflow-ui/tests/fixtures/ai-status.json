@@ -1,0 +1,1 @@
+{"enabled":true,"provider":"openai-compatible","features":{"compose":true,"summarize":true},"reconnectRequired":false}

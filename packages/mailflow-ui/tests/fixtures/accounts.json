@@ -1,0 +1,2 @@
+[{"id":"11111111-1111-4111-8111-111111111111","name":"Personal","email_address":"alex@example.com","color":"#ff6b6b","enabled":true,"include_in_unified_inbox":true,"sort_order":0},
+ {"id":"22222222-2222-4222-8222-222222222222","name":"Work","email_address":"alex@work.example","color":"#4d96ff","enabled":true,"include_in_unified_inbox":true,"sort_order":1}]
