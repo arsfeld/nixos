@@ -65,8 +65,10 @@ not usable for a full client.
   response shapes. It calls `fetch('/api' + path)` with `credentials: 'include'` and the
   CSRF header, and throws a typed error carrying `status` and MailFlow's `error` text.
 - **Live updates:** `src/lib/live.ts` opens `wss://<host>/ws` as MailFlow's frontend does
-  (`hooks/useWebSocket.js`), handles `new_mail` and read-state events, reconnects with
-  exponential backoff, and exposes a connected flag.
+  (`hooks/useWebSocket.js`). On `new_messages`, `folder_updated`, `folder_counts`,
+  `flags_synced`, `sync_complete` and `snooze_wakeup` it triggers a debounced refetch of
+  the open list and the unread counts, rather than patching rows from event payloads. It
+  reconnects with exponential backoff and exposes a connected flag.
 - **State:** Svelte 5 runes in small modules: `session`, `mailboxes`, `messages`,
   `selection`. No state library.
 
