@@ -310,23 +310,117 @@ test('polls after the window: unknown for 120 s says to check Sent', async () =>
   expect(composers.list).toHaveLength(0);
 });
 
-test('409 counts as pending', async () => {
-  m.send.mockRejectedValue(new ApiError('This message is already being sent.', 409));
+test('409 is asked again with the same key until the held send comes back', async () => {
+  const conflict = () => new ApiError('This message is already being sent.', 409);
+  m.send.mockRejectedValueOnce(conflict()).mockRejectedValueOnce(conflict()).mockResolvedValueOnce({ ...held });
   m.sendStatus.mockResolvedValue({ status: 'sent' });
-  const known = ready();
-  known.sendKey = 'k1';
-  known.pendingId = 'p9';
-  expect(await composers.send(known)).toBeNull();
-  expect(m.send.mock.calls[0][1]).toBe('k1');
-  expect(composers.list).toHaveLength(0);
+  const c = ready();
+  const sent = composers.send(c);
+  await flush();
+  expect(m.send).toHaveBeenCalledTimes(1);
+  expect(composers.list).toEqual([c]);
   await vi.advanceTimersByTimeAsync(1000);
-  expect(m.sendStatus).toHaveBeenCalledWith('p9');
-  expect(toasts.items).toHaveLength(0);
-
-  const unknown = ready();
-  expect(await composers.send(unknown)).toBeNull();
+  expect(m.send).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(await sent).toBeNull();
+  expect(m.send).toHaveBeenCalledTimes(3);
+  expect(new Set(m.send.mock.calls.map((x) => x[1])).size).toBe(1);
   expect(composers.list).toHaveLength(0);
-  expect(texts()).toContain(UNCONFIRMED);
+  expect(texts()).toEqual(['Sending… 10s']);
+  await vi.advanceTimersByTimeAsync(9800 + 1000);
+  expect(m.sendStatus).toHaveBeenCalledWith('p1');
+  expect(texts()).not.toContain(UNCONFIRMED);
+});
+
+test('409 six times in a row says to check Sent', async () => {
+  m.send.mockRejectedValue(new ApiError('This message is already being sent.', 409));
+  const c = ready();
+  const sent = composers.send(c);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(await sent).toBeNull();
+  expect(m.send).toHaveBeenCalledTimes(6);
+  expect(composers.list).toHaveLength(0);
+  expect(texts()).toEqual([UNCONFIRMED]);
+});
+
+test('a send error never rotates the key', async () => {
+  m.send
+    .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    .mockRejectedValueOnce(new ApiError('Locked', 423))
+    .mockResolvedValueOnce({ ...held });
+  const c = ready();
+  expect(await composers.send(c)).toBeTruthy();
+  expect(await composers.send(c)).toBe('Locked');
+  expect(c.auth).toBe('locked');
+  expect(await composers.send(c)).toBeNull();
+  expect(m.send).toHaveBeenCalledTimes(3);
+  expect(new Set(m.send.mock.calls.map((x) => x[1])).size).toBe(1);
+});
+
+test('an edit during a send does not save a new copy', async () => {
+  const req = deferred<HeldSend>();
+  m.send.mockReturnValue(req.promise);
+  const c = ready(ref(77));
+  const sent = composers.send(c);
+  await flush();
+  composers.edit(c, { subject: 'Changed' });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(m.saveDraft).not.toHaveBeenCalled();
+  req.resolve({ ...held });
+  expect(await sent).toBeNull();
+  expect(m.saveDraft).not.toHaveBeenCalled();
+});
+
+test('a failed send saves the edits made during it', async () => {
+  const req = deferred<HeldSend>();
+  m.send.mockReturnValue(req.promise);
+  const c = ready(ref(77));
+  const sent = composers.send(c);
+  await flush();
+  composers.edit(c, { subject: 'Changed' });
+  await vi.advanceTimersByTimeAsync(5000);
+  req.reject(new ApiError('Bad request', 400));
+  expect(await sent).toBe('Bad request');
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(m.saveDraft).toHaveBeenCalledTimes(1);
+  expect(m.saveDraft.mock.calls[0][0]).toMatchObject({ subject: 'Changed', existingUid: 77 });
+});
+
+test('an edit during a discard does not save a new copy', async () => {
+  const del = deferred<void>();
+  m.deleteDraft.mockReturnValue(del.promise);
+  const c = ready(ref(77));
+  const gone = composers.discard(c);
+  await flush();
+  composers.edit(c, { subject: 'Changed' });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(m.saveDraft).not.toHaveBeenCalled();
+  del.resolve();
+  await gone;
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(m.saveDraft).not.toHaveBeenCalled();
+  expect(composers.list).toHaveLength(0);
+});
+
+test('undo of a send already cancelled elsewhere reopens', async () => {
+  m.send.mockResolvedValue({ ...held });
+  m.cancelSend.mockResolvedValue({ cancelled: false, status: 'cancelled' });
+  const c = ready();
+  await composers.send(c);
+  toasts.items[0].action!.run();
+  await flush();
+  expect(composers.list).toEqual([c]);
+  expect(c.error).toBeNull();
+  expect(texts()).not.toContain('Too late to undo — the message is already sending.');
+});
+
+test('a held send with no time left polls without an undo toast', async () => {
+  m.send.mockResolvedValue({ ...held, remainingMs: 0 });
+  m.sendStatus.mockResolvedValue({ status: 'sent' });
+  await composers.send(ready());
+  expect(toasts.items).toHaveLength(0);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(m.sendStatus).toHaveBeenCalledWith('p1');
 });
 
 test('startReply reuses an existing reply draft', async () => {

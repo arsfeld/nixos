@@ -25,6 +25,9 @@ const AUTOSAVE_MS = 2000;
 const POLL_DELAYS = [1000, 2000, 4000, 8000];
 const POLL_STEADY = 10_000;
 const POLL_LIMIT = 120_000;
+// A 409 is asked again with the same key, 1 s apart, this many times.
+const CONFLICT_RETRIES = 5;
+const CONFLICT_RETRY_MS = 1000;
 
 const FAILED_ATTACHMENT = 'Remove or retry the attachment that failed.';
 const LOADING_ATTACHMENT = 'Wait for the attachments to finish loading.';
@@ -54,7 +57,7 @@ export class Composer {
   dirty = $state(false);
   sending = $state(false);
 
-  // The current send attempt. Public so a test can stand in for an earlier attempt.
+  // The current send attempt: its idempotency key and, once held, the server's id for it.
   sendKey: string | null = null;
   pendingId: string | null = null;
 
@@ -62,6 +65,8 @@ export class Composer {
   inflight: Promise<void> | null = null;
   files = new Map<string, File>();
   subjectConfirmed = false;
+  // A discard or an emptied close is deleting the saved copy: no save may replace it meanwhile.
+  closing = false;
 
   constructor(draft: Draft, place: Place) {
     this.draft = draft;
@@ -188,6 +193,9 @@ class Composers {
   async saveNow(c: Composer): Promise<void> {
     this.clearTimer(c);
     await this.settled(c);
+    // While a send is in flight its request names the current copy: a new save would replace
+    // that copy and leave an orphan behind after delivery. A failed send re-arms autosave.
+    if (c.sending || c.closing) return;
     if (!this.isOpen(c) || !c.dirty || isEmpty(c.draft)) return;
     if (c.draft.attachments.some((a) => a.state !== 'ready')) return;
     const run = this.write(c);
@@ -289,7 +297,11 @@ class Composers {
     if (blocked) return blocked;
     if (isEmpty(c.draft)) {
       // Cleared by the user: its saved copy goes too. A failed delete leaves only an empty draft.
-      if (c.saved) await api.deleteDraft(plain(c.saved)).catch(() => {});
+      if (c.saved) {
+        c.closing = true;
+        await api.deleteDraft(plain(c.saved)).catch(() => {});
+        c.closing = false;
+      }
       this.remove(c);
       return null;
     }
@@ -309,12 +321,16 @@ class Composers {
     await this.settled(c);
     if (!this.isOpen(c)) return;
     if (c.saved) {
+      c.closing = true;
       try {
         await api.deleteDraft(plain(c.saved));
       } catch (e) {
         c.auth = authOf(e) ?? c.auth;
         toasts.push(messageOf(e));
+        if (c.dirty) this.schedule(c);
         return;
+      } finally {
+        c.closing = false;
       }
     }
     this.remove(c);
@@ -366,30 +382,34 @@ class Composers {
       c.sendKey ??= crypto.randomUUID();
       const req = toSendRequest(plain(c.draft), plain(c.saved));
       let res: HeldSend | { sent: true };
-      try {
-        res = await api.send(req, c.sendKey);
-      } catch (e) {
-        if (e instanceof ApiError && e.status === 409) {
-          // An earlier request with this key is still delivering the message.
-          this.remove(c);
-          if (c.pendingId) this.poll(this.watch(c, c.pendingId), 0, 0);
-          else toasts.push(UNCONFIRMED);
-          return null;
+      // The key is never rotated on an error: an earlier request with it may have been held
+      // by the server even though this one failed, and a new key would send a second copy.
+      // It changes only where the server is known to have freed it (undo, a failed send).
+      for (let conflicts = 0; ; conflicts++) {
+        try {
+          res = await api.send(req, c.sendKey);
+          break;
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 409) {
+            // An earlier request with this key is still reserving delivery. Once it has been
+            // held, the same key is answered with that held send, so ask again.
+            if (conflicts < CONFLICT_RETRIES) {
+              await new Promise((r) => setTimeout(r, CONFLICT_RETRY_MS));
+              continue;
+            }
+            this.remove(c);
+            toasts.push(UNCONFIRMED);
+            return null;
+          }
+          c.auth = authOf(e) ?? c.auth;
+          c.error = messageOf(e);
+          if (c.dirty) this.schedule(c);
+          return c.error;
         }
-        // A rejection ends the attempt (the server frees its key); a network failure may have
-        // reached the server, so a retry keeps the key.
-        if (e instanceof ApiError) c.sendKey = null;
-        c.auth = authOf(e) ?? c.auth;
-        c.error = messageOf(e);
-        if (c.dirty) this.schedule(c);
-        return c.error;
       }
       c.auth = null;
       this.remove(c);
-      if ('sent' in res) {
-        c.sendKey = null;
-        return null;
-      }
+      if ('sent' in res) return null;
       c.pendingId = res.pendingId;
       this.hold(c, res);
       return null;
@@ -405,6 +425,11 @@ class Composers {
   private hold(c: Composer, h: HeldSend) {
     const w = this.watch(c, h.pendingId);
     let remaining = Math.max(0, h.remainingMs);
+    // The window has already passed (a replayed send): nothing left to undo.
+    if (remaining <= 0) {
+      this.poll(w, 0, 0);
+      return;
+    }
     const label = () => `Sending… ${Math.ceil(remaining / 1000)}s`;
     w.toastId = toasts.push(label(), { label: 'Undo', run: () => void this.undo(w) }, remaining + 1000);
     w.tick = setInterval(() => {
@@ -475,7 +500,8 @@ class Composers {
     }
     w.undoing = false;
     if (w.done) return;
-    if (r.cancelled) {
+    // Cancelled here, or already cancelled elsewhere: either way it will not be sent.
+    if (r.cancelled || r.status === 'cancelled') {
       this.reopen(w, null);
       return;
     }
