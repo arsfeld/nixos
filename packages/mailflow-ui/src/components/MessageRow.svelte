@@ -3,8 +3,9 @@
   import { formatDate } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
 
-  let { conv, selected, opened, onclick }: {
-    conv: Conversation; selected: boolean; opened: boolean; onclick: (e: MouseEvent) => void;
+  // `reason` is Today's one line on why the conversation needs you.
+  let { conv, selected, opened, onclick, reason = '' }: {
+    conv: Conversation; selected: boolean; opened: boolean; onclick: (e: MouseEvent) => void; reason?: string;
   } = $props();
   const m = $derived(conv.latest);
 </script>
@@ -32,6 +33,7 @@
       {#if m.has_attachments}<span class="icon"><Icon name="paperclip" size={13} /></span>{/if}
       {#if conv.starred}<span class="icon star"><Icon name="starFill" size={13} /></span>{/if}
     </span>
+    {#if reason}<span class="reason">{reason}</span>{/if}
     <span class="snippet">{m.snippet ?? ''}</span>
   </span>
 </button>
@@ -53,5 +55,6 @@
   .icon { flex: none; color: var(--fg-tertiary); display: inline-flex; align-self: center; }
   .star { color: #ff9f0a; }
   .row.selected.opened .star { color: #fff; }
+  .reason { color: var(--accent); font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .snippet { color: var(--fg-secondary); font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 </style>

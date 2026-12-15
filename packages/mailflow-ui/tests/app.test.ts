@@ -15,6 +15,15 @@ vi.mock('../src/lib/api', async (orig) => {
   const real = await orig<typeof import('../src/lib/api')>();
   return {
     ...real,
+    // Today's model: the cabin thread needs a reply, the Q2 one has a deadline, the rest nothing;
+    // anything that is not a verdict prompt is the briefing.
+    aiChat: vi.fn(async (prompt: string) => {
+      if (!prompt.includes('### ')) return 'Priya is waiting on you about the cabin; the Q2 numbers are due Friday.';
+      return [...prompt.matchAll(/^### (.+)$/gm)].map(([, k]) =>
+        k === 't-cabin' ? '{"key":"t-cabin","needs":"reply","reason":"Asks who brings the kayaks"}'
+          : k === 't-q2' ? '{"key":"t-q2","needs":"deadline","reason":"Wants the Q2 numbers","due":"2026-12-18"}'
+          : `{"key":"${k}","needs":"none","reason":"FYI"}`).join('\n');
+    }),
     api: {
       me: vi.fn(async () => me.user),
       aiStatus: vi.fn(async () => ({ enabled: true })),
@@ -111,6 +120,9 @@ afterEach(async () => {
   vi.mocked(api.setCategory).mockClear();
   const { messages } = await import('../src/lib/messages.svelte');
   messages.unreadOnly = false;
+  // An archive still in its Undo window would hide its rows from the next test.
+  messages.flush();
+  await settle();
 });
 
 const settle = async () => {
@@ -407,7 +419,7 @@ test('inbox shows category tabs with counts', async () => {
   const { default: App } = await import('../src/App.svelte');
   app = mount(App, { target });
   await settle();
-  expect(tabs()).toEqual(['Primary 12573', 'Newsletters 23758', 'Automated 7399', 'Promotions 51']);
+  expect(tabs()).toEqual(['Today', 'Primary 12573', 'Newsletters 23758', 'Automated 7399', 'Promotions 51']);
   expect(target.querySelector('[data-category="primary"]')!.getAttribute('aria-pressed')).toBe('true');
 });
 
@@ -520,4 +532,63 @@ test('moving to another conversation closes the Categorize menu', async () => {
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
   await settle();
   expect(target.querySelector('[data-menu="categorize"]')).toBeNull();
+});
+
+// Today judges mail from the last 7 days of the fixtures' dates.
+const todayClock = () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-15T12:00:00Z'));
+};
+
+const openToday = async () => {
+  const { default: App } = await import('../src/App.svelte');
+  app = mount(App, { target });
+  await settle();
+  (target.querySelector('[data-category="today"]') as HTMLElement).click();
+  for (let i = 0; i < 5; i++) await settle();
+};
+
+test('no Today tab when AI is off', async () => {
+  const { api } = await import('../src/lib/api');
+  vi.mocked(api.aiStatus).mockResolvedValueOnce({ enabled: false });
+  const { default: App } = await import('../src/App.svelte');
+  app = mount(App, { target });
+  await settle();
+  expect(tabs()[0]).toBe('Primary 12573');
+  const { session } = await import('../src/lib/session.svelte');
+  session.aiEnabled = true;
+});
+
+test('Today tab shows the briefing, groups and reasons', async () => {
+  todayClock();
+  try {
+    await openToday();
+    expect(target.querySelector('[data-category="today"]')!.getAttribute('aria-pressed')).toBe('true');
+    expect(tabs()[0]).toBe('Today 2');
+    expect(target.querySelector('[data-today-briefing]')!.textContent).toContain('Priya is waiting on you');
+    expect([...target.querySelectorAll('[data-today-group]')].map((h) => h.textContent!.trim())).toEqual(['Reply', 'Deadline']);
+    const rows = [...target.querySelectorAll('[data-conversation]')];
+    expect(rows.map((r) => r.getAttribute('data-conversation'))).toEqual(['t-cabin', 't-q2']);
+    expect(rows[0].textContent).toContain('Asks who brings the kayaks');
+    expect(rows[1].textContent).toContain('Due Fri 18 Dec · Wants the Q2 numbers');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+// Last of the Today tests: Done is kept for the session (in memory under jsdom).
+test('y marks the opened Today item done', async () => {
+  todayClock();
+  try {
+    await openToday();
+    (target.querySelector('[data-conversation="t-cabin"]') as HTMLElement).click();
+    await settle();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'y' }));
+    await settle();
+    expect([...target.querySelectorAll('[data-conversation]')].map((r) => r.getAttribute('data-conversation'))).toEqual(['t-q2']);
+    const { toasts } = await import('../src/lib/toasts.svelte');
+    expect(toasts.items.at(-1)?.text).toBe('Marked done');
+  } finally {
+    vi.useRealTimers();
+  }
 });

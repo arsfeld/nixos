@@ -9,6 +9,11 @@
   import MessageRow from './MessageRow.svelte';
   import SearchField from './SearchField.svelte';
   import CategoryTabs from './CategoryTabs.svelte';
+  import TodayHeader from './TodayHeader.svelte';
+  import { today } from '../lib/today.svelte';
+  import type { Needs } from '../lib/triage';
+
+  const GROUP: Record<Needs, string> = { reply: 'Reply', todo: 'To do', deadline: 'Deadline', none: '' };
 
   const title = $derived.by(() => {
     if (messages.query) return 'Search';
@@ -49,15 +54,22 @@
   <SearchField />
   <CategoryTabs />
   <div class="rows" onscroll={scroll}>
-    {#each messages.conversations as conv (conv.key)}
+    {#if messages.mailbox.today}<TodayHeader />{/if}
+    {#each messages.conversations as conv, i (conv.key)}
+      {#if messages.mailbox.today && (i === 0 || today.needs(messages.conversations[i - 1]) !== today.needs(conv))}
+        <h2 class="group" data-today-group>{GROUP[today.needs(conv)]}</h2>
+      {/if}
       <MessageRow
+        reason={messages.mailbox.today ? today.reason(conv.key) : ''}
         {conv}
         selected={selection.selected.has(conv.key)}
         opened={selection.opened === conv.key}
         onclick={(e) => click(conv.key, e)}
       />
     {:else}
-      {#if !messages.loading}<p class="empty">{messages.query ? 'No results' : messages.unreadOnly ? 'No unread messages' : 'No messages'}</p>{/if}
+      {#if messages.mailbox.today}
+        {#if !messages.loading && !today.progress}<p class="empty">Nothing needs you<br /><span class="sub">{today.judged} conversations read</span></p>{/if}
+      {:else if !messages.loading}<p class="empty">{messages.query ? 'No results' : messages.unreadOnly ? 'No unread messages' : 'No messages'}</p>{/if}
     {/each}
     {#if messages.loading && messages.conversations.length}<p class="more">Loading…</p>{/if}
   </div>
@@ -74,6 +86,8 @@
   .compose:hover { background: var(--bg-hover); }
   .heading p { color: var(--fg-secondary); font-size: 12px; min-height: 15px; }
   .rows { flex: 1; overflow-y: auto; border-top: 1px solid var(--separator); }
+  .group { margin: 0; padding: 14px 16px 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; color: var(--fg-secondary); border-bottom: 1px solid var(--separator); }
+  .sub { font-size: 12px; }
   .empty, .more { padding: 40px 16px; text-align: center; color: var(--fg-tertiary); }
   .more { padding: 14px; }
   @media (max-width: 899px) { .back { display: inline-flex; } }

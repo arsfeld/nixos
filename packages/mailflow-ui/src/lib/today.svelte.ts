@@ -80,9 +80,14 @@ export class TodayStore {
     return this.window(this.rows()).filter((c) => this.verdicts.get(c.key)?.latestId === c.latest.id).length;
   }
 
+  // The row's reason line; a deadline leads with its date ("Due Fri 18 Dec · …").
   reason(key: string): string {
     const c = this.deps.messages.conversations.find((x) => x.key === key);
-    return c && needsOf(c, this.verdicts) !== 'none' ? this.verdicts.get(key)!.reason : '';
+    if (!c || needsOf(c, this.verdicts) === 'none') return '';
+    const v = this.verdicts.get(key)!;
+    if (!v.due) return v.reason;
+    const day = new Date(`${v.due}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+    return `Due ${day} · ${v.reason}`;
   }
 
   needs(conv: Conversation): Needs {

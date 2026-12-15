@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { archive, categorize, moveTo, remove, snoozePresets, snoozeUntil, targetKeys, toggleStar, toggleUnread } from '../lib/actions';
+  import { archive, categorize, markDone, moveTo, remove, snoozePresets, snoozeUntil, targetKeys, toggleStar, toggleUnread } from '../lib/actions';
   import { categoryLabel, senderChoices, visibleTabs } from '../lib/categories';
   import { startReply } from '../lib/composer.svelte';
   import { folderLabel, mailboxes } from '../lib/mailboxes.svelte';
@@ -73,6 +73,7 @@
 <div class="toolbar">
   <button class="tb back" onclick={() => (ui.view = 'list')} aria-label="Back"><Icon name="back" /></button>
   <div class="group">
+    {#if messages.mailbox.today}<button class="tb" onclick={markDone} aria-label="Done" title="Done (y)"><Icon name="check" /></button>{/if}
     <button class="tb" onclick={archive} title="Archive (e)"><Icon name="archive" /></button>
     <button class="tb" onclick={remove} title="Delete (#)"><Icon name="trash" /></button>
     <div class="anchor">

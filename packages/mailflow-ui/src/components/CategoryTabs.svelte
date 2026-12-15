@@ -5,6 +5,8 @@
   import { mailboxes } from '../lib/mailboxes.svelte';
   import { messages } from '../lib/messages.svelte';
   import { selection } from '../lib/selection.svelte';
+  import { session } from '../lib/session.svelte';
+  import { today } from '../lib/today.svelte';
   import type { Category } from '../lib/types';
   import { ui } from '../lib/ui.svelte';
 
@@ -15,15 +17,26 @@
     ui.view = 'list';
     void messages.showCategory(c);
   }
+
+  function showToday() {
+    selection.clear();
+    ui.view = 'list';
+    void today.open();
+  }
 </script>
 
 {#if !messages.query}
   <div class="bar">
     {#if messages.inbox}
       <div class="tabs" role="group" aria-label="Categories">
+        {#if session.aiEnabled}
+          <button data-category="today" aria-pressed={!!messages.mailbox.today} onclick={showToday}>
+            Today{#if today.count}{' '}<span class="count">{today.count}</span>{/if}
+          </button>
+        {/if}
         {#each tabs as c (c)}
           {@const unread = mailboxes.categoryCounts.counts[c] ?? 0}
-          <button data-category={c} aria-pressed={messages.mailbox.category === c} onclick={() => show(c)}>
+          <button data-category={c} aria-pressed={!messages.mailbox.today && messages.mailbox.category === c} onclick={() => show(c)}>
             {categoryLabel(c)}{#if unread}{' '}<span class="count">{unread}</span>{/if}
           </button>
         {/each}

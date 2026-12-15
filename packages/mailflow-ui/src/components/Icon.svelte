@@ -1,6 +1,6 @@
 <script lang="ts">
   // A handful of 20px stroke icons (SF Symbols-like), drawn inline.
-  type Name = 'archive' | 'trash' | 'star' | 'starFill' | 'unread' | 'folder' | 'clock' | 'reply' | 'forward' | 'sparkles' | 'inbox' | 'search' | 'back' | 'paperclip' | 'tray' | 'close' | 'photo' | 'compose' | 'replyAll';
+  type Name = 'archive' | 'trash' | 'star' | 'starFill' | 'unread' | 'folder' | 'clock' | 'reply' | 'forward' | 'sparkles' | 'inbox' | 'search' | 'back' | 'paperclip' | 'tray' | 'close' | 'photo' | 'compose' | 'replyAll' | 'check';
   let { name, size = 18 }: { name: Name; size?: number } = $props();
   const paths: Record<Name, string> = {
     archive: 'M3 5h14v3H3zM4.5 8v8.5h11V8M8 11h4',
@@ -13,6 +13,7 @@
     reply: 'M8 5L3.5 9.5 8 14M3.5 9.5H12a4.5 4.5 0 014.5 4.5v1',
     forward: 'M12 5l4.5 4.5L12 14M16.5 9.5H8a4.5 4.5 0 00-4.5 4.5v1',
     sparkles: 'M9 3l1.4 3.6L14 8l-3.6 1.4L9 13l-1.4-3.6L4 8l3.6-1.4zM15 12l.7 1.8 1.8.7-1.8.7L15 17l-.7-1.8-1.8-.7 1.8-.7z',
+    check: 'M4 10.5l4 4 8-9',
     inbox: 'M3 11l2-6h10l2 6v5H3zM3 11h4l1 2h4l1-2h4',
     search: 'M8.5 3.5a5 5 0 110 10 5 5 0 010-10zM12.2 12.2L16.5 16.5',
     back: 'M12.5 4l-6 6 6 6',

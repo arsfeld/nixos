@@ -67,6 +67,23 @@ const richBody = {
 <blockquote>On Sunday, Noah Kim wrote:<br>Itinerary ideas, grocery list, and a weather note for the weekend.</blockquote>`,
 };
 
+// Today's model: verdicts by subject, one line per conversation of the prompt.
+const due = new Date(now + 3 * 86_400_000).toISOString().slice(0, 10);
+const VERDICTS: [string, string][] = [
+  ['cabin', '"needs":"reply","reason":"Asks who brings the kayaks and about Saturday groceries"'],
+  ['Dinner Saturday', '"needs":"reply","reason":"Asks whether 7pm Saturday works for you two"'],
+  ['release notes', '"needs":"todo","reason":"Wants your review of the 0.5.0 release notes"'],
+  ['Client notes', `"needs":"deadline","reason":"Billing questions to answer before the follow-up","due":"${due}"`],
+];
+function mockVerdicts(prompt: string) {
+  return prompt.split('\n### ').slice(1).map((block) => {
+    const key = block.split('\n')[0];
+    const subject = /^Subject: (.*)$/m.exec(block)?.[1] ?? '';
+    const v = VERDICTS.find(([s]) => subject.includes(s))?.[1] ?? '"needs":"none","reason":"Nothing to do"';
+    return `{"key":"${key}",${v}}`;
+  }).join('\n');
+}
+
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
 
 function sse(text: string) {
@@ -147,6 +164,11 @@ export function installMock() {
     if (path === '/search') {
       const q = (url.searchParams.get('q') ?? '').toLowerCase();
       return json({ messages: rows.filter((m) => `${m.subject} ${m.from_name} ${m.snippet}`.toLowerCase().includes(q)) });
+    }
+    if (path === '/ai/chat') {
+      const content: string = JSON.parse(init!.body as string).messages[0].content;
+      if (content.includes('\n### ')) return sse(mockVerdicts(content));
+      if (content.startsWith('Today is')) return sse('Priya and Marcus are both waiting on you: the cabin plans and Saturday dinner. Elena\'s billing questions need an answer by Friday, and the 0.5.0 release notes are ready for your review.');
     }
     if (path === '/ai/chat') return sse('Priya is in for the cabin weekend and attached a map of the drive (about 2.5 hours, leaving before 9). Still to decide: who brings kayaks, Saturday groceries (she offers to cook), and whether Noah\'s friends join Sunday. Check-in is at 4pm.');
     if (path === '/mail/messages/bulk-read' || path === '/mail/messages/bulk-star') {

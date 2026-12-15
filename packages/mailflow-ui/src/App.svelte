@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { archive, openConversation, remove, step, toggleStar, toggleUnread } from './lib/actions';
+  import { archive, markDone, openConversation, remove, step, toggleStar, toggleUnread } from './lib/actions';
   import { composers, startNew, startReply } from './lib/composer.svelte';
   import { keyToAction } from './lib/keys';
   import { startLive } from './lib/live';
@@ -60,6 +60,7 @@
       case 'toggleUnread': return toggleUnread();
       case 'search': ui.searchFocus++; return;
       case 'categorize': ui.categorizeMenu++; return;
+      case 'done': return markDone();
       case 'open': {
         const key = [...selection.selected][0] ?? messages.conversations[0]?.key;
         if (key) openConversation(key);

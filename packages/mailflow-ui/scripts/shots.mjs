@@ -90,6 +90,27 @@ try {
     await page.screenshot({ path: `${out}/desktop-categorize.png` });
     await page.close();
   }
+  // Today: the briefing and what needs you, with a conversation open, in both schemes.
+  for (const scheme of ['light', 'dark']) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: scheme });
+    await page.goto(url);
+    await page.locator('[data-category="today"]').click();
+    await page.waitForSelector('[data-today-briefing]');
+    await page.waitForTimeout(2500);
+    await page.locator('[data-conversation="t-cabin"]').click();
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: `${out}/desktop-today-${scheme}.png` });
+    await page.close();
+  }
+  {
+    const page = await browser.newPage({ ...devices['iPhone 14'] });
+    await page.goto(url);
+    await page.locator('[data-category="today"]').click();
+    await page.waitForSelector('[data-today-briefing]');
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: `${out}/phone-today.png` });
+    await page.close();
+  }
   const phone = await browser.newPage({ ...devices['iPhone 14'] });
   await phone.goto(url);
   await phone.waitForSelector('[data-conversation]');

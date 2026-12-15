@@ -3,6 +3,7 @@ import { openSavedDraft } from './composer.svelte';
 import { senderChoices } from './categories';
 import type { Category } from './types';
 import { mailboxes } from './mailboxes.svelte';
+import { today } from './today.svelte';
 import { messages } from './messages.svelte';
 import { selection } from './selection.svelte';
 import { ui } from './ui.svelte';
@@ -75,6 +76,10 @@ function removeAndAdvance(keys: string[], act: (keys: string[]) => unknown) {
 }
 
 export const archive = () => removeAndAdvance(targetKeys(), (k) => messages.archive(k));
+// Today only: hides the conversations from Today; the mail stays where it is.
+export const markDone = () => {
+  if (messages.mailbox.today) removeAndAdvance(targetKeys(), (k) => today.done(k));
+};
 export const remove = () => removeAndAdvance(targetKeys(), (k) => messages.remove(k));
 export const moveTo = (folder: string) => removeAndAdvance(targetKeys(), (k) => messages.move(k, folder));
 // Into another category: these conversations alone, or always for their sender or its domain

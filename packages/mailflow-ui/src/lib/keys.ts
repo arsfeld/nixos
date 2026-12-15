@@ -2,12 +2,12 @@
 
 export type Action =
   | 'next' | 'prev' | 'archive' | 'delete' | 'star' | 'toggleUnread' | 'search' | 'open' | 'back'
-  | 'compose' | 'reply' | 'replyAll' | 'forward' | 'categorize';
+  | 'compose' | 'reply' | 'replyAll' | 'forward' | 'categorize' | 'done';
 
 // The arrows step through the list like j/k (preventDefault in App stops them scrolling the pane).
 const KEYS: Record<string, Action> = {
   j: 'next', k: 'prev', ArrowDown: 'next', ArrowUp: 'prev', e: 'archive', '#': 'delete', s: 'star', u: 'toggleUnread', '/': 'search', Enter: 'open', Escape: 'back',
-  c: 'compose', r: 'reply', a: 'replyAll', f: 'forward', l: 'categorize',
+  c: 'compose', r: 'reply', a: 'replyAll', f: 'forward', l: 'categorize', y: 'done',
 };
 
 function typing(target: EventTarget | null) {
