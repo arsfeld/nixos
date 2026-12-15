@@ -59,6 +59,16 @@ export interface Message {
   is_read: boolean;
   is_starred: boolean;
   has_attachments: boolean;
+  // Inbox mail only; null is Primary.
+  category?: Category | null;
+}
+
+// MailFlow's categories of Inbox mail (backend/src/routes/mail.js VALID_CATEGORIES).
+export type Category = 'primary' | 'newsletter' | 'promotion' | 'automated' | 'social';
+
+export interface CategoryCounts {
+  counts: Partial<Record<Category, number>>;
+  totals: Partial<Record<Category, number>>;
 }
 
 export interface Attachment {

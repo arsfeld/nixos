@@ -12,7 +12,7 @@ import detail from '../tests/fixtures/message-detail.json';
 import type { Message } from './lib/types';
 
 const [A1, A2] = accounts.map((a) => a.id);
-const base = unified.messages[0];
+const base = unified.messages[0] as Message;
 const sample: [string, string, string, string, string, boolean, boolean, string][] = [
   // account, from, email, subject, snippet, read, attachment, hours ago
   [A2, 'Iris Gomez', 'iris@work.example', 'Three new contributors joined this week', 'Contributor update with three intros, timezone coverage and who to pair with', true, false, '5'],

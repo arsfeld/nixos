@@ -5,6 +5,8 @@
 // X-Requested-With header satisfies MailFlow's CSRF guard (backend/src/middleware/csrfGuard.js).
 
 import type {
+  Category,
+  CategoryCounts,
   Account, Address, Alias, Body, Contact, DraftRequest, Folder, HeldSend, Me, Message, MessageDetail,
   SavedRef, SendRequest, SendStatus, UnreadCounts,
 } from './types';
@@ -111,6 +113,9 @@ export interface ListParams {
   folder?: string;
   offset?: number;
   limit?: number;
+  // Inbox only; MailFlow's `primary` also matches mail with no category.
+  category?: Category;
+  unreadOnly?: boolean;
 }
 
 export const api = {
@@ -128,6 +133,8 @@ export const api = {
       folder: p.folder ?? 'INBOX',
       limit: p.limit ?? 50,
       offset: p.offset ?? 0,
+      category: p.category,
+      unreadOnly: p.unreadOnly,
     })),
   // The id goes in the query: Message-IDs can contain slashes.
   thread: async (threadId: string, opts: { folder?: string; unified?: boolean }) =>
@@ -136,6 +143,21 @@ export const api = {
   body: (id: string, remoteImages = false, opts: RequestOpts = {}) =>
     request<Body>('GET', `/mail/messages/${encodeURIComponent(id)}/body${remoteImages ? '?remoteImages=1' : ''}`, undefined, opts),
   unreadCounts: () => request<UnreadCounts>('GET', '/mail/unread-counts'),
+  // Unread (`counts`) and all (`totals`) Inbox mail per category, unset counted as primary.
+  categoryCounts: async (accountId?: string): Promise<CategoryCounts> => {
+    const r = await request<Partial<CategoryCounts>>('GET', '/mail/category-counts?' + qs({ accountId }));
+    return { counts: r.counts ?? {}, totals: r.totals ?? {} };
+  },
+  setCategory: async (id: string, category: Category): Promise<void> => {
+    await request('PATCH', `/mail/messages/${encodeURIComponent(id)}/category`, { category });
+  },
+  // Saves (or updates) an all-account MailFlow rule for the message's sender or its domain and
+  // re-sorts that sender's existing Inbox mail. `value` is the address or `@domain`; `updated`
+  // how many messages moved.
+  senderCategory: async (messageId: string, scope: 'sender' | 'domain', category: Category) => {
+    const r = await request<{ value: string; updated: number }>('POST', '/rules/sender-category', { messageId, scope, category });
+    return { value: r.value, updated: r.updated };
+  },
   search: async (q: string, accountId?: string) =>
     (await request<{ messages: Message[] }>('GET', '/search?' + qs({ q, accountId }))).messages,
 

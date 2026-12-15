@@ -5,6 +5,8 @@ import replyNone from './fixtures/reply-draft-none.json';
 import replyOpen from './fixtures/reply-draft-open.json';
 import contacts from './fixtures/contacts.json';
 import { api, ApiError, NO_REDIRECT, SUMMARIZE_PROMPT, setAuthHandlers, setNavigationGuard, streamSummary } from '../src/lib/api';
+import categoryCountsFixture from './fixtures/category-counts.json';
+import senderCategoryFixture from './fixtures/sender-category.json';
 
 type Call = { url: string; init: RequestInit };
 let calls: Call[];
@@ -297,5 +299,45 @@ describe('compose endpoints', () => {
     const err = await api.attachmentBase64('m1', '2').catch((e) => e);
     expect(err).toBeInstanceOf(ApiError);
     expect(unauthorized).not.toHaveBeenCalled();
+  });
+});
+
+describe('categories', () => {
+  test('list sends category and unreadOnly', async () => {
+    stubFetch(() => respond(200, { messages: [], total: 0 }));
+    await api.messages({ category: 'newsletter', unreadOnly: true });
+    await api.messages({ unreadOnly: false });
+    expect(query(calls[0].url)).toEqual({
+      path: '/api/mail/messages',
+      params: { folder: 'INBOX', limit: '50', offset: '0', category: 'newsletter', unreadOnly: 'true' },
+    });
+    expect(query(calls[1].url).params).not.toHaveProperty('unreadOnly');
+  });
+
+  test('category counts, scoped and parsed', async () => {
+    stubFetch(() => respond(200, categoryCountsFixture));
+    expect(await api.categoryCounts('acc-1')).toEqual(categoryCountsFixture);
+    expect(query(calls[0].url)).toEqual({ path: '/api/mail/category-counts', params: { accountId: 'acc-1' } });
+    await api.categoryCounts();
+    expect(query(calls[1].url)).toEqual({ path: '/api/mail/category-counts', params: {} });
+    stubFetch(() => respond(200, { counts: {} }));
+    expect(await api.categoryCounts()).toEqual({ counts: {}, totals: {} });
+  });
+
+  test('setCategory patches one message', async () => {
+    stubFetch(() => respond(200, { ok: true, category: 'automated' }));
+    await api.setCategory('aaaaaaaa-0000-4000-8000-000000000001', 'automated');
+    expect(calls[0].url).toBe('/api/mail/messages/aaaaaaaa-0000-4000-8000-000000000001/category');
+    expect(calls[0].init.method).toBe('PATCH');
+    expect(JSON.parse(calls[0].init.body as string)).toEqual({ category: 'automated' });
+  });
+
+  test('senderCategory posts and returns value and updated', async () => {
+    stubFetch(() => respond(200, senderCategoryFixture));
+    const r = await api.senderCategory('aaaaaaaa-0000-4000-8000-000000000001', 'domain', 'newsletter');
+    expect(calls[0].url).toBe('/api/rules/sender-category');
+    expect(calls[0].init.method).toBe('POST');
+    expect(JSON.parse(calls[0].init.body as string)).toEqual({ messageId: 'aaaaaaaa-0000-4000-8000-000000000001', scope: 'domain', category: 'newsletter' });
+    expect(r).toEqual({ value: '@news.example', updated: 312 });
   });
 });
