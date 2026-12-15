@@ -41,8 +41,20 @@ export function setAuthHandlers(h: Partial<AuthHandlers>) {
   redirecting = false;
 }
 
+// While `active` says so (a composer is open, or a held send is being watched), a 401 from any
+// call, the reading path included, does not navigate away: `held` is called instead, so the
+// composer can show its sign-in banner. A later 401 with nothing open redirects as usual.
+type NavigationGuard = { active: () => boolean; held: () => void };
+let guard: NavigationGuard | null = null;
+
+export function setNavigationGuard(g: NavigationGuard | null) {
+  guard = g;
+}
+
 function refused(status: number) {
-  if (status === 401) {
+  if (status === 401 && guard?.active()) {
+    guard.held();
+  } else if (status === 401) {
     // Concurrent calls all fail at once when the session expires: redirect once.
     if (!redirecting) {
       redirecting = true;
@@ -53,7 +65,7 @@ function refused(status: number) {
   }
 }
 
-interface RequestOpts {
+export interface RequestOpts {
   // false: a 401 or 423 throws ApiError without calling the auth handlers. The composer uses
   // this so an expired session never navigates away from an unsent message.
   authRedirect?: boolean;
@@ -92,7 +104,7 @@ function qs(params: Record<string, string | number | boolean | undefined>) {
   return s.toString();
 }
 
-const NO_REDIRECT: RequestOpts = { authRedirect: false };
+export const NO_REDIRECT: RequestOpts = { authRedirect: false };
 
 export interface ListParams {
   accountId?: string;
@@ -107,7 +119,7 @@ export const api = {
     const s = await request<{ enabled?: boolean; features?: { summarize?: boolean } }>('GET', '/ai/status');
     return { enabled: !!s.enabled && !!s.features?.summarize };
   },
-  accounts: () => request<Account[]>('GET', '/accounts'),
+  accounts: (opts: RequestOpts = {}) => request<Account[]>('GET', '/accounts', undefined, opts),
   folders: (accountId: string) => request<Folder[]>('GET', `/accounts/${encodeURIComponent(accountId)}/folders`),
   // No accountId is the unified inbox (MailFlow's resolveAccountScope).
   messages: (p: ListParams) =>
@@ -120,8 +132,9 @@ export const api = {
   // The id goes in the query: Message-IDs can contain slashes.
   thread: async (threadId: string, opts: { folder?: string; unified?: boolean }) =>
     (await request<{ messages: Message[] }>('GET', '/mail/thread?' + qs({ id: threadId, folder: opts.folder, unified: opts.unified }))).messages,
-  body: (id: string, remoteImages = false) =>
-    request<Body>('GET', `/mail/messages/${encodeURIComponent(id)}/body${remoteImages ? '?remoteImages=1' : ''}`),
+  // The composer passes NO_REDIRECT: an expired session must not navigate away from a reply.
+  body: (id: string, remoteImages = false, opts: RequestOpts = {}) =>
+    request<Body>('GET', `/mail/messages/${encodeURIComponent(id)}/body${remoteImages ? '?remoteImages=1' : ''}`, undefined, opts),
   unreadCounts: () => request<UnreadCounts>('GET', '/mail/unread-counts'),
   search: async (q: string, accountId?: string) =>
     (await request<{ messages: Message[] }>('GET', '/search?' + qs({ q, accountId }))).messages,

@@ -35,12 +35,18 @@ export interface Draft {
   subject: string;
   html: string;
   quoteHtml: string | null;
+  // The From identity's signature as the composer shows it; null when it has none (or has it
+  // switched off in MailFlow). The server ignores signature_enabled and appends the stored
+  // signature unless told otherwise, so null is sent as editedSignature: null.
+  signature: string | null;
   signatureOn: boolean;
   // A reopened draft: signature and quote are already inside html.
   merged: boolean;
   inReplyTo: string | null;
   references: string | null;
   attachments: Attach[];
+  // The account's automatic Cc and Bcc; null where none apply (a reopened draft).
+  auto: Auto | null;
 }
 
 export interface Identity {
@@ -187,8 +193,9 @@ export function referencesOf(m: MessageDetail): string | null {
 const escapeHtml = (v: unknown) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
+// An empty html ("") falls back to the text: loading "" would autosave over the text part.
 const bodyHtml = (body: Body) =>
-  body.html ?? (body.text ? escapeHtml(body.text).replace(/\r?\n/g, '<br>') : '');
+  body.html || (body.text ? escapeHtml(body.text).replace(/\r?\n/g, '<br>') : '');
 
 const formatDate = (iso: string) => {
   const d = new Date(iso);
@@ -214,6 +221,49 @@ export function buildQuote(kind: 'reply' | 'replyAll' | 'forward', m: MessageDet
   return `On ${escapeHtml(date)}, ${escapeHtml(from)} wrote:<blockquote type="cite">${content}</blockquote>`;
 }
 
+// The quote as plain text for the message's text/plain part, as MailFlow's
+// composeFromMessage.js builds it: blockquoted lines get "> " (per level), the rest is as read.
+const BLOCK = new Set([
+  'ADDRESS', 'ARTICLE', 'BLOCKQUOTE', 'DIV', 'DL', 'DT', 'DD', 'FOOTER', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HEADER',
+  'HR', 'LI', 'OL', 'P', 'PRE', 'SECTION', 'TABLE', 'TR', 'UL',
+]);
+const SKIPPED = new Set(['HEAD', 'SCRIPT', 'STYLE', 'TEMPLATE', 'TITLE']);
+
+function tidy(text: string): string {
+  return text
+    .split('\n')
+    .map((l) => l.replace(/^[ \t]+|[ \t]+$/g, ''))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/^\n+|\n+$/g, '');
+}
+
+function textOf(node: Node, pre = false): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const t = node.textContent ?? '';
+    return pre ? t : t.replace(/\s+/g, ' ');
+  }
+  if (!(node instanceof Element)) return '';
+  const tag = node.tagName;
+  if (SKIPPED.has(tag)) return '';
+  if (tag === 'BR') return '\n';
+  const inner = [...node.childNodes].map((n) => textOf(n, pre || tag === 'PRE')).join('');
+  if (tag === 'BLOCKQUOTE') {
+    const quoted = tidy(inner)
+      .split('\n')
+      .map((l) => (l ? `> ${l}` : '>'))
+      .join('\n');
+    return `\n${quoted}\n`;
+  }
+  if (tag === 'TD' || tag === 'TH') return `${inner} `;
+  return BLOCK.has(tag) ? `\n${inner}\n` : inner;
+}
+
+export function quoteText(html: string): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return tidy(textOf(doc.body));
+}
+
 export function signatureFor(id: Identity, aliasId: string | null): string | null {
   if (!id.account.signature_enabled) return null;
   const alias = aliasId ? id.aliases.find((a) => a.id === aliasId) : undefined;
@@ -232,8 +282,9 @@ const carried = (m: MessageDetail, body: Body): Attach[] =>
     source: { messageId: m.id, part: a.part },
   }));
 
-export function newDraft(accountId: string): Draft {
-  return {
+// Without an identity (not yet known) the draft carries no signature, so none is sent.
+export function newDraft(accountId: string, id?: Identity): Draft {
+  const d: Draft = {
     kind: 'new',
     accountId,
     aliasId: null,
@@ -243,12 +294,26 @@ export function newDraft(accountId: string): Draft {
     subject: '',
     html: '',
     quoteHtml: null,
-    signatureOn: true,
+    signature: null,
+    signatureOn: false,
     merged: false,
     inReplyTo: null,
     references: null,
     attachments: [],
+    auto: null,
   };
+  if (id) withIdentity(d, id);
+  return d;
+}
+
+// Signature and automatic Cc/Bcc of a freshly opened draft's From identity.
+function withIdentity(d: Draft, id: Identity) {
+  d.signature = signatureFor(id, d.aliasId);
+  d.signatureOn = id.account.signature_enabled;
+  const r = openAuto(d, id.account);
+  d.cc = r.cc;
+  d.bcc = r.bcc;
+  d.auto = r.auto;
 }
 
 export function fromMessage(
@@ -260,25 +325,28 @@ export function fromMessage(
   const base = newDraft(m.account_id);
   base.kind = kind;
   base.quoteHtml = buildQuote(kind, m, body);
-  base.signatureOn = id.account.signature_enabled;
+  // From is the identity the message was addressed to, for every opening.
+  base.aliasId = pickAlias(m, id.aliases);
   if (kind === 'forward') {
     base.subject = prefixSubject('Fwd', m.subject);
     base.attachments = carried(m, body);
-    return base;
+  } else {
+    const r = replyRecipients(m, ownedAddresses(id), kind === 'replyAll');
+    base.to = r.to;
+    base.cc = r.cc;
+    base.subject = prefixSubject('Re', m.subject);
+    base.inReplyTo = m.message_id;
+    base.references = referencesOf(m);
   }
-  const r = replyRecipients(m, ownedAddresses(id), kind === 'replyAll');
-  base.to = r.to;
-  base.cc = r.cc;
-  base.subject = prefixSubject('Re', m.subject);
-  base.aliasId = pickAlias(m, id.aliases);
-  base.inReplyTo = m.message_id;
-  base.references = referencesOf(m);
+  withIdentity(base, id);
   return base;
 }
 
-export function fromSavedDraft(m: MessageDetail, body: Body, bcc: Address[]): Draft {
+// A saved draft's From is the alias whose address it was written from, else the account.
+export function fromSavedDraft(m: MessageDetail, body: Body, bcc: Address[], aliases: Alias[] = []): Draft {
   const d = newDraft(m.account_id);
   d.kind = 'draft';
+  d.aliasId = aliases.find((a) => a.account_id === m.account_id && key(a.email) === key(m.from_email))?.id ?? null;
   d.to = real(m.to_addresses).map(formatAddress);
   d.cc = real(m.cc_addresses).map(formatAddress);
   d.bcc = real(bcc).map(formatAddress);
@@ -290,6 +358,79 @@ export function fromSavedDraft(m: MessageDetail, body: Body, bcc: Address[]): Dr
   d.references = m.thread_references;
   d.attachments = carried(m, body);
   return d;
+}
+
+// ---- automatic Cc and Bcc ----
+// A port of MailFlow's frontend/src/utils/autoRecipients.js (#491). The server never adds an
+// account's auto_cc_addresses/auto_bcc_addresses: the composer adds them as ordinary chips the
+// user can remove. A From switch takes out only what the old account placed; an address the user
+// removed is never added again. Sets are kept as arrays so a draft stays plain data.
+
+export interface Auto {
+  lists: { cc: string[]; bcc: string[] };
+  placed: { cc: string[]; bcc: string[] };
+  present: string[];
+  suppressed: string[];
+}
+
+type Fields = Pick<Draft, 'to' | 'cc' | 'bcc'>;
+
+export function autoListsOf(account: Account | null | undefined): Auto['lists'] {
+  const list = (v: unknown) =>
+    (Array.isArray(v) ? v : [])
+      .filter((a): a is string => typeof a === 'string')
+      .map((a) => a.trim())
+      .filter(Boolean);
+  return { cc: list(account?.auto_cc_addresses), bcc: list(account?.auto_bcc_addresses) };
+}
+
+const addressesIn = (f: Fields) => new Set([...f.to, ...f.cc, ...f.bcc].map(emailOf));
+
+function addAuto(f: Fields, lists: Auto['lists'], suppressed: Set<string>) {
+  const seen = addressesIn(f);
+  const placed = { cc: [] as string[], bcc: [] as string[] };
+  const append = (chips: string[], list: string[], into: string[]) => {
+    const added: string[] = [];
+    for (const address of list) {
+      const k = emailOf(address);
+      if (!k || seen.has(k) || suppressed.has(k)) continue;
+      seen.add(k);
+      into.push(k);
+      added.push(address);
+    }
+    return added.length ? [...chips, ...added] : chips;
+  };
+  return { cc: append(f.cc, lists.cc, placed.cc), bcc: append(f.bcc, lists.bcc, placed.bcc), placed };
+}
+
+// Only the bare chip the composer appended is taken out; a named or second copy is the user's.
+function withoutPlaced(chips: string[], placed: string[]) {
+  const left = new Set(placed);
+  return chips.filter((chip) => {
+    const k = emailOf(chip);
+    if (!left.has(k) || chip.includes('<')) return true;
+    left.delete(k);
+    return false;
+  });
+}
+
+function recompute(base: Fields, lists: Auto['lists'], prev: Pick<Auto, 'present' | 'suppressed'>, now: Fields) {
+  const current = addressesIn(now);
+  const suppressed = new Set(prev.suppressed);
+  for (const k of prev.present) if (!current.has(k)) suppressed.add(k);
+  const { cc, bcc, placed } = addAuto(base, lists, suppressed);
+  const listed = new Set([...lists.cc, ...lists.bcc].map(emailOf));
+  const present = [...addressesIn({ to: base.to, cc, bcc })].filter((k) => listed.has(k));
+  return { cc, bcc, auto: { lists, placed, present, suppressed: [...suppressed] } };
+}
+
+export function openAuto(f: Fields, account: Account): { cc: string[]; bcc: string[]; auto: Auto } {
+  return recompute(f, autoListsOf(account), { present: [], suppressed: [] }, f);
+}
+
+export function swapAuto(f: Fields, auto: Auto, account: Account): { cc: string[]; bcc: string[]; auto: Auto } {
+  const base = { to: f.to, cc: withoutPlaced(f.cc, auto.placed.cc), bcc: withoutPlaced(f.bcc, auto.placed.bcc) };
+  return recompute(base, autoListsOf(account), auto, f);
 }
 
 // ---- images ----
@@ -321,7 +462,8 @@ export function isEmpty(d: Draft): boolean {
 }
 
 export function sendBlocker(d: Draft): string | null {
-  if (!d.to.length && !d.cc.length && !d.bcc.length) return 'Add a recipient.';
+  // The server requires To (missingSendFields), so Cc or Bcc alone is not enough.
+  if (!d.to.length) return 'Add a recipient.';
   for (const r of [...d.to, ...d.cc, ...d.bcc]) {
     if (!isValidAddress(r)) return `Fix the address "${r}".`;
   }
@@ -338,7 +480,8 @@ export function attachBlocker(current: Attach[], adding: { size: number }[]): st
 
 type Common = Pick<
   SendRequest,
-  'accountId' | 'aliasId' | 'to' | 'cc' | 'bcc' | 'subject' | 'body' | 'bodyIsHtml' | 'quotedBodyHtml' | 'editedSignature' | 'inReplyTo' | 'references'
+  | 'accountId' | 'aliasId' | 'to' | 'cc' | 'bcc' | 'subject' | 'body' | 'bodyIsHtml' | 'quotedBody' | 'quotedBodyHtml'
+  | 'editedSignature' | 'inReplyTo' | 'references'
 >;
 
 function common(d: Draft): Common {
@@ -354,12 +497,14 @@ function common(d: Draft): Common {
   if (d.bcc.length) r.bcc = d.bcc;
   if (d.inReplyTo) r.inReplyTo = d.inReplyTo;
   if (d.references) r.references = d.references;
-  if (d.merged) {
-    r.editedSignature = null;
-  } else {
-    if (d.quoteHtml) r.quotedBodyHtml = unproxyImages(d.quoteHtml);
-    if (!d.signatureOn) r.editedSignature = null;
+  if (!d.merged && d.quoteHtml) {
+    r.quotedBodyHtml = unproxyImages(d.quoteHtml);
+    // The server builds the text/plain part from quotedBody only, never from the HTML.
+    r.quotedBody = (d.kind === 'forward' ? '\n\n' : '\n\n---\n') + quoteText(d.quoteHtml);
   }
+  // Omitted, the server appends the identity's stored signature whatever signature_enabled
+  // says; so anything but a signature shown and switched on is an explicit "none".
+  if (d.merged || !d.signatureOn || !d.signature) r.editedSignature = null;
   return r;
 }
 

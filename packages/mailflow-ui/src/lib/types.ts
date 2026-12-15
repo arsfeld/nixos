@@ -21,6 +21,9 @@ export interface Account {
   sender_name: string | null;
   signature: string | null;
   signature_enabled: boolean;
+  // Added to the composer's Cc and Bcc as chips; the server never adds them (MailFlow #491).
+  auto_cc_addresses?: string[] | null;
+  auto_bcc_addresses?: string[] | null;
 }
 
 export interface Folder {

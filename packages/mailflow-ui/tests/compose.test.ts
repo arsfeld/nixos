@@ -13,21 +13,24 @@ import {
   isEmpty,
   isValidAddress,
   newDraft,
+  openAuto,
   ownedAddresses,
   parseAddressInput,
   pickAlias,
   prefixSubject,
+  quoteText,
   referencesOf,
   replyRecipients,
   sendBlocker,
   signatureFor,
+  swapAuto,
   toDraftRequest,
   toSendRequest,
   unproxyImages,
   type Draft,
   type Identity,
 } from '../src/lib/compose';
-import type { Alias, Body, MessageDetail } from '../src/lib/types';
+import type { Account, Alias, Body, MessageDetail } from '../src/lib/types';
 
 const m = (over: Partial<MessageDetail> = {}): MessageDetail => ({ ...(detail as MessageDetail), ...over });
 const body = bodyFixture as unknown as Body;
@@ -233,6 +236,8 @@ describe('requests', () => {
     subject: 'Re: x',
     html: `<p>hi <img src="${proxied}"></p>`,
     quoteHtml: `On d, p wrote:<blockquote><img src="${proxied}"></blockquote>`,
+    signature: '<p>— Alex</p>',
+    signatureOn: true,
     inReplyTo: '<m@e>',
     attachments: [
       { key: '1', filename: 'f.pdf', contentType: 'application/pdf', size: 3, state: 'ready', base64: 'QUJD' },
@@ -277,5 +282,123 @@ describe('requests', () => {
     const d = fromSavedDraft(incoming({ subject: 'S' }), body, [{ email: 'hid@x.com' }]);
     expect(d).toMatchObject({ kind: 'draft', merged: true, signatureOn: false, bcc: ['hid@x.com'], subject: 'S' });
     expect(d.attachments[0].state).toBe('loading');
+  });
+});
+
+describe('signature rule (the server ignores signature_enabled)', () => {
+  const to = { to: ['a@b.co'], subject: 's', html: '<p>x</p>' };
+  const off = { ...id, account: { ...id.account, signature_enabled: false } };
+
+  it('a new message from an account with its signature switched off sends editedSignature: null', () => {
+    const d = { ...newDraft('acc', off), ...to };
+    expect(d.signature).toBeNull();
+    expect(toSendRequest(d, null).editedSignature).toBeNull();
+    expect(toDraftRequest(d, null).editedSignature).toBeNull();
+  });
+
+  it('a new message with no identity known sends none', () => {
+    expect(toSendRequest({ ...newDraft('acc'), ...to }, null).editedSignature).toBeNull();
+  });
+
+  it('a shown and switched-on signature is left to the server; switched off it is null', () => {
+    const d = { ...newDraft('acc', id), ...to };
+    expect(d).toMatchObject({ signature: '<p>— Alex</p>', signatureOn: true });
+    expect('editedSignature' in toSendRequest(d, null)).toBe(false);
+    expect(toSendRequest({ ...d, signatureOn: false }, null).editedSignature).toBeNull();
+  });
+
+  it('an account with no signature text sends null even when enabled', () => {
+    const none = { ...id, account: { ...id.account, signature: null }, aliases: [] };
+    const d = fromMessage('reply', incoming(), body, none);
+    expect(d.signature).toBeNull();
+    expect(toSendRequest(d, null).editedSignature).toBeNull();
+  });
+
+  it('reply and forward carry the identity signature, the alias one when From is an alias', () => {
+    const viaShop = incoming({ to_addresses: [{ email: 'shop@example.com' }] });
+    expect(fromMessage('reply', viaShop, body, id).signature).toBe('<p>Alex, Shop</p>');
+    expect(fromMessage('forward', incoming(), body, off).signature).toBeNull();
+  });
+});
+
+describe('From identity on every opening', () => {
+  it('forward defaults to the alias the message was addressed to', () => {
+    const d = fromMessage('forward', incoming({ delivery_addresses: ['shop@example.com'] }), body, id);
+    expect(d.aliasId).toBe(aliases[0].id);
+  });
+
+  it('a reopened draft written from an alias keeps that alias', () => {
+    const a = aliases as Alias[];
+    expect(fromSavedDraft(incoming({ from_email: 'Shop@example.com', account_id: a[0].account_id }), body, [], a).aliasId).toBe(a[0].id);
+    expect(fromSavedDraft(incoming({ from_email: 'alex@example.com', account_id: a[0].account_id }), body, [], a).aliasId).toBeNull();
+  });
+});
+
+describe('plain-text quote (the server builds text/plain from quotedBody)', () => {
+  it('quoteText prefixes blockquoted lines per level', () => {
+    expect(quoteText('On d, p wrote:<blockquote type="cite"><p>one</p><p>two<br>three</p><blockquote>deep</blockquote></blockquote>')).toBe(
+      'On d, p wrote:\n> one\n>\n> two\n> three\n>\n> > deep',
+    );
+    expect(quoteText('<style>p{}</style><p>a   b</p>')).toBe('a b');
+  });
+
+  it('a reply sends the quote as "> " text on send and draft save', () => {
+    const d = fromMessage('reply', incoming(), body, id);
+    const r = toSendRequest(d, null);
+    expect(r.quotedBody).toMatch(/^\n\n---\nOn .*, Priya Shah <priya@x\.com> wrote:\n> Hi Alex,/);
+    expect(r.quotedBody).not.toContain('<p>');
+    expect(r.quotedBody).not.toContain('alert');
+    expect(toDraftRequest(d, null).quotedBody).toBe(r.quotedBody);
+  });
+
+  it('a forward sends its header block as plain text', () => {
+    const r = toSendRequest(fromMessage('forward', incoming({ subject: 'Plan' }), body, id), null);
+    expect(r.quotedBody).toMatch(/^\n\n---------- Forwarded message ----------\nFrom: Priya Shah <priya@x\.com>\nDate: .*\nSubject: Plan\nTo: alex@example\.com\n\nHi Alex,/);
+  });
+
+  it('a merged draft sends no quotedBody', () => {
+    expect('quotedBody' in toSendRequest(fromSavedDraft(incoming(), body, []), null)).toBe(false);
+  });
+});
+
+describe('automatic Cc and Bcc', () => {
+  const acct = (cc: string[], bcc: string[] = []): Account => ({ ...id.account, auto_cc_addresses: cc, auto_bcc_addresses: bcc });
+
+  it('are added to new, reply and forward drafts, deduplicated against the recipients', () => {
+    const lists = { ...id, account: acct(['boss@x.com', 'PRIYA@x.com'], ['archive@x.com', 'boss@x.com']) };
+    expect(newDraft('acc', lists)).toMatchObject({ cc: ['boss@x.com', 'PRIYA@x.com'], bcc: ['archive@x.com'] });
+    const reply = fromMessage('reply', incoming(), body, lists);
+    expect(reply.cc).toEqual(['boss@x.com']);
+    expect(reply.bcc).toEqual(['archive@x.com']);
+    expect(fromMessage('forward', incoming(), body, lists).cc).toEqual(['boss@x.com', 'PRIYA@x.com']);
+  });
+
+  it('a reopened draft gets none', () => {
+    expect(fromSavedDraft(incoming(), body, []).auto).toBeNull();
+  });
+
+  it('switching account removes only what was placed and never re-adds a removed address', () => {
+    const o = openAuto({ to: ['a@x.com'], cc: ['mine@x.com'], bcc: [] }, acct(['boss@x.com', 'peer@x.com'], ['arch@x.com']));
+    expect(o.cc).toEqual(['mine@x.com', 'boss@x.com', 'peer@x.com']);
+    // The user removed peer@ by hand.
+    const now = { to: ['a@x.com'], cc: ['mine@x.com', 'boss@x.com'], bcc: o.bcc };
+    const s1 = swapAuto(now, o.auto, acct(['peer@x.com', 'other@x.com']));
+    expect(s1.cc).toEqual(['mine@x.com', 'other@x.com']);
+    expect(s1.bcc).toEqual([]);
+    const s2 = swapAuto({ ...now, cc: s1.cc, bcc: s1.bcc }, s1.auto, acct(['boss@x.com', 'peer@x.com'], ['arch@x.com']));
+    expect(s2.cc).toEqual(['mine@x.com', 'boss@x.com']);
+    expect(s2.bcc).toEqual(['arch@x.com']);
+  });
+});
+
+describe('minor rules', () => {
+  it('Cc or Bcc alone is not a recipient (the server requires To)', () => {
+    expect(sendBlocker({ ...newDraft('acc'), cc: ['a@b.co'] })).toBe('Add a recipient.');
+    expect(sendBlocker({ ...newDraft('acc'), bcc: ['a@b.co'] })).toBe('Add a recipient.');
+  });
+
+  it('a saved draft with an empty html loads its text', () => {
+    const d = fromSavedDraft(incoming(), { html: '', text: 'plain\nline', attachments: [] }, []);
+    expect(d.html).toBe('plain<br>line');
   });
 });

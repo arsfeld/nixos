@@ -3,7 +3,7 @@
   // Composer object (src/lib/composer.svelte.ts); this only renders it and forwards edits.
   import { untrack } from 'svelte';
   import { composers, type Composer } from '../lib/composer.svelte';
-  import { signatureFor, type Draft, type Identity } from '../lib/compose';
+  import type { Draft, Identity } from '../lib/compose';
   import { mailboxes } from '../lib/mailboxes.svelte';
   import Editor from './Editor.svelte';
   import Icon from './Icon.svelte';
@@ -66,11 +66,8 @@
     return opts;
   });
 
-  const signature = $derived.by(() => {
-    if (d.merged) return null;
-    const id = identities[d.accountId];
-    return id ? signatureFor(id, d.aliasId) : null;
-  });
+  // The signature the draft will be sent with (null: none); it follows From in the store.
+  const signature = $derived(d.merged ? null : d.signature);
 
   // ---- edits ----
   function set(patch: Partial<Draft>) {
@@ -80,7 +77,8 @@
 
   function setFrom(value: string) {
     const [accountId, aliasId] = value.split('|');
-    set({ accountId, aliasId: aliasId || null });
+    blocker = null;
+    void composers.setFrom(c, accountId, aliasId || null);
   }
 
   // ---- actions ----
@@ -152,7 +150,7 @@
 
   const size = (n: number) => (n > 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
   const title = $derived(d.subject.trim() || 'New message');
-  const note = $derived(blocker || c.error);
+  const note = $derived(blocker || c.error || c.overLimit || (c.save === 'error' ? c.saveError : null));
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

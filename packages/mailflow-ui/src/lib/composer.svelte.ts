@@ -8,12 +8,13 @@
 // - a send attempt keeps one idempotency key until it is held, sent, rejected or undone, so a
 //   retry after a lost response can never deliver a second copy.
 
-import { api, ApiError } from './api';
+import { api, ApiError, NO_REDIRECT, setNavigationGuard } from './api';
 import {
-  attachBlocker, fromMessage, fromSavedDraft, isEmpty, newDraft, sendBlocker, toDraftRequest, toSendRequest,
-  type Attach, type Draft, type Identity,
+  attachBlocker, fromMessage, fromSavedDraft, isEmpty, newDraft, sendBlocker, signatureFor, swapAuto, toDraftRequest,
+  toSendRequest, type Attach, type Draft, type Identity,
 } from './compose';
 import { mailboxes } from './mailboxes.svelte';
+import { selection } from './selection.svelte';
 import { toasts } from './toasts.svelte';
 import type { Alias, HeldSend, SavedRef, SendStatus } from './types';
 
@@ -32,6 +33,7 @@ const CONFLICT_RETRY_MS = 1000;
 const FAILED_ATTACHMENT = 'Remove or retry the attachment that failed.';
 const LOADING_ATTACHMENT = 'Wait for the attachments to finish loading.';
 const SAVE_FAILED = "Couldn't save the draft.";
+const SIGN_IN = 'Sign in to MailFlow to keep going.';
 const NETWORK = "Couldn't reach the server. Try again.";
 const UNCONFIRMED = "Couldn't confirm the message was sent. Check Sent.";
 const TOO_LATE = 'Too late to undo — the message is already sending.';
@@ -53,6 +55,8 @@ export class Composer {
   minimized = $state(false);
   error = $state<string | null>(null);
   auth = $state<null | 'signin' | 'locked'>(null);
+  // MailFlow's text for the last failed save, shown with "Not saved · Retry".
+  saveError = $state<string | null>(null);
   // Edited since the last save that captured every change.
   dirty = $state(false);
   sending = $state(false);
@@ -68,9 +72,18 @@ export class Composer {
   // A discard or an emptied close is deleting the saved copy: no save may replace it meanwhile.
   closing = false;
 
+  // The latest From change, so an older identity lookup that resolves late is dropped.
+  fromSeq = 0;
+
   constructor(draft: Draft, place: Place) {
     this.draft = draft;
     this.place = place;
+  }
+
+  // Carried-over attachments (a forward, a reopened draft) past the draft limits: every save
+  // would be refused by the server, so the composer says so.
+  get overLimit(): string | null {
+    return attachBlocker(this.draft.attachments, []);
   }
 }
 
@@ -86,6 +99,9 @@ interface Watch {
 }
 
 const plain = <T>(v: T): T => $state.snapshot(v) as T;
+
+const sameRef = (a: SavedRef | null, b: SavedRef) =>
+  !!a && a.uid === b.uid && a.folder === b.folder && a.accountId === b.accountId;
 
 // What a save captured, without the base64 (an attachment's key stands for its content).
 const fingerprint = (d: Draft) =>
@@ -119,6 +135,37 @@ function readBase64(file: File): Promise<string> {
 class Composers {
   list = $state<Composer[]>([]);
   private aliasCache = new Map<string, Promise<Alias[]>>();
+  // Held sends being counted down or polled.
+  private watches = new Set<Watch>();
+
+  // Something a 401 must not navigate away from.
+  busy(): boolean {
+    return this.list.length > 0 || this.watches.size > 0;
+  }
+
+  // A 401 seen while busy: the open composers show their sign-in banner.
+  signInNeeded() {
+    if (!this.list.length) {
+      toasts.push(SIGN_IN, { label: 'Sign in', run: () => void window.open('/login', '_blank', 'noopener') });
+      return;
+    }
+    for (const c of this.list) c.auth = 'signin';
+  }
+
+  // A composer (open, or held for undo) already editing this saved draft.
+  bySaved(ref: SavedRef): { c: Composer; held: boolean } | null {
+    const open = this.list.find((c) => sameRef(c.saved, ref));
+    if (open) return { c: open, held: false };
+    for (const w of this.watches) if (sameRef(w.c.saved, ref)) return { c: w.c, held: true };
+    return null;
+  }
+
+  // Brings an existing composer forward instead of opening a second one on the same draft.
+  focusExisting(found: { c: Composer; held: boolean }): Composer {
+    if (found.held) toasts.push('That draft is being sent.');
+    else found.c.minimized = false;
+    return found.c;
+  }
 
   inlineFor(convKey: string): Composer | undefined {
     return this.list.find((c) => c.place === 'inline' && c.convKey === convKey);
@@ -140,7 +187,8 @@ class Composers {
   // From identity for a draft: the account (with signature) and its aliases, cached per account.
   async identity(accountId: string): Promise<Identity> {
     const account =
-      mailboxes.accounts.find((a) => a.id === accountId) ?? (await api.accounts()).find((a) => a.id === accountId);
+      mailboxes.accounts.find((a) => a.id === accountId) ??
+      (await api.accounts(NO_REDIRECT)).find((a) => a.id === accountId);
     if (!account) throw new Error('That account is no longer available.');
     let aliases = this.aliasCache.get(accountId);
     if (!aliases) {
@@ -156,6 +204,25 @@ class Composers {
   edit(c: Composer, patch: Partial<Draft>): void {
     Object.assign(c.draft, patch);
     this.touch(c);
+  }
+
+  // Changes From. The signature follows the new identity (and its account's default for showing
+  // it); switching account swaps the automatic Cc/Bcc. An identity that cannot be loaded leaves
+  // no signature, so none is sent.
+  async setFrom(c: Composer, accountId: string, aliasId: string | null): Promise<void> {
+    const seq = ++c.fromSeq;
+    const id = await this.identity(accountId).catch(() => null);
+    if (seq !== c.fromSeq) return;
+    const patch: Partial<Draft> = { accountId, aliasId, signature: null };
+    if (id && !c.draft.merged) {
+      patch.signature = signatureFor(id, aliasId);
+      patch.signatureOn = id.account.signature_enabled;
+      if (c.draft.auto && accountId !== c.draft.accountId) {
+        const r = swapAuto(plain(c.draft), plain(c.draft.auto), id.account);
+        Object.assign(patch, { cc: r.cc, bcc: r.bcc, auto: r.auto });
+      }
+    }
+    this.edit(c, patch);
   }
 
   private touch(c: Composer) {
@@ -214,12 +281,16 @@ class Composers {
     try {
       c.saved = await api.saveDraft(toDraftRequest(draft, plain(c.saved)));
       c.save = 'saved';
+      c.saveError = null;
       c.auth = null;
       if (fingerprint(c.draft) === mark) c.dirty = false;
     } catch (e) {
       // Never a toast: the label reads "Not saved · Retry" and the text stays.
       c.save = 'error';
-      c.auth = authOf(e) ?? c.auth;
+      const auth = authOf(e);
+      c.auth = auth ?? c.auth;
+      // The banner already explains a 401 or 423.
+      c.saveError = auth ? null : messageOf(e);
     }
   }
 
@@ -352,11 +423,19 @@ class Composers {
     if (i !== -1) this.list.splice(i, 1);
   }
 
-  // Puts a removed composer back; inline only if its conversation has no other inline one.
-  private restore(c: Composer) {
-    if (this.isOpen(c)) return;
-    if (c.place === 'inline' && c.convKey && this.inlineFor(c.convKey)) c.place = 'floating';
+  // Puts a removed composer back. Inline only if its conversation is the one open and has no
+  // other inline composer: under a conversation that is not on screen it would be invisible
+  // (a failed send nobody sees), so it comes back floating in the dock. Returns true if moved.
+  private restore(c: Composer): boolean {
+    if (this.isOpen(c)) return false;
+    let moved = false;
+    if (c.place === 'inline' && (!c.convKey || selection.opened !== c.convKey || this.inlineFor(c.convKey))) {
+      c.place = 'floating';
+      c.minimized = false;
+      moved = true;
+    }
     this.list.push(c);
+    return moved;
   }
 
   // ---- sending ----
@@ -397,9 +476,11 @@ class Composers {
               await new Promise((r) => setTimeout(r, CONFLICT_RETRY_MS));
               continue;
             }
-            this.remove(c);
-            toasts.push(UNCONFIRMED);
-            return null;
+            // Still unresolved: the composer stays, keeping its key, so a Send from here is
+            // answered with the held send if there is one. No autosave meanwhile: the earlier
+            // request may yet deliver and delete the saved copy, and a save would orphan another.
+            c.error = UNCONFIRMED;
+            return c.error;
           }
           c.auth = authOf(e) ?? c.auth;
           c.error = messageOf(e);
@@ -419,7 +500,9 @@ class Composers {
   }
 
   private watch(c: Composer, pendingId: string): Watch {
-    return { c, pendingId, toastId: null, tick: null, timer: null, undoing: false, done: false };
+    const w: Watch = { c, pendingId, toastId: null, tick: null, timer: null, undoing: false, done: false };
+    this.watches.add(w);
+    return w;
   }
 
   private hold(c: Composer, h: HeldSend) {
@@ -447,6 +530,7 @@ class Composers {
 
   private stop(w: Watch) {
     w.done = true;
+    this.watches.delete(w);
     this.stopTick(w);
     if (w.timer) clearTimeout(w.timer);
     w.timer = null;
@@ -523,7 +607,8 @@ class Composers {
     c.pendingId = null;
     c.error = error;
     c.dirty = true;
-    this.restore(c);
+    // Moved out of a conversation that is not open: say so, in case the dock is not noticed.
+    if (this.restore(c) && error) toasts.push(`Not sent: ${error}`);
     this.schedule(c);
   }
 
@@ -542,6 +627,8 @@ class Composers {
 
 export const composers = new Composers();
 
+setNavigationGuard({ active: () => composers.busy(), held: () => composers.signInNeeded() });
+
 async function reporting<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
@@ -555,44 +642,65 @@ export function startNew(accountId?: string): Promise<Composer> {
   return reporting(async () => {
     let id = accountId ?? mailboxes.accounts[0]?.id;
     if (!id) {
-      const all = (await api.accounts()).filter((a) => a.enabled).sort((a, b) => a.sort_order - b.sort_order);
+      const all = (await api.accounts(NO_REDIRECT)).filter((a) => a.enabled).sort((a, b) => a.sort_order - b.sort_order);
       id = all[0]?.id;
     }
     if (!id) throw new Error('There is no account to send from.');
-    return composers.open(newDraft(id), { place: 'floating' });
+    // Signature and automatic Cc/Bcc come from the identity. Without it the draft opens with
+    // no signature (so none is sent) rather than not at all.
+    const identity = await composers.identity(id).catch(() => undefined);
+    return composers.open(newDraft(id, identity), { place: 'floating' });
   });
 }
+
+const isAuth = (e: unknown) => e instanceof ApiError && (e.status === 401 || e.status === 423);
 
 export function startReply(kind: 'reply' | 'replyAll' | 'forward', messageId: string, convKey: string): Promise<Composer> {
   return reporting(async () => {
     const existing = composers.inlineFor(convKey);
     if (existing) return existing;
-    if (kind !== 'forward') {
-      // A reply draft already on this thread is reopened rather than starting a second one.
-      const found = await api.replyDraft(messageId);
+    const m = await api.message(messageId);
+    // A reply draft already on this thread is reopened rather than starting a second one.
+    // MailFlow looks only from INBOX messages (routes/draft.js replyContexts: anything else is a
+    // 404); any failure but a lapsed session falls back to a fresh reply.
+    if (kind !== 'forward' && m.folder === 'INBOX') {
+      let found: Awaited<ReturnType<typeof api.replyDraft>> = null;
+      try {
+        found = await api.replyDraft(messageId);
+      } catch (e) {
+        if (isAuth(e)) throw e;
+      }
       if (found) {
-        const bcc = await api.messageBcc(found.draft.id);
-        return composers.openLoaded(fromSavedDraft(found.draft, found.body, bcc), {
+        const saved: SavedRef = { uid: found.draft.uid, folder: found.draft.folder, accountId: found.draft.account_id };
+        const same = composers.bySaved(saved);
+        if (same) return composers.focusExisting(same);
+        const [bcc, id] = await Promise.all([api.messageBcc(found.draft.id), composers.identity(found.draft.account_id)]);
+        return composers.openLoaded(fromSavedDraft(found.draft, found.body, bcc, id.aliases), {
           place: 'inline',
           convKey,
-          saved: { uid: found.draft.uid, folder: found.draft.folder, accountId: found.draft.account_id },
+          saved,
         });
       }
     }
-    const [m, body] = await Promise.all([api.message(messageId), api.body(messageId)]);
-    const id = await composers.identity(m.account_id);
+    const [body, id] = await Promise.all([api.body(messageId, false, NO_REDIRECT), composers.identity(m.account_id)]);
     return composers.openLoaded(fromMessage(kind, m, body, id), { place: 'inline', convKey });
   });
 }
 
 export function openSavedDraft(messageId: string): Promise<Composer> {
   return reporting(async () => {
-    const [m, body, bcc] = await Promise.all([api.message(messageId), api.body(messageId), api.messageBcc(messageId)]);
+    const [m, body, bcc] = await Promise.all([
+      api.message(messageId),
+      api.body(messageId, false, NO_REDIRECT),
+      api.messageBcc(messageId),
+    ]);
     const saved: SavedRef = { uid: m.uid, folder: m.folder, accountId: m.account_id };
-    const same = composers.list.find(
-      (c) => c.saved?.uid === saved.uid && c.saved.folder === saved.folder && c.saved.accountId === saved.accountId,
-    );
-    if (same) return same;
-    return composers.openLoaded(fromSavedDraft(m, body, bcc), { place: 'floating', saved });
+    const same = composers.bySaved(saved);
+    if (same) return composers.focusExisting(same);
+    const id = await composers.identity(m.account_id);
+    // A second click while the identity loaded may have opened it already.
+    const opened = composers.bySaved(saved);
+    if (opened) return composers.focusExisting(opened);
+    return composers.openLoaded(fromSavedDraft(m, body, bcc, id.aliases), { place: 'floating', saved });
   });
 }

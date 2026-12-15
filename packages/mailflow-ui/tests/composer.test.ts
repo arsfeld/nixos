@@ -5,6 +5,7 @@ import body from './fixtures/body.json';
 import detail from './fixtures/message-detail.json';
 import replyDraftOpen from './fixtures/reply-draft-open.json';
 import type { Account, HeldSend, SavedRef } from '../src/lib/types';
+import type { Composer } from '../src/lib/composer.svelte';
 
 vi.mock('../src/lib/api', async (orig) => {
   const real = await orig<typeof import('../src/lib/api')>();
@@ -28,7 +29,8 @@ vi.mock('../src/lib/api', async (orig) => {
 });
 
 const { api, ApiError } = await import('../src/lib/api');
-const { composers, startReply, startNew } = await import('../src/lib/composer.svelte');
+const { composers, openSavedDraft, startReply, startNew } = await import('../src/lib/composer.svelte');
+const { selection } = await import('../src/lib/selection.svelte');
 const { newDraft } = await import('../src/lib/compose');
 const { mailboxes } = await import('../src/lib/mailboxes.svelte');
 const { toasts } = await import('../src/lib/toasts.svelte');
@@ -72,7 +74,10 @@ beforeEach(() => {
   m.accounts.mockResolvedValue(structuredClone(accounts) as Account[]);
   mailboxes.accounts = structuredClone(accounts) as Account[];
   composers.list = [];
+  // Held sends left over from earlier tests (their timers were cleared) must not count.
+  composers['watches'].clear();
   toasts.items = [];
+  selection.opened = null;
 });
 afterEach(() => {
   vi.clearAllTimers();
@@ -332,15 +337,24 @@ test('409 is asked again with the same key until the held send comes back', asyn
   expect(texts()).not.toContain(UNCONFIRMED);
 });
 
-test('409 six times in a row says to check Sent', async () => {
+test('409 six times in a row keeps the composer and says to check Sent', async () => {
   m.send.mockRejectedValue(new ApiError('This message is already being sent.', 409));
-  const c = ready();
+  const c = ready(ref(77));
+  composers.edit(c, { subject: 'Edited' });
   const sent = composers.send(c);
   await vi.advanceTimersByTimeAsync(5000);
-  expect(await sent).toBeNull();
+  expect(await sent).toBe(UNCONFIRMED);
   expect(m.send).toHaveBeenCalledTimes(6);
-  expect(composers.list).toHaveLength(0);
-  expect(texts()).toEqual([UNCONFIRMED]);
+  expect(composers.list).toEqual([c]);
+  expect(c.error).toBe(UNCONFIRMED);
+  expect(toasts.items).toHaveLength(0);
+  // No autosave: the earlier request may still deliver and delete the saved copy.
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(m.saveDraft).not.toHaveBeenCalled();
+  // A new Send keeps the key, so a held send is answered rather than sent twice.
+  m.send.mockResolvedValue({ ...held });
+  expect(await composers.send(c)).toBeNull();
+  expect(new Set(m.send.mock.calls.map((x) => x[1])).size).toBe(1);
 });
 
 test('a send error never rotates the key', async () => {
@@ -423,11 +437,14 @@ test('a held send with no time left polls without an undo toast', async () => {
   expect(m.sendStatus).toHaveBeenCalledWith('p1');
 });
 
+const inbox = () => ({ ...structuredClone(detail), folder: 'INBOX' }) as never;
+
 test('startReply reuses an existing reply draft', async () => {
+  m.message.mockResolvedValue(inbox());
   m.replyDraft.mockResolvedValue(structuredClone(replyDraftOpen) as never);
   m.attachmentBase64.mockResolvedValue('QUJD');
   const c = await startReply('reply', 'm1', 't-cabin');
-  expect(m.message).not.toHaveBeenCalled();
+  expect(m.body).not.toHaveBeenCalled();
   expect(c.place).toBe('inline');
   expect(c.convKey).toBe('t-cabin');
   expect(c.draft.kind).toBe('draft');
@@ -449,7 +466,8 @@ test('one inline composer per conversation', async () => {
   expect(b).toBe(a);
   expect(composers.list).toHaveLength(1);
   expect(a.draft.kind).toBe('reply');
-  expect(m.aliases).toHaveBeenCalledTimes(1);
+  // Cached per account (an earlier test may already have loaded them).
+  expect(m.aliases.mock.calls.length).toBeLessThanOrEqual(1);
 });
 
 test('startReply failure toasts and opens nothing', async () => {
@@ -469,6 +487,7 @@ test('startNew defaults to the first account', async () => {
 });
 
 test('close refuses while an attachment failed', async () => {
+  m.message.mockResolvedValue(inbox());
   m.replyDraft.mockResolvedValue(structuredClone(replyDraftOpen) as never);
   m.attachmentBase64.mockRejectedValue(new ApiError('Not found', 404));
   const c = await startReply('reply', 'm1', 't-cabin');
@@ -530,3 +549,217 @@ test('hasUnsaved is true for a dirty composer until its save completes', async (
 function $state_snapshot<T>(v: T): T {
   return JSON.parse(JSON.stringify(v));
 }
+
+// ---- final review fixes ----
+
+const failedSend = async (c: Composer) => {
+  m.send.mockResolvedValue({ ...held });
+  m.sendStatus.mockResolvedValue({ status: 'failed', error: '550 rejected' });
+  expect(await composers.send(c)).toBeNull();
+  await vi.advanceTimersByTimeAsync(9800 + 1000);
+};
+const inlineReply = () => {
+  const d = newDraft(A);
+  d.kind = 'reply';
+  d.to = ['priya@work.example'];
+  d.subject = 'Re: Cabin';
+  return composers.open(d, { place: 'inline', convKey: 't-cabin' });
+};
+
+test('C1: a reply to a message outside INBOX does not look for a reply draft', async () => {
+  m.message.mockResolvedValue(structuredClone(detail) as never); // folder: Sent
+  m.body.mockResolvedValue(structuredClone(body) as never);
+  const c = await startReply('reply', detail.id, 't-cabin');
+  expect(m.replyDraft).not.toHaveBeenCalled();
+  expect(c.draft.kind).toBe('reply');
+});
+
+test.each([
+  [404, 'Message not found'],
+  [503, 'Mail server unavailable'],
+  [409, 'The draft changed'],
+])('C1: reply-draft lookup failing with %i falls back to a fresh reply', async (status, text) => {
+  m.message.mockResolvedValue(inbox());
+  m.body.mockResolvedValue(structuredClone(body) as never);
+  m.replyDraft.mockRejectedValue(new ApiError(text, status));
+  const c = await startReply('reply', detail.id, 't-cabin');
+  expect(c.draft.kind).toBe('reply');
+  expect(c.place).toBe('inline');
+  expect(texts()).toEqual([]);
+});
+
+test('C1: reply-draft lookup 401 opens nothing and shows the error', async () => {
+  m.message.mockResolvedValue(inbox());
+  m.replyDraft.mockRejectedValue(new ApiError('Not authenticated', 401));
+  await expect(startReply('reply', detail.id, 't-cabin')).rejects.toThrow('Not authenticated');
+  expect(composers.list).toHaveLength(0);
+  expect(m.body).not.toHaveBeenCalled();
+});
+
+test('C2: a failed reply whose conversation is not open comes back floating, with a toast', async () => {
+  const c = inlineReply();
+  selection.opened = 'other';
+  await failedSend(c);
+  expect(composers.list).toEqual([c]);
+  expect(c.place).toBe('floating');
+  expect(c.error).toBe('550 rejected');
+  expect(texts()).toContain('Not sent: 550 rejected');
+});
+
+test('C2: a failed reply whose conversation is open comes back inline', async () => {
+  const c = inlineReply();
+  selection.opened = 't-cabin';
+  await failedSend(c);
+  expect(c.place).toBe('inline');
+  expect(texts()).not.toContain('Not sent: 550 rejected');
+});
+
+test('C2: an undo cancelled elsewhere, after leaving the conversation, reopens floating', async () => {
+  m.send.mockResolvedValue({ ...held });
+  m.cancelSend.mockResolvedValue({ cancelled: false, status: 'cancelled' });
+  const c = inlineReply();
+  selection.opened = 't-cabin';
+  await composers.send(c);
+  selection.opened = null;
+  toasts.items[0].action!.run();
+  await flush();
+  expect(composers.list).toEqual([c]);
+  expect(c.place).toBe('floating');
+});
+
+test('I1: a new message from an account with its signature off sends editedSignature: null', async () => {
+  mailboxes.accounts[0].signature_enabled = false;
+  const c = await startNew();
+  expect(c.draft.signature).toBeNull();
+  composers.edit(c, { to: ['priya@work.example'], subject: 'Hi' });
+  await composers.saveNow(c);
+  expect(m.saveDraft.mock.calls[0][0].editedSignature).toBeNull();
+  m.send.mockResolvedValue({ ...held });
+  await composers.send(c);
+  expect(m.send.mock.calls[0][0].editedSignature).toBeNull();
+});
+
+test('I1: changing From swaps the signature, and to none when the identity has none', async () => {
+  const c = await startNew();
+  expect(c.draft).toMatchObject({ signature: '<p>— Alex</p>', signatureOn: true });
+  await composers.setFrom(c, A, aliases[0].id);
+  expect(c.draft).toMatchObject({ aliasId: aliases[0].id, signature: '<p>Alex, Shop</p>' });
+  mailboxes.accounts[1].signature = null;
+  await composers.setFrom(c, accounts[1].id, null);
+  expect(c.draft).toMatchObject({ accountId: accounts[1].id, aliasId: null, signature: null });
+  composers.edit(c, { to: ['priya@work.example'] });
+  m.send.mockResolvedValue({ ...held });
+  await composers.send(c, { confirmEmptySubject: () => true });
+  expect(m.send.mock.calls[0][0].editedSignature).toBeNull();
+});
+
+test('I2: a forward and a reopened draft keep the alias they belong to', async () => {
+  m.message.mockResolvedValue({ ...structuredClone(detail), delivery_addresses: ['shop@example.com'] } as never);
+  m.body.mockResolvedValue(structuredClone(body) as never);
+  m.attachmentBase64.mockResolvedValue('QUJD');
+  const f = await startReply('forward', detail.id, 't-cabin');
+  expect(f.draft.aliasId).toBe(aliases[0].id);
+  m.message.mockResolvedValue({ ...structuredClone(detail), id: 'd9', uid: 9, folder: 'Drafts', from_email: 'shop@example.com' } as never);
+  const d = await openSavedDraft('d9');
+  expect(d.draft.aliasId).toBe(aliases[0].id);
+});
+
+test('I4: a 401 while a composer is open or a send is held does not navigate', async () => {
+  const real = await vi.importActual<typeof import('../src/lib/api')>('../src/lib/api');
+  const unauthorized = vi.fn();
+  real.setAuthHandlers({ unauthorized });
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ error: 'Not authenticated' }), { status: 401 })));
+  try {
+    const c = ready();
+    await expect(real.api.thread('t', {})).rejects.toThrow();
+    expect(unauthorized).not.toHaveBeenCalled();
+    expect(c.auth).toBe('signin');
+
+    m.send.mockResolvedValue({ ...held });
+    await composers.send(c);
+    expect(composers.list).toHaveLength(0);
+    await expect(real.api.unreadCounts()).rejects.toThrow();
+    expect(unauthorized).not.toHaveBeenCalled();
+    expect(texts()).toContain('Sign in to MailFlow to keep going.');
+
+    // Nothing left to protect: the next 401 redirects as before.
+    m.sendStatus.mockResolvedValue({ status: 'sent' });
+    await vi.advanceTimersByTimeAsync(9800 + 1000);
+    await expect(real.api.unreadCounts()).rejects.toThrow();
+    expect(unauthorized).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+test('I4: composer paths fetch bodies and accounts without the redirect', async () => {
+  m.message.mockResolvedValue(structuredClone(detail) as never);
+  m.body.mockResolvedValue(structuredClone(body) as never);
+  await startReply('reply', detail.id, 't-cabin');
+  expect(m.body).toHaveBeenCalledWith(detail.id, false, { authRedirect: false });
+  mailboxes.accounts = [];
+  await startNew();
+  expect(m.accounts).toHaveBeenCalledWith({ authRedirect: false });
+});
+
+test('I5: a forward past the draft limits says so, and a failed save shows the server text', async () => {
+  const many = { ...structuredClone(body), attachments: Array.from({ length: 6 }, (_, i) => ({ ...body.attachments[0], part: String(i + 2) })) };
+  m.message.mockResolvedValue(structuredClone(detail) as never);
+  m.body.mockResolvedValue(many as never);
+  m.attachmentBase64.mockResolvedValue('QUJD');
+  const c = await startReply('forward', detail.id, 't-cabin');
+  expect(c.overLimit).toBe('Attachments are limited to 5 files and 15 MB.');
+  composers.removeAttachment(c, c.draft.attachments[0].key);
+  expect(c.overLimit).toBeNull();
+
+  m.saveDraft.mockRejectedValue(new ApiError('Too many attachments (max 5)', 400));
+  const r = ready();
+  composers.edit(r, { subject: 'x' });
+  await composers.saveNow(r);
+  expect(r.save).toBe('error');
+  expect(r.saveError).toBe('Too many attachments (max 5)');
+});
+
+test('I6: a reply draft already open in a composer is focused, not opened twice', async () => {
+  const found = structuredClone(replyDraftOpen);
+  const d = newDraft(A);
+  d.subject = 'Open from Drafts';
+  const open = composers.open(d, { place: 'floating', saved: { uid: found.draft.uid, folder: found.draft.folder, accountId: found.draft.account_id } });
+  open.minimized = true;
+  m.message.mockResolvedValue(inbox());
+  m.replyDraft.mockResolvedValue(found as never);
+  const c = await startReply('reply', 'm1', 't-cabin');
+  expect(c).toBe(open);
+  expect(open.minimized).toBe(false);
+  expect(composers.list).toEqual([open]);
+});
+
+test('M3: a draft in its undo hold is not opened a second time from Drafts', async () => {
+  m.send.mockResolvedValue({ ...held });
+  const c = ready(ref(77));
+  await composers.send(c);
+  expect(composers.list).toHaveLength(0);
+  m.message.mockResolvedValue({ ...structuredClone(detail), uid: 77, folder: 'Drafts', account_id: A } as never);
+  m.body.mockResolvedValue(structuredClone(body) as never);
+  expect(await openSavedDraft('d77')).toBe(c);
+  expect(composers.list).toHaveLength(0);
+  expect(texts()).toContain('That draft is being sent.');
+});
+
+test('I7: account automatic Cc/Bcc are added, and swapped when From changes account', async () => {
+  mailboxes.accounts[0].auto_cc_addresses = ['boss@example.com'];
+  mailboxes.accounts[0].auto_bcc_addresses = ['archive@example.com'];
+  mailboxes.accounts[1].auto_cc_addresses = ['team@work.example'];
+  const c = await startNew();
+  expect(c.draft).toMatchObject({ cc: ['boss@example.com'], bcc: ['archive@example.com'] });
+  composers.edit(c, { cc: ['boss@example.com', 'me@typed.example'] });
+  await composers.setFrom(c, accounts[1].id, null);
+  // What the old account placed goes; what the user typed stays.
+  expect(c.draft).toMatchObject({ cc: ['me@typed.example', 'team@work.example'], bcc: [] });
+
+  m.message.mockResolvedValue(structuredClone(detail) as never);
+  m.body.mockResolvedValue(structuredClone(body) as never);
+  const r = await startReply('reply', detail.id, 't-other');
+  expect(r.draft.cc).toContain('boss@example.com');
+  expect(r.draft.bcc).toEqual(['archive@example.com']);
+});

@@ -4,7 +4,7 @@ import saved from './fixtures/draft-saved.json';
 import replyNone from './fixtures/reply-draft-none.json';
 import replyOpen from './fixtures/reply-draft-open.json';
 import contacts from './fixtures/contacts.json';
-import { api, ApiError, SUMMARIZE_PROMPT, setAuthHandlers, streamSummary } from '../src/lib/api';
+import { api, ApiError, NO_REDIRECT, SUMMARIZE_PROMPT, setAuthHandlers, setNavigationGuard, streamSummary } from '../src/lib/api';
 
 type Call = { url: string; init: RequestInit };
 let calls: Call[];
@@ -81,6 +81,34 @@ describe('auth handling', () => {
       expect(r.status).toBe('rejected');
       expect((r as PromiseRejectedResult).reason.status).toBe(401);
     }
+  });
+
+  test('a 401 while the navigation guard is active calls held, not unauthorized', async () => {
+    const unauthorized = vi.fn();
+    const held = vi.fn();
+    let active = true;
+    setAuthHandlers({ unauthorized, locked: () => {} });
+    setNavigationGuard({ active: () => active, held });
+    try {
+      stubFetch(() => respond(401, { error: 'Not authenticated' }));
+      await api.unreadCounts().catch(() => {});
+      expect(held).toHaveBeenCalledTimes(1);
+      expect(unauthorized).not.toHaveBeenCalled();
+      active = false;
+      await api.unreadCounts().catch(() => {});
+      expect(unauthorized).toHaveBeenCalledTimes(1);
+    } finally {
+      setNavigationGuard(null);
+    }
+  });
+
+  test('body and accounts take NO_REDIRECT', async () => {
+    const unauthorized = vi.fn();
+    setAuthHandlers({ unauthorized, locked: () => {} });
+    stubFetch(() => respond(401, { error: 'Not authenticated' }));
+    expect((await api.body('m', false, NO_REDIRECT).catch((e) => e)).status).toBe(401);
+    expect((await api.accounts(NO_REDIRECT).catch((e) => e)).status).toBe(401);
+    expect(unauthorized).not.toHaveBeenCalled();
   });
 
   test('423 calls locked', async () => {
