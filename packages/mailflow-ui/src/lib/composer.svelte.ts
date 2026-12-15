@@ -1,0 +1,572 @@
+// The open composers: their drafts, autosave, discard, and sending with the server-held undo.
+//
+// The rules that keep mail from being lost or sent twice live here:
+// - saves of one composer are serialised, and each passes the previous copy's uid so the
+//   server replaces it;
+// - nothing is saved, sent or closed while an attachment is still loading or has failed,
+//   because the request builders drop attachments that are not ready;
+// - a send attempt keeps one idempotency key until it is held, sent, rejected or undone, so a
+//   retry after a lost response can never deliver a second copy.
+
+import { api, ApiError } from './api';
+import {
+  attachBlocker, fromMessage, fromSavedDraft, isEmpty, newDraft, sendBlocker, toDraftRequest, toSendRequest,
+  type Attach, type Draft, type Identity,
+} from './compose';
+import { mailboxes } from './mailboxes.svelte';
+import { toasts } from './toasts.svelte';
+import type { Alias, HeldSend, SavedRef, SendStatus } from './types';
+
+export type Place = 'inline' | 'floating';
+export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+
+const AUTOSAVE_MS = 2000;
+// After the undo window: 1 s, then backing off to every 10 s, for 2 minutes.
+const POLL_DELAYS = [1000, 2000, 4000, 8000];
+const POLL_STEADY = 10_000;
+const POLL_LIMIT = 120_000;
+
+const FAILED_ATTACHMENT = 'Remove or retry the attachment that failed.';
+const LOADING_ATTACHMENT = 'Wait for the attachments to finish loading.';
+const SAVE_FAILED = "Couldn't save the draft.";
+const NETWORK = "Couldn't reach the server. Try again.";
+const UNCONFIRMED = "Couldn't confirm the message was sent. Check Sent.";
+const TOO_LATE = 'Too late to undo — the message is already sending.';
+const NOT_SENT: Partial<Record<SendStatus['status'], string>> = {
+  failed: 'The message could not be sent.',
+  lost: 'The message was not sent: the server restarted before sending it.',
+  cancelled: 'Sending was cancelled.',
+};
+
+let nextId = 1;
+
+export class Composer {
+  readonly id = nextId++;
+  place = $state<Place>('floating');
+  convKey = $state<string | null>(null);
+  draft = $state<Draft>(null as unknown as Draft);
+  saved = $state<SavedRef | null>(null);
+  save = $state<SaveState>('idle');
+  minimized = $state(false);
+  error = $state<string | null>(null);
+  auth = $state<null | 'signin' | 'locked'>(null);
+  // Edited since the last save that captured every change.
+  dirty = $state(false);
+  sending = $state(false);
+
+  // The current send attempt. Public so a test can stand in for an earlier attempt.
+  sendKey: string | null = null;
+  pendingId: string | null = null;
+
+  timer: ReturnType<typeof setTimeout> | null = null;
+  inflight: Promise<void> | null = null;
+  files = new Map<string, File>();
+  subjectConfirmed = false;
+
+  constructor(draft: Draft, place: Place) {
+    this.draft = draft;
+    this.place = place;
+  }
+}
+
+// A held send being counted down and then polled until it resolves.
+interface Watch {
+  c: Composer;
+  pendingId: string;
+  toastId: number | null;
+  tick: ReturnType<typeof setInterval> | null;
+  timer: ReturnType<typeof setTimeout> | null;
+  undoing: boolean;
+  done: boolean;
+}
+
+const plain = <T>(v: T): T => $state.snapshot(v) as T;
+
+// What a save captured, without the base64 (an attachment's key stands for its content).
+const fingerprint = (d: Draft) =>
+  JSON.stringify({ ...plain(d), attachments: d.attachments.map((a) => [a.key, a.state]) });
+
+function authOf(e: unknown): Composer['auth'] {
+  if (e instanceof ApiError && e.status === 401) return 'signin';
+  if (e instanceof ApiError && e.status === 423) return 'locked';
+  return null;
+}
+
+function messageOf(e: unknown): string {
+  if (e instanceof ApiError) return e.message;
+  if (e instanceof TypeError) return NETWORK; // fetch's network failure
+  if (e instanceof Error && e.message) return e.message;
+  return 'Something went wrong.';
+}
+
+function readBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const url = String(r.result ?? '');
+      resolve(url.slice(url.indexOf(',') + 1));
+    };
+    r.onerror = () => reject(r.error ?? new Error(`Couldn't read ${file.name}.`));
+    r.readAsDataURL(file);
+  });
+}
+
+class Composers {
+  list = $state<Composer[]>([]);
+  private aliasCache = new Map<string, Promise<Alias[]>>();
+
+  inlineFor(convKey: string): Composer | undefined {
+    return this.list.find((c) => c.place === 'inline' && c.convKey === convKey);
+  }
+
+  open(draft: Draft, o: { place: Place; convKey?: string; saved?: SavedRef | null; error?: string }): Composer {
+    if (o.place === 'inline' && o.convKey) {
+      const existing = this.inlineFor(o.convKey);
+      if (existing) return existing;
+    }
+    const c = new Composer(draft, o.place);
+    c.convKey = o.convKey ?? null;
+    c.saved = o.saved ?? null;
+    c.error = o.error ?? null;
+    this.list.push(c);
+    return c;
+  }
+
+  // From identity for a draft: the account (with signature) and its aliases, cached per account.
+  async identity(accountId: string): Promise<Identity> {
+    const account =
+      mailboxes.accounts.find((a) => a.id === accountId) ?? (await api.accounts()).find((a) => a.id === accountId);
+    if (!account) throw new Error('That account is no longer available.');
+    let aliases = this.aliasCache.get(accountId);
+    if (!aliases) {
+      aliases = api.aliases(accountId);
+      this.aliasCache.set(accountId, aliases);
+      aliases.catch(() => this.aliasCache.delete(accountId));
+    }
+    return { account, aliases: await aliases };
+  }
+
+  // ---- editing and autosave ----
+
+  edit(c: Composer, patch: Partial<Draft>): void {
+    Object.assign(c.draft, patch);
+    this.touch(c);
+  }
+
+  private touch(c: Composer) {
+    c.dirty = true;
+    this.schedule(c);
+  }
+
+  private schedule(c: Composer) {
+    this.clearTimer(c);
+    c.timer = setTimeout(() => {
+      c.timer = null;
+      void this.saveNow(c);
+    }, AUTOSAVE_MS);
+  }
+
+  private clearTimer(c: Composer) {
+    if (c.timer) clearTimeout(c.timer);
+    c.timer = null;
+  }
+
+  private async settled(c: Composer) {
+    while (c.inflight) await c.inflight;
+  }
+
+  private isOpen(c: Composer) {
+    return this.list.includes(c);
+  }
+
+  private attachmentProblem(c: Composer, needSave: boolean): string | null {
+    if (c.draft.attachments.some((a) => a.state === 'failed')) return FAILED_ATTACHMENT;
+    if (needSave && c.draft.attachments.some((a) => a.state === 'loading')) return LOADING_ATTACHMENT;
+    return null;
+  }
+
+  async saveNow(c: Composer): Promise<void> {
+    this.clearTimer(c);
+    await this.settled(c);
+    if (!this.isOpen(c) || !c.dirty || isEmpty(c.draft)) return;
+    if (c.draft.attachments.some((a) => a.state !== 'ready')) return;
+    const run = this.write(c);
+    c.inflight = run;
+    try {
+      await run;
+    } finally {
+      if (c.inflight === run) c.inflight = null;
+    }
+  }
+
+  private async write(c: Composer) {
+    const draft = plain(c.draft);
+    const mark = fingerprint(draft);
+    c.save = 'saving';
+    try {
+      c.saved = await api.saveDraft(toDraftRequest(draft, plain(c.saved)));
+      c.save = 'saved';
+      c.auth = null;
+      if (fingerprint(c.draft) === mark) c.dirty = false;
+    } catch (e) {
+      // Never a toast: the label reads "Not saved · Retry" and the text stays.
+      c.save = 'error';
+      c.auth = authOf(e) ?? c.auth;
+    }
+  }
+
+  // ---- attachments ----
+
+  async addFiles(c: Composer, files: File[]): Promise<string | null> {
+    const blocked = attachBlocker(c.draft.attachments, files);
+    if (blocked) return blocked;
+    const added: Attach[] = files.map((f) => ({
+      key: crypto.randomUUID(),
+      filename: f.name || 'attachment',
+      contentType: f.type || 'application/octet-stream',
+      size: f.size,
+      state: 'loading',
+    }));
+    added.forEach((a, i) => c.files.set(a.key, files[i]));
+    c.draft.attachments.push(...added);
+    this.touch(c);
+    await Promise.all(added.map((a) => this.load(c, a.key)));
+    return null;
+  }
+
+  retryAttachment(c: Composer, key: string): Promise<void> {
+    return this.load(c, key);
+  }
+
+  removeAttachment(c: Composer, key: string): void {
+    const i = c.draft.attachments.findIndex((a) => a.key === key);
+    if (i === -1) return;
+    c.draft.attachments.splice(i, 1);
+    c.files.delete(key);
+    this.touch(c);
+  }
+
+  // Fetches (a carried-over attachment) or reads (a local file) one attachment into base64.
+  private async load(c: Composer, key: string) {
+    const find = () => c.draft.attachments.find((a) => a.key === key);
+    const a = find();
+    if (!a) return;
+    a.state = 'loading';
+    const source = a.source ? { ...a.source } : null;
+    const file = c.files.get(key);
+    try {
+      let base64: string;
+      if (source) base64 = await api.attachmentBase64(source.messageId, source.part);
+      else if (file) base64 = await readBase64(file);
+      else throw new Error('Nothing to load.');
+      const now = find();
+      if (!now) return;
+      now.base64 = base64;
+      now.state = 'ready';
+    } catch (e) {
+      const now = find();
+      if (now) now.state = 'failed';
+      c.auth = authOf(e) ?? c.auth;
+      return;
+    }
+    // A save skipped while this was loading happens now.
+    if (c.dirty && this.isOpen(c)) this.schedule(c);
+  }
+
+  private loadAll(c: Composer) {
+    for (const a of c.draft.attachments) if (a.state === 'loading') void this.load(c, a.key);
+  }
+
+  // ---- closing ----
+
+  async close(c: Composer): Promise<string | null> {
+    // A send request in flight decides whether the composer goes.
+    if (c.sending) return '';
+    this.clearTimer(c);
+    await this.settled(c);
+    if (!this.isOpen(c)) return null;
+    const blocked = this.attachmentProblem(c, c.dirty);
+    if (blocked) return blocked;
+    if (isEmpty(c.draft)) {
+      // Cleared by the user: its saved copy goes too. A failed delete leaves only an empty draft.
+      if (c.saved) await api.deleteDraft(plain(c.saved)).catch(() => {});
+      this.remove(c);
+      return null;
+    }
+    // Bounded: an edit landing during the save needs one more.
+    for (let i = 0; c.dirty && i < 3; i++) {
+      await this.saveNow(c);
+      if (c.save === 'error') return SAVE_FAILED;
+    }
+    if (c.dirty) return SAVE_FAILED;
+    this.remove(c);
+    return null;
+  }
+
+  async discard(c: Composer): Promise<void> {
+    if (c.sending) return;
+    this.clearTimer(c);
+    await this.settled(c);
+    if (!this.isOpen(c)) return;
+    if (c.saved) {
+      try {
+        await api.deleteDraft(plain(c.saved));
+      } catch (e) {
+        c.auth = authOf(e) ?? c.auth;
+        toasts.push(messageOf(e));
+        return;
+      }
+    }
+    this.remove(c);
+    c.saved = null;
+    c.save = 'idle';
+    c.dirty = true;
+    toasts.push('Draft discarded', {
+      label: 'Undo',
+      run: () => {
+        this.restore(c);
+        void this.saveNow(c);
+      },
+    });
+  }
+
+  private remove(c: Composer) {
+    this.clearTimer(c);
+    const i = this.list.indexOf(c);
+    if (i !== -1) this.list.splice(i, 1);
+  }
+
+  // Puts a removed composer back; inline only if its conversation has no other inline one.
+  private restore(c: Composer) {
+    if (this.isOpen(c)) return;
+    if (c.place === 'inline' && c.convKey && this.inlineFor(c.convKey)) c.place = 'floating';
+    this.list.push(c);
+  }
+
+  // ---- sending ----
+
+  // Returns blocker or error text, '' when the user declined to send, or null once the
+  // composer has closed for the send.
+  async send(c: Composer, opts: { confirmEmptySubject?: () => boolean } = {}): Promise<string | null> {
+    if (c.sending || !this.isOpen(c)) return '';
+    const blocked = sendBlocker(c.draft) ?? this.attachmentProblem(c, true);
+    if (blocked) return blocked;
+    if (!c.draft.subject.trim() && !c.subjectConfirmed && opts.confirmEmptySubject) {
+      if (!opts.confirmEmptySubject()) return '';
+      c.subjectConfirmed = true;
+    }
+    c.sending = true;
+    try {
+      // The draft reference sent must be the latest copy, so let a running save finish.
+      this.clearTimer(c);
+      await this.settled(c);
+      const late = this.attachmentProblem(c, true);
+      if (late) return late;
+      c.error = null;
+      c.sendKey ??= crypto.randomUUID();
+      const req = toSendRequest(plain(c.draft), plain(c.saved));
+      let res: HeldSend | { sent: true };
+      try {
+        res = await api.send(req, c.sendKey);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          // An earlier request with this key is still delivering the message.
+          this.remove(c);
+          if (c.pendingId) this.poll(this.watch(c, c.pendingId), 0, 0);
+          else toasts.push(UNCONFIRMED);
+          return null;
+        }
+        // A rejection ends the attempt (the server frees its key); a network failure may have
+        // reached the server, so a retry keeps the key.
+        if (e instanceof ApiError) c.sendKey = null;
+        c.auth = authOf(e) ?? c.auth;
+        c.error = messageOf(e);
+        if (c.dirty) this.schedule(c);
+        return c.error;
+      }
+      c.auth = null;
+      this.remove(c);
+      if ('sent' in res) {
+        c.sendKey = null;
+        return null;
+      }
+      c.pendingId = res.pendingId;
+      this.hold(c, res);
+      return null;
+    } finally {
+      c.sending = false;
+    }
+  }
+
+  private watch(c: Composer, pendingId: string): Watch {
+    return { c, pendingId, toastId: null, tick: null, timer: null, undoing: false, done: false };
+  }
+
+  private hold(c: Composer, h: HeldSend) {
+    const w = this.watch(c, h.pendingId);
+    let remaining = Math.max(0, h.remainingMs);
+    const label = () => `Sending… ${Math.ceil(remaining / 1000)}s`;
+    w.toastId = toasts.push(label(), { label: 'Undo', run: () => void this.undo(w) }, remaining + 1000);
+    w.tick = setInterval(() => {
+      remaining -= 1000;
+      if (remaining > 0) toasts.update(w.toastId!, label());
+      else this.stopTick(w);
+    }, 1000);
+    w.timer = setTimeout(() => this.poll(w, 0, 0), remaining);
+  }
+
+  private stopTick(w: Watch) {
+    if (w.tick) clearInterval(w.tick);
+    w.tick = null;
+  }
+
+  private stop(w: Watch) {
+    w.done = true;
+    this.stopTick(w);
+    if (w.timer) clearTimeout(w.timer);
+    w.timer = null;
+    if (w.toastId !== null) toasts.dismiss(w.toastId);
+  }
+
+  // Schedules poll number `step`, `elapsed` ms after the undo window closed.
+  private poll(w: Watch, step: number, elapsed: number) {
+    if (w.done) return;
+    const delay = Math.min(POLL_DELAYS[step] ?? POLL_STEADY, POLL_LIMIT - elapsed);
+    w.timer = setTimeout(async () => {
+      w.timer = null;
+      const at = elapsed + delay;
+      const s = await api.sendStatus(w.pendingId).catch(() => null);
+      if (w.done) return;
+      // An undo in flight decides the outcome itself.
+      if (!w.undoing && s && this.resolve(w, s)) return;
+      if (at >= POLL_LIMIT) {
+        this.stop(w);
+        toasts.push(UNCONFIRMED);
+        return;
+      }
+      this.poll(w, step + 1, at);
+    }, delay);
+  }
+
+  // Acts on a final status; false while the send is still unresolved.
+  private resolve(w: Watch, s: Partial<SendStatus>): boolean {
+    if (s.status === 'sent') {
+      this.stop(w);
+      return true;
+    }
+    const failed = s.status ? NOT_SENT[s.status] : undefined;
+    if (failed) {
+      this.reopen(w, s.error || failed);
+      return true;
+    }
+    return false;
+  }
+
+  private async undo(w: Watch) {
+    if (w.done || w.undoing) return;
+    w.undoing = true;
+    let r: { cancelled: boolean } & Partial<SendStatus>;
+    try {
+      r = await api.cancelSend(w.pendingId);
+    } catch (e) {
+      w.undoing = false;
+      toasts.push(messageOf(e));
+      return;
+    }
+    w.undoing = false;
+    if (w.done) return;
+    if (r.cancelled) {
+      this.reopen(w, null);
+      return;
+    }
+    if (r.status === 'failed' || r.status === 'lost') {
+      this.resolve(w, r);
+      return;
+    }
+    if (w.toastId !== null) toasts.dismiss(w.toastId);
+    toasts.push(TOO_LATE);
+    if (r.status === 'sent') this.stop(w);
+    // Otherwise polling carries on.
+  }
+
+  // Brings the composer back as it was; a new send is a new attempt with a new key.
+  private reopen(w: Watch, error: string | null) {
+    this.stop(w);
+    const c = w.c;
+    c.sendKey = null;
+    c.pendingId = null;
+    c.error = error;
+    c.dirty = true;
+    this.restore(c);
+    this.schedule(c);
+  }
+
+  hasUnsaved(): boolean {
+    return this.list.some((c) => c.dirty || c.save === 'saving');
+  }
+
+  // Opens a composer and starts fetching its carried-over attachments.
+  openLoaded(draft: Draft, o: Parameters<Composers['open']>[1]): Composer {
+    const before = this.list.length;
+    const c = this.open(draft, o);
+    if (this.list.length > before) this.loadAll(c);
+    return c;
+  }
+}
+
+export const composers = new Composers();
+
+async function reporting<T>(work: () => Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (e) {
+    toasts.push(messageOf(e));
+    throw e;
+  }
+}
+
+export function startNew(accountId?: string): Promise<Composer> {
+  return reporting(async () => {
+    let id = accountId ?? mailboxes.accounts[0]?.id;
+    if (!id) {
+      const all = (await api.accounts()).filter((a) => a.enabled).sort((a, b) => a.sort_order - b.sort_order);
+      id = all[0]?.id;
+    }
+    if (!id) throw new Error('There is no account to send from.');
+    return composers.open(newDraft(id), { place: 'floating' });
+  });
+}
+
+export function startReply(kind: 'reply' | 'replyAll' | 'forward', messageId: string, convKey: string): Promise<Composer> {
+  return reporting(async () => {
+    const existing = composers.inlineFor(convKey);
+    if (existing) return existing;
+    if (kind !== 'forward') {
+      // A reply draft already on this thread is reopened rather than starting a second one.
+      const found = await api.replyDraft(messageId);
+      if (found) {
+        const bcc = await api.messageBcc(found.draft.id);
+        return composers.openLoaded(fromSavedDraft(found.draft, found.body, bcc), {
+          place: 'inline',
+          convKey,
+          saved: { uid: found.draft.uid, folder: found.draft.folder, accountId: found.draft.account_id },
+        });
+      }
+    }
+    const [m, body] = await Promise.all([api.message(messageId), api.body(messageId)]);
+    const id = await composers.identity(m.account_id);
+    return composers.openLoaded(fromMessage(kind, m, body, id), { place: 'inline', convKey });
+  });
+}
+
+export function openSavedDraft(messageId: string): Promise<Composer> {
+  return reporting(async () => {
+    const [m, body, bcc] = await Promise.all([api.message(messageId), api.body(messageId), api.messageBcc(messageId)]);
+    const saved: SavedRef = { uid: m.uid, folder: m.folder, accountId: m.account_id };
+    const same = composers.list.find(
+      (c) => c.saved?.uid === saved.uid && c.saved.folder === saved.folder && c.saved.accountId === saved.accountId,
+    );
+    if (same) return same;
+    return composers.openLoaded(fromSavedDraft(m, body, bcc), { place: 'floating', saved });
+  });
+}

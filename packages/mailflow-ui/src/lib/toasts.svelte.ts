@@ -18,6 +18,12 @@ class Toasts {
     return id;
   }
 
+  // Changes a toast's text in place (the send countdown); a dismissed toast is left alone.
+  update(id: number, text: string) {
+    const t = this.items.find((x) => x.id === id);
+    if (t) t.text = text;
+  }
+
   dismiss(id: number) {
     const i = this.items.findIndex((t) => t.id === id);
     if (i !== -1) this.items.splice(i, 1);
