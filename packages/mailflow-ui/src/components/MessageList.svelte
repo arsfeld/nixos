@@ -1,5 +1,6 @@
 <script lang="ts">
   import { openConversation } from '../lib/actions';
+  import { startNew } from '../lib/composer.svelte';
   import { folderLabel, mailboxes } from '../lib/mailboxes.svelte';
   import { messages } from '../lib/messages.svelte';
   import { selection } from '../lib/selection.svelte';
@@ -40,6 +41,9 @@
       <h1>{title}</h1>
       <p>{messages.query ? `${messages.conversations.length} results for “${messages.query}”` : unreadCount ? `${unreadCount} unread` : ''}</p>
     </div>
+    <button class="compose" aria-label="New message" title="New message (c)" onclick={() => startNew(messages.mailbox.accountId).catch(() => {})}>
+      <Icon name="compose" />
+    </button>
   </header>
   <SearchField />
   <div class="rows" onscroll={scroll}>
@@ -64,6 +68,9 @@
   .back { display: none; border: 0; background: none; color: var(--accent); padding: 4px; margin-left: -8px; }
   h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
   p { margin: 0; }
+  .heading { flex: 1; min-width: 0; }
+  .compose { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 28px; border: 0; border-radius: 6px; background: none; color: var(--accent); cursor: default; }
+  .compose:hover { background: var(--bg-hover); }
   .heading p { color: var(--fg-secondary); font-size: 12px; min-height: 15px; }
   .rows { flex: 1; overflow-y: auto; border-top: 1px solid var(--separator); }
   .empty, .more { padding: 40px 16px; text-align: center; color: var(--fg-tertiary); }

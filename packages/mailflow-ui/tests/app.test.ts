@@ -87,12 +87,21 @@ afterEach(async () => {
   unmount(app);
   target.remove();
   vi.unstubAllGlobals();
+  // Stop every composer's autosave before dropping it, so none fires into the next test.
   const { composers } = await import('../src/lib/composer.svelte');
+  for (const c of composers.list) {
+    if (c.timer) clearTimeout(c.timer);
+    c.timer = null;
+  }
   composers.list.splice(0);
+  const { toasts } = await import('../src/lib/toasts.svelte');
+  toasts.items.splice(0);
   const { selection } = await import('../src/lib/selection.svelte');
   selection.clear();
   const { api } = await import('../src/lib/api');
   vi.mocked(api.messages).mockImplementation(async () => structuredClone(unified) as never);
+  vi.mocked(api.folders).mockImplementation(async () => structuredClone(folders) as never);
+  vi.mocked(api.message).mockClear();
   vi.mocked(api.send).mockClear();
   vi.mocked(api.bulkRead).mockClear();
 });
@@ -152,6 +161,14 @@ async function openFirst() {
   await settle();
 }
 
+// Undo a held send: the watch stops its countdown and poll, so no timer outlives the test.
+async function undoSend() {
+  const undo = [...document.querySelectorAll('.toast button')].find((b) => b.textContent === 'Undo') as HTMLElement;
+  undo.click();
+  await settle();
+  expect(target.querySelector('[data-composer]')).not.toBeNull();
+}
+
 const press = (key: string, init: KeyboardEventInit = {}, el: EventTarget = document) =>
   el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
 
@@ -186,6 +203,7 @@ test('r and Cmd+Enter reply and send', async () => {
   expect(req.body).toContain('Thanks!');
   expect(target.querySelector('[data-composer]')).toBeNull();
   expect(document.body.textContent).toContain('Sending… 10s');
+  await undoSend();
 });
 
 test('Cmd+Enter commits a typed recipient before sending', async () => {
@@ -204,6 +222,7 @@ test('Cmd+Enter commits a typed recipient before sending', async () => {
   expect(api.send).toHaveBeenCalledTimes(1);
   expect(vi.mocked(api.send).mock.calls[0][0].to).toEqual(['a@b.co']);
   expect(window.confirm).toHaveBeenCalledWith('Send without a subject?');
+  await undoSend();
 });
 
 test('a composer is read-only while it is sending', async () => {
@@ -229,27 +248,128 @@ test('c opens a floating composer', async () => {
   expect(target.querySelector('[data-compose-dock] [data-composer].floating')).not.toBeNull();
 });
 
-test('opening a draft in Drafts opens the composer', async () => {
+// Every row is a saved draft in Personal's Drafts folder.
+async function draftsFolder() {
   const { api } = await import('../src/lib/api');
   const personal = '11111111-1111-4111-8111-111111111111';
   vi.mocked(api.folders).mockImplementation(async (id: string) => [
     ...structuredClone(folders).filter((f) => f.account_id === id),
-    { id: 'f4', account_id: personal, path: 'Drafts', name: 'Drafts', delimiter: '/', special_use: '\\Drafts', total_count: 1, unread_count: 1 },
+    ...(id === personal
+      ? [{ id: 'f4', account_id: personal, path: 'Drafts', name: 'Drafts', delimiter: '/', special_use: '\\Drafts', total_count: 4, unread_count: 4 }]
+      : []),
   ] as never);
   vi.mocked(api.messages).mockImplementation(async () => {
     const list = structuredClone(unified);
-    const d = list.messages.find((m) => m.id.endsWith('05'))!;
-    d.folder = 'Drafts';
-    d.is_read = false;
+    for (const m of list.messages) {
+      m.folder = 'Drafts';
+      m.account_id = personal;
+      m.is_read = false;
+    }
     return list as never;
   });
+  return api;
+}
+
+const rowKeys = () => [...target.querySelectorAll('[data-pane="list"] [data-conversation]')].map((r) => r.getAttribute('data-conversation')!);
+const pressed = (key: string) => target.querySelector(`[data-conversation="${key}"]`)!.getAttribute('aria-pressed') === 'true';
+
+test('clicking a draft in Drafts highlights it and opens the composer', async () => {
+  const api = await draftsFolder();
   await start();
-  (target.querySelector('[data-conversation="aaaaaaaa-0000-4000-8000-000000000005"]') as HTMLElement).click();
+  const key = rowKeys()[1];
+  (target.querySelector(`[data-conversation="${key}"]`) as HTMLElement).click();
   await settle();
+  expect(pressed(key)).toBe(true);
   expect(target.querySelector('[data-compose-dock] [data-composer].floating')).not.toBeNull();
   expect(target.querySelector('[data-pane="conversation"] h2')).toBeNull();
   expect(api.bulkRead).not.toHaveBeenCalled();
-  vi.mocked(api.folders).mockImplementation(async () => structuredClone(folders) as never);
+});
+
+test('j in Drafts moves the highlight only; Enter opens the highlighted draft', async () => {
+  const api = await draftsFolder();
+  const { messages } = await import('../src/lib/messages.svelte');
+  await start();
+  const keys = rowKeys();
+  expect(keys.length).toBeGreaterThan(1);
+  press('j');
+  await settle();
+  expect(pressed(keys[0])).toBe(true);
+  press('j');
+  await settle();
+  expect(pressed(keys[1])).toBe(true);
+  expect(pressed(keys[0])).toBe(false);
+  expect(target.querySelector('[data-composer]')).toBeNull();
+  expect(api.message).not.toHaveBeenCalled();
+  press('Enter');
+  await settle();
+  const id = messages.conversations.find((c) => c.key === keys[1])!.latest.id;
+  expect(api.message).toHaveBeenCalledWith(id);
+  expect(target.querySelector('[data-compose-dock] [data-composer].floating')).not.toBeNull();
+  expect(target.querySelector('[data-pane="conversation"] h2')).toBeNull();
+  expect(api.bulkRead).not.toHaveBeenCalled();
+});
+
+test('New message in the list header opens a floating composer', async () => {
+  await start();
+  const btn = target.querySelector('[data-pane="list"] button[aria-label="New message"]') as HTMLElement;
+  expect(btn.getAttribute('title')).toBe('New message (c)');
+  btn.click();
+  await settle();
+  expect(target.querySelector('[data-compose-dock] [data-composer].floating')).not.toBeNull();
+});
+
+const touch = (el: Element, type: string, x: number) => {
+  const e = new Event(type, { bubbles: true }) as Event & Record<string, unknown>;
+  e.touches = [{ clientX: x }];
+  e.changedTouches = [{ clientX: x }];
+  el.dispatchEvent(e);
+  flushSync();
+};
+
+test('an edge swipe inside a composer does not leave the conversation', async () => {
+  const { ui } = await import('../src/lib/ui.svelte');
+  await start();
+  await openFirst();
+  press('r');
+  await settle();
+  const inComposer = target.querySelector('[data-pane="conversation"] [data-composer] input[aria-label="Subject"]')!;
+  touch(inComposer, 'touchstart', 10);
+  touch(inComposer, 'touchend', 200);
+  expect(ui.view).toBe('conversation');
+  // The same swipe on the thread itself does go back.
+  const h2 = target.querySelector('[data-pane="conversation"] h2')!;
+  touch(h2, 'touchstart', 10);
+  touch(h2, 'touchend', 200);
+  expect(ui.view).toBe('list');
+});
+
+test('a refused send keeps focus where it was', async () => {
+  await start();
+  press('c');
+  await settle();
+  const to = target.querySelector('[data-composer] input[role="combobox"]') as HTMLInputElement;
+  to.focus();
+  to.value = 'bad';
+  to.dispatchEvent(new Event('input', { bubbles: true }));
+  flushSync();
+  press('Enter', { metaKey: true }, to);
+  await settle();
+  expect(target.querySelector('[data-composer] .error')!.textContent).toBe('Fix the address "bad".');
+  expect(document.activeElement).toBe(to);
+});
+
+test('Esc closes the composer', async () => {
+  const { ui } = await import('../src/lib/ui.svelte');
+  await start();
+  await openFirst();
+  press('c');
+  await settle();
+  const cc = [...target.querySelectorAll('[data-compose-dock] [data-composer] button')].find((b) => b.textContent === 'Cc') as HTMLElement;
+  cc.focus();
+  press('Escape', {}, cc);
+  await settle();
+  expect(target.querySelector('[data-composer]')).toBeNull();
+  expect(ui.view).toBe('conversation');
 });
 
 test('list keys are inert while typing in a composer', async () => {
@@ -259,10 +379,13 @@ test('list keys are inert while typing in a composer', async () => {
   const opened = selection.opened;
   press('c');
   await settle();
-  const subject = target.querySelector('[data-compose-dock] input[aria-label="Subject"]') as HTMLInputElement;
-  subject.focus();
-  press('j', {}, subject);
+  // A button, not a text field: only the [data-composer] rule keeps these from acting.
+  const cc = [...target.querySelectorAll('[data-compose-dock] [data-composer] button')].find((b) => b.textContent === 'Cc') as HTMLElement;
+  cc.focus();
+  press('j', {}, cc);
+  press('r', {}, cc);
   await settle();
   expect(selection.opened).toBe(opened);
+  expect(target.querySelector('[data-composer].inline')).toBeNull();
   expect(target.querySelector('[data-compose-dock] [data-composer]')).not.toBeNull();
 });

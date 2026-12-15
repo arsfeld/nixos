@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { startNew } from '../lib/composer.svelte';
   import { folderLabel, mailboxes } from '../lib/mailboxes.svelte';
   import { messages } from '../lib/messages.svelte';
   import { selection } from '../lib/selection.svelte';
@@ -23,10 +22,7 @@
 <nav data-pane="sidebar" class="sidebar">
   <div class="title">
     <span>Mailboxes</span>
-    <span class="actions">
-      {#if !ui.online}<span class="offline" title="Live updates paused; reconnecting">●</span>{/if}
-      <button class="compose" aria-label="New message" title="New message (c)" onclick={() => startNew(messages.mailbox.accountId).catch(() => {})}><Icon name="compose" /></button>
-    </span>
+    {#if !ui.online}<span class="offline" title="Live updates paused; reconnecting">●</span>{/if}
   </div>
 
   <button class="item" class:current={isCurrent(undefined, 'INBOX')} onclick={() => open(undefined, 'INBOX')}>
@@ -55,9 +51,6 @@
   .sidebar { height: 100%; overflow-y: auto; background: var(--bg-sidebar); padding: 10px 8px 24px; box-sizing: border-box; }
   .title { display: flex; align-items: center; justify-content: space-between; padding: 6px 10px 10px; font-weight: 600; color: var(--fg-secondary); font-size: 11px; letter-spacing: 0.02em; text-transform: uppercase; }
   .offline { color: #ff9f0a; font-size: 10px; }
-  .actions { display: flex; align-items: center; gap: 6px; }
-  .compose { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; margin: -4px -6px -4px 0; border: 0; border-radius: 6px; background: none; color: var(--fg-secondary); cursor: default; }
-  .compose:hover { background: var(--bg-hover); color: var(--accent); }
   .section { display: flex; align-items: center; gap: 7px; padding: 16px 10px 4px; font-size: 11px; font-weight: 600; color: var(--fg-tertiary); text-transform: uppercase; letter-spacing: 0.02em; }
   .dot { width: 7px; height: 7px; border-radius: 50%; }
   .item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 10px; border: 0; border-radius: 6px; background: none; color: var(--fg); font: inherit; text-align: left; cursor: default; }

@@ -4,6 +4,9 @@ import { SvelteSet } from 'svelte/reactivity';
 export class Selection {
   selected = new SvelteSet<string>();
   opened = $state<string | null>(null);
+  // Where j/k step from: the open conversation, or a row highlighted without opening it
+  // (a saved draft, which opens in a composer rather than the reader).
+  cursor: string | null = null;
   private anchor: string | null = null;
 
   click(key: string, mods: { shift: boolean; meta: boolean }, order: string[]) {
@@ -29,11 +32,19 @@ export class Selection {
   open(key: string) {
     this.click(key, { shift: false, meta: false }, []);
     this.opened = key;
+    this.cursor = key;
+  }
+
+  highlight(key: string) {
+    this.click(key, { shift: false, meta: false }, []);
+    this.opened = null;
+    this.cursor = key;
   }
 
   clear() {
     this.selected.clear();
     this.opened = null;
+    this.cursor = null;
     this.anchor = null;
   }
 }

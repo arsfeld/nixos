@@ -99,8 +99,12 @@
   }
 
   // A right swipe on the conversation goes back to the list (narrow screens).
-  let touchX = 0;
-  const touchstart = (e: TouchEvent) => (touchX = e.touches[0].clientX);
+  // Not from inside a composer: a swipe while writing must not hide the reply sheet.
+  let touchX = Infinity;
+  const touchstart = (e: TouchEvent) => {
+    const inComposer = e.target instanceof Element && e.target.closest('[data-composer]');
+    touchX = inComposer ? Infinity : e.touches[0].clientX;
+  };
   const touchend = (e: TouchEvent) => {
     if (ui.view === 'conversation' && touchX < 40 && e.changedTouches[0].clientX - touchX > 80) ui.view = 'list';
   };

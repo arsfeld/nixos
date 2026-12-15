@@ -15,12 +15,19 @@ export function targetKeys(): string[] {
   return selection.opened ? [selection.opened] : [];
 }
 
-export function openConversation(key: string) {
+// The latest message of a row that sits in a Drafts folder, else null.
+function draftOf(key: string) {
   const latest = messages.conversations.find((c) => c.key === key)?.latest;
   const folder = latest && (mailboxes.foldersByAccount[latest.account_id] ?? []).find((f) => f.path === latest.folder);
-  if (latest && folder?.special_use === '\\Drafts') {
+  return latest && folder?.special_use === '\\Drafts' ? latest : null;
+}
+
+export function openConversation(key: string) {
+  const draft = draftOf(key);
+  if (draft) {
     // A saved draft opens in a composer, not the reader, and is not marked read.
-    void openSavedDraft(latest.id).catch(() => {});
+    selection.highlight(key);
+    void openSavedDraft(draft.id).catch(() => {});
     return;
   }
   selection.open(key);
@@ -33,9 +40,12 @@ export function openConversation(key: string) {
 export function step(delta: 1 | -1) {
   const keys = order();
   if (!keys.length) return;
-  const at = selection.opened ? keys.indexOf(selection.opened) : -1;
+  const at = selection.cursor ? keys.indexOf(selection.cursor) : -1;
   const next = keys[Math.min(keys.length - 1, Math.max(0, at === -1 ? 0 : at + delta))];
-  if (next) openConversation(next);
+  if (!next) return;
+  // Stepping through drafts only moves the highlight; Enter or a click opens one.
+  if (draftOf(next)) selection.highlight(next);
+  else openConversation(next);
 }
 
 // After archive/delete/move of the open conversation, Mail opens the next one below it

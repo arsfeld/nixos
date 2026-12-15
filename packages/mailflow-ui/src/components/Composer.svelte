@@ -91,7 +91,10 @@
     if (active instanceof HTMLInputElement && root.contains(active)) active.blur();
     blocker = null;
     const r = await composers.send(c, { confirmEmptySubject: () => confirm('Send without a subject?') });
+    if (r === null) return;
     if (r) blocker = r;
+    // Still open (refused or declined): put the cursor back where it was.
+    if (active instanceof HTMLElement && root.isConnected && root.contains(active) && document.activeElement !== active) active.focus();
   }
 
   async function close() {
