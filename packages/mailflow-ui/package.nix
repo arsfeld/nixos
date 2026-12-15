@@ -22,7 +22,7 @@ buildNpmPackage {
       ./tests
     ];
   };
-  npmDepsHash = "sha256-Y66ntvCy8ozLWI5W91Pa5Bd9ZDII9SoktMfKU1Wwx30=";
+  npmDepsHash = "sha256-n4bug3kpGyt8qJlqkdt/8xR2t5P4P/Xvh2RTRdJ8zTo=";
   # svelte-check and vitest gate the build, as in packages/plab.
   doCheck = true;
   checkPhase = ''

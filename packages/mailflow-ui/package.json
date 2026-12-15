@@ -11,6 +11,7 @@
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",
     "@tailwindcss/vite": "^4.3.5",
+    "fake-indexeddb": "^6.2.9",
     "jsdom": "^31.3.0",
     "svelte": "^5.61.1",
     "svelte-check": "^4.8.1",
