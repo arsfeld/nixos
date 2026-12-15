@@ -112,27 +112,48 @@ export function batches(cands: Candidate[], today: string): Candidate[][] {
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const NEEDS = new Set<string>(['reply', 'todo', 'deadline', 'none']);
 
-// Every {...} on every line is tried; anything that is not a verdict for a key asked about is
-// ignored, so fences and chatter around the answer do no harm.
+// Each top-level {...} in the answer, braces inside strings skipped: one object per line, several
+// on a line, a JSON array, a pretty-printed object, or any of these inside a fence or prose.
+function objects(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = -1;
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (ch === '\\') i++;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') {
+      if (depth > 0) inString = true;
+    } else if (ch === '{') {
+      if (depth++ === 0) start = i;
+    } else if (ch === '}' && depth > 0 && --depth === 0) {
+      out.push(text.slice(start, i + 1));
+    }
+  }
+  return out;
+}
+
+// Anything that is not a verdict for a key asked about is ignored, so fences and chatter around
+// the answer do no harm.
 export function parseVerdicts(text: string, keys: Set<string>): Array<Pick<Verdict, 'key' | 'needs' | 'reason' | 'due'>> {
   const out: Array<Pick<Verdict, 'key' | 'needs' | 'reason' | 'due'>> = [];
-  for (const line of text.split('\n')) {
-    for (const m of line.matchAll(/\{.*\}/g)) {
-      let o: unknown;
-      try {
-        o = JSON.parse(m[0]);
-      } catch {
-        continue;
-      }
-      if (!o || typeof o !== 'object') continue;
-      const r = o as Record<string, unknown>;
-      if (typeof r.key !== 'string' || !keys.has(r.key)) continue;
-      let needs: Needs = typeof r.needs === 'string' && NEEDS.has(r.needs) ? (r.needs as Needs) : 'none';
-      const reason = typeof r.reason === 'string' ? r.reason.trim().slice(0, REASON_CHARS) : '';
-      const due = typeof r.due === 'string' && DATE.test(r.due) && !Number.isNaN(Date.parse(r.due)) ? r.due : undefined;
-      if (needs === 'deadline' && !due) needs = 'todo';
-      out.push(needs === 'deadline' ? { key: r.key, needs, reason, due } : { key: r.key, needs, reason });
+  for (const span of objects(text)) {
+    let o: unknown;
+    try {
+      o = JSON.parse(span);
+    } catch {
+      continue;
     }
+    if (!o || typeof o !== 'object') continue;
+    const r = o as Record<string, unknown>;
+    if (typeof r.key !== 'string' || !keys.has(r.key)) continue;
+    let needs: Needs = typeof r.needs === 'string' && NEEDS.has(r.needs) ? (r.needs as Needs) : 'none';
+    const reason = typeof r.reason === 'string' ? r.reason.trim().slice(0, REASON_CHARS) : '';
+    const due = typeof r.due === 'string' && DATE.test(r.due) && !Number.isNaN(Date.parse(r.due)) ? r.due : undefined;
+    if (needs === 'deadline' && !due) needs = 'todo';
+    out.push(needs === 'deadline' ? { key: r.key, needs, reason, due } : { key: r.key, needs, reason });
   }
   return out;
 }

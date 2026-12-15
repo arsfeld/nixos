@@ -71,7 +71,8 @@ export class MessagesStore {
   // Set by Today to show only what needs you, in its order. Selection, keys and triage all read
   // `conversations`, so they follow it.
   arrange = $state<((convs: Conversation[]) => Conversation[]) | null>(null);
-  conversations = $derived(this.arrange ? this.arrange(groupConversations(this.rows)) : groupConversations(this.rows));
+  // A search from Today shows its results as they are.
+  conversations = $derived(this.arrange && !this.query ? this.arrange(groupConversations(this.rows)) : groupConversations(this.rows));
   inbox = $derived(!this.query && this.mailbox.folder.toUpperCase() === 'INBOX');
 
   // Called after a category move or its Undo, so the tab counts can be refetched.

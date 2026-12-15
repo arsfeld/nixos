@@ -9,6 +9,7 @@ vi.mock('../src/lib/api', async (orig) => ({
     messages: vi.fn(),
     thread: vi.fn(),
     body: vi.fn(),
+    search: vi.fn(),
     bulkArchive: vi.fn(),
   },
 }));
@@ -162,7 +163,7 @@ describe('TodayStore', () => {
     expect(messages.conversations.map((c) => c.key).sort()).toEqual(['a', 'b']);
   });
 
-  test('a run superseded by another drops its results', async () => {
+  test('leaving Today mid-run keeps the answers already paid for but stops showing Today', async () => {
     const rows = [msg('a')];
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
@@ -177,11 +178,13 @@ describe('TodayStore', () => {
     const messages = new MessagesStore();
     const today = new TodayStore({ chat, store: memStore(), messages, userId: () => 'u1', ownAddresses: async () => new Set(), now: () => NOW });
     await today.open();
+    await vi.waitFor(() => expect(chat).toHaveBeenCalled());
     await messages.open({ folder: 'INBOX' });
     release();
     await today.idle();
-    expect(today.reason('a')).toBe('');
+    expect(today.verdicts.get('a')?.reason).toBe('stale run');
     expect(messages.arrange).toBeNull();
+    expect(today.progress).toBe(0);
   });
 
   test('the briefing is requested only when the item set changes, and not with no items', async () => {
@@ -202,5 +205,82 @@ describe('TodayStore', () => {
     messages.archive(['a']);
     expect(messages.conversations.map((c) => c.key)).toEqual(['b']);
     expect(today.count).toBe(1);
+  });
+});
+
+describe('TodayStore after review', () => {
+  test('a list refresh during a run does not discard or repeat its AI requests', async () => {
+    const rows = Array.from({ length: 30 }, (_, i) => msg(`k${i}`));
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const chat = vi.fn(async (p: string) => {
+      if (!p.includes('### ')) return 'BRIEF';
+      await gate;
+      return [...p.matchAll(/^### (.+)$/gm)].map((m) => `{"key":"${m[1]}","needs":"reply","reason":"r"}`).join('\n');
+    });
+    mocked.messages.mockResolvedValue({ messages: rows, total: 30 });
+    mocked.thread.mockImplementation(async (id: string) => rows.filter((m) => m.thread_id === id));
+    mocked.body.mockResolvedValue({ text: 'b', html: null });
+    const messages = new MessagesStore();
+    const today = new TodayStore({ chat, store: memStore(), messages, userId: () => 'u1', ownAddresses: async () => new Set(), now: () => NOW });
+    await today.open();
+    await new Promise((r) => setTimeout(r, 0));
+    await messages.refresh();
+    release();
+    await today.idle();
+    expect(chat.mock.calls.filter(([p]) => p.includes('### '))).toHaveLength(3);
+    expect(messages.conversations).toHaveLength(30);
+  });
+
+  test('searching from Today shows every result, unfiltered', async () => {
+    const { messages } = await setup([msg('a')]);
+    const hits = [msg('x'), msg('y')];
+    mocked.search.mockResolvedValue(hits);
+    await messages.search('anything');
+    expect(messages.conversations).toHaveLength(2);
+  });
+
+  test('a Reply item you have since answered leaves without an AI call', async () => {
+    const a = msg('a');
+    const mine = msg('a', ME, 0.5, { folder: 'Sent' });
+    let answered = false;
+    const chat = model();
+    const { today, messages } = await setup([a], chat, memStore(), () => (answered ? [a, mine] : [a]));
+    expect(messages.conversations).toHaveLength(1);
+    answered = true;
+    chat.mockClear();
+    await today.run();
+    expect(messages.conversations).toHaveLength(0);
+    expect(chat.mock.calls.filter(([p]) => p.includes('### '))).toHaveLength(0);
+  });
+
+  test('a draft at the end of a thread is not a reply', async () => {
+    const a = msg('a');
+    const draft = msg('a', ME, 0.5, { folder: 'Drafts' });
+    const { messages } = await setup([a], model(), memStore(), () => [a, draft]);
+    expect(messages.conversations).toHaveLength(1);
+  });
+
+  test('conversations that failed are not re-sent by later refreshes, only by Retry', async () => {
+    const chat = model();
+    chat.mockImplementation(async (p: string) => (p.includes('### ') ? 'nonsense' : 'BRIEF'));
+    const { today, messages } = await setup([msg('a')], chat);
+    expect(today.failed).toBe(1);
+    chat.mockClear();
+    await messages.refresh();
+    await today.idle();
+    expect(chat).not.toHaveBeenCalled();
+    expect(today.failed).toBe(1);
+    await today.retry();
+    expect(chat.mock.calls.filter(([p]) => p.includes('### '))).toHaveLength(1);
+  });
+
+  test('progress returns to 0 when your addresses cannot be read', async () => {
+    mocked.messages.mockResolvedValue({ messages: [msg('a')], total: 1 });
+    const messages = new MessagesStore();
+    const today = new TodayStore({ chat: model(), store: memStore(), messages, userId: () => 'u1', ownAddresses: async () => { throw new Error('no accounts'); }, now: () => NOW });
+    await today.open();
+    await today.idle();
+    expect(today.progress).toBe(0);
   });
 });

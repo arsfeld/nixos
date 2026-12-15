@@ -13,6 +13,7 @@
   import { today } from '../lib/today.svelte';
   import type { Needs } from '../lib/triage';
 
+  const showToday = $derived(!!messages.mailbox.today && !messages.query);
   const GROUP: Record<Needs, string> = { reply: 'Reply', todo: 'To do', deadline: 'Deadline', none: '' };
 
   const title = $derived.by(() => {
@@ -54,20 +55,20 @@
   <SearchField />
   <CategoryTabs />
   <div class="rows" onscroll={scroll}>
-    {#if messages.mailbox.today}<TodayHeader />{/if}
+    {#if showToday}<TodayHeader />{/if}
     {#each messages.conversations as conv, i (conv.key)}
-      {#if messages.mailbox.today && (i === 0 || today.needs(messages.conversations[i - 1]) !== today.needs(conv))}
+      {#if showToday && (i === 0 || today.needs(messages.conversations[i - 1]) !== today.needs(conv))}
         <h2 class="group" data-today-group>{GROUP[today.needs(conv)]}</h2>
       {/if}
       <MessageRow
-        reason={messages.mailbox.today ? today.reason(conv.key) : ''}
+        reason={showToday ? today.reason(conv.key) : ''}
         {conv}
         selected={selection.selected.has(conv.key)}
         opened={selection.opened === conv.key}
         onclick={(e) => click(conv.key, e)}
       />
     {:else}
-      {#if messages.mailbox.today}
+      {#if showToday}
         {#if !messages.loading && !today.progress}<p class="empty">Nothing needs you<br /><span class="sub">{today.judged} conversations read</span></p>{/if}
       {:else if !messages.loading}<p class="empty">{messages.query ? 'No results' : messages.unreadOnly ? 'No unread messages' : 'No messages'}</p>{/if}
     {/each}

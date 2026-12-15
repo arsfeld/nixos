@@ -110,6 +110,15 @@ describe('parseVerdicts', () => {
     expect(out[0].reason).toHaveLength(REASON_CHARS);
   });
 
+  test('reads a JSON array, objects sharing a line, and a pretty-printed object', () => {
+    const arr = parseVerdicts('[{"key":"a","needs":"reply","reason":"x"},{"key":"b","needs":"todo","reason":"y"}]', keys);
+    expect(arr.map((v) => v.key)).toEqual(['a', 'b']);
+    const same = parseVerdicts('{"key":"a","needs":"reply","reason":"x"} {"key":"b","needs":"none","reason":"{odd}"}', keys);
+    expect(same.map((v) => [v.key, v.reason])).toEqual([['a', 'x'], ['b', '{odd}']]);
+    const pretty = parseVerdicts('{\n  "key": "c",\n  "needs": "reply",\n  "reason": "multi"\n}', keys);
+    expect(pretty).toEqual([{ key: 'c', needs: 'reply', reason: 'multi' }]);
+  });
+
   test('returns nothing for garbage', () => {
     expect(parseVerdicts('I cannot help with that. {not json}', keys)).toEqual([]);
   });

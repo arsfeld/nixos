@@ -48,8 +48,16 @@ export class TodayStore {
   private deps: Deps;
   private now: () => number;
   private loadedFor: string | null = null;
+  // Bumped only by open(): a run for an older opening stops at its next step. A list refresh
+  // while a run is in flight asks for one more pass instead (`again`), so nothing paid for is
+  // thrown away or asked twice.
   private generation = 0;
   private running: Promise<void> = Promise.resolve();
+  private inflight = false;
+  private again = false;
+  // Conversations the AI could not judge in this opening; asked again only by Retry or the next
+  // opening, never by a live refresh.
+  private failedKeys = new Set<string>();
   // The Primary rows of the last run, for the tab's count while another tab is open.
   private snapshot = $state<Message[]>([]);
 
@@ -59,7 +67,7 @@ export class TodayStore {
   }
 
   private get active() {
-    return !!this.deps.messages.mailbox.today;
+    return !!this.deps.messages.mailbox.today && !this.deps.messages.query;
   }
 
   private window(rows: Message[]): Conversation[] {
@@ -97,6 +105,11 @@ export class TodayStore {
   async open() {
     // Installed before the switch, so Primary never shows unfiltered; each list load runs a pass.
     const m = this.deps.messages;
+    this.generation++;
+    this.failedKeys.clear();
+    this.failed = 0;
+    this.progress = 0;
+    this.briefing = '';
     m.arrange = (convs) => arrange(inWindow(convs, this.now()), this.verdicts);
     m.onRefreshed = () => void this.run();
     await m.showToday();
@@ -112,13 +125,28 @@ export class TodayStore {
   }
 
   run(): Promise<void> {
-    const gen = ++this.generation;
-    const p = this.running.then(() => this.work(gen));
-    this.running = p.catch(() => {});
+    if (this.inflight) {
+      this.again = true;
+      return this.running;
+    }
+    this.inflight = true;
+    const gen = this.generation;
+    this.running = this.running
+      .then(() => this.work(gen))
+      .catch((e) => console.error('Today:', e))
+      .finally(() => {
+        this.inflight = false;
+        if (this.again) {
+          this.again = false;
+          void this.run();
+        }
+      });
     return this.running;
   }
 
   retry() {
+    this.failedKeys.clear();
+    this.failed = 0;
     return this.run();
   }
 
@@ -146,9 +174,17 @@ export class TodayStore {
     return gen !== this.generation || !this.active;
   }
 
-  private record(v: Verdict) {
+  // A verdict holds for its conversation and latest message whatever run produced it; it is only
+  // dropped if the signed-in user changed meanwhile.
+  private record(v: Verdict, user = this.deps.userId()) {
+    if (user !== this.deps.userId()) return;
     this.verdicts = new Map(this.verdicts).set(v.key, v);
-    void this.deps.store.put(this.deps.userId(), v).catch(() => {});
+    void this.deps.store.put(user, v).catch(() => {});
+  }
+
+  private fail(keys: string[], gen: number) {
+    for (const k of keys) this.failedKeys.add(k);
+    if (!this.stale(gen)) this.failed = this.failedKeys.size;
   }
 
   private today() {
@@ -156,6 +192,14 @@ export class TodayStore {
   }
 
   private async work(gen: number) {
+    try {
+      await this.pass(gen);
+    } finally {
+      if (!this.stale(gen)) this.progress = 0;
+    }
+  }
+
+  private async pass(gen: number) {
     const user = this.deps.userId();
     if (this.loadedFor !== user) {
       this.verdicts = await this.deps.store.load(user);
@@ -163,60 +207,73 @@ export class TodayStore {
     }
     if (this.stale(gen)) return;
     this.snapshot = [...this.deps.messages.rows];
-    const todo = pending(this.window(this.snapshot), this.verdicts);
+    const convs = this.window(this.snapshot);
+    const todo = pending(convs.filter((c) => !this.failedKeys.has(c.key)), this.verdicts);
     this.progress = todo.length;
-    this.failed = 0;
     const own = await this.deps.ownAddresses();
-    const cands: Candidate[] = [];
     const judgedAt = this.now();
+    const replied = (conv: Conversation) => this.record({ key: conv.key, latestId: conv.latest.id, needs: 'none', reason: 'You replied', judgedAt }, user);
 
+    // A reply you sent lands in Sent, not in this list, so Reply items are re-checked each pass.
+    const answered = convs.filter((c) => needsOf(c, this.verdicts) === 'reply');
+    await pool(answered, FETCH_CONCURRENCY, async (conv) => {
+      if (this.stale(gen)) return;
+      const last = (await this.thread(conv).catch(() => [])).at(-1);
+      if (last && this.mine(last, own)) replied(conv);
+    });
+
+    const cands: Candidate[] = [];
     await pool(todo, FETCH_CONCURRENCY, async (conv) => {
+      if (this.stale(gen)) return;
       try {
         const c = await this.prepare(conv, own);
-        if (this.stale(gen)) return;
         if (c) cands.push(c);
-        else {
-          this.record({ key: conv.key, latestId: conv.latest.id, needs: 'none', reason: 'You replied', judgedAt });
-          this.progress--;
-        }
+        else replied(conv);
       } catch {
-        if (this.stale(gen)) return;
-        this.failed++;
-        this.progress--;
+        this.fail([conv.key], gen);
       }
+      if (!this.stale(gen)) this.progress--;
     });
 
     const today = this.today();
     await pool(batches(cands, today), AI_CONCURRENCY, async (batch) => {
-      let found = new Set<string>();
+      if (this.stale(gen)) return;
+      const found = new Set<string>();
       try {
         const text = await this.deps.chat(verdictPrompt(batch, today));
-        if (this.stale(gen)) return;
         const latest = new Map(batch.map((c) => [c.key, c.latestId]));
         for (const v of parseVerdicts(text, new Set(latest.keys()))) {
           if (found.has(v.key)) continue;
           found.add(v.key);
-          this.record({ ...v, latestId: latest.get(v.key)!, judgedAt });
+          this.record({ ...v, latestId: latest.get(v.key)!, judgedAt }, user);
         }
-      } catch {
-        found = new Set();
+      } catch (e) {
+        console.error('Today: verdict request failed', e);
       }
-      if (this.stale(gen)) return;
-      this.failed += batch.length - found.size;
-      this.progress -= batch.length;
+      this.fail(batch.filter((c) => !found.has(c.key)).map((c) => c.key), gen);
+      if (!this.stale(gen)) this.progress -= batch.length;
     });
 
     await this.brief(gen);
   }
 
-  private async prepare(conv: Conversation, own: Set<string>): Promise<Candidate | null> {
+  // The whole conversation, oldest first, drafts left out: a saved draft is not a reply.
+  private async thread(conv: Conversation): Promise<Message[]> {
     const m = this.deps.messages;
     const listed = m.rows.filter((r) => conv.ids.includes(r.id));
     const threadId = conv.latest.thread_id;
     const fetched = threadId ? await api.thread(threadId, { unified: !m.mailbox.accountId }) : [];
-    const thread = threadOrder(fetched.length ? fetched : listed);
+    return threadOrder((fetched.length ? fetched : listed).filter((x) => !/draft/i.test(x.folder)));
+  }
+
+  private mine(msg: Message, own: Set<string>) {
+    return !!msg.from_email && own.has(msg.from_email.toLowerCase());
+  }
+
+  private async prepare(conv: Conversation, own: Set<string>): Promise<Candidate | null> {
+    const thread = await this.thread(conv);
     const last = thread[thread.length - 1] ?? conv.latest;
-    if (last.from_email && own.has(last.from_email.toLowerCase())) return null;
+    if (this.mine(last, own)) return null;
     const body = bodyText(await loadBody(last.id));
     return {
       key: conv.key,
@@ -256,6 +313,7 @@ export class TodayStore {
 }
 
 let own: Promise<Set<string>> | null = null;
+// Kept once read; a failure is not kept, so the next pass asks again.
 
 // Your addresses: every account's own address and its aliases, fetched once.
 function ownAddresses(): Promise<Set<string>> {
@@ -264,6 +322,7 @@ function ownAddresses(): Promise<Set<string>> {
     for (const l of lists) for (const a of l) set.add(a.email.toLowerCase());
     return set;
   });
+  own.catch(() => (own = null));
   return own;
 }
 
