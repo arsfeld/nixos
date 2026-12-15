@@ -4,14 +4,15 @@ export type Action =
   | 'next' | 'prev' | 'archive' | 'delete' | 'star' | 'toggleUnread' | 'search' | 'open' | 'back'
   | 'compose' | 'reply' | 'replyAll' | 'forward' | 'categorize';
 
+// The arrows step through the list like j/k (preventDefault in App stops them scrolling the pane).
 const KEYS: Record<string, Action> = {
-  j: 'next', k: 'prev', e: 'archive', '#': 'delete', s: 'star', u: 'toggleUnread', '/': 'search', Enter: 'open', Escape: 'back',
+  j: 'next', k: 'prev', ArrowDown: 'next', ArrowUp: 'prev', e: 'archive', '#': 'delete', s: 'star', u: 'toggleUnread', '/': 'search', Enter: 'open', Escape: 'back',
   c: 'compose', r: 'reply', a: 'replyAll', f: 'forward', l: 'categorize',
 };
 
 function typing(target: EventTarget | null) {
   if (!(target instanceof HTMLElement)) return false;
-  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable || target.contentEditable === 'true';
+  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || target.isContentEditable || target.contentEditable === 'true';
 }
 
 export function keyToAction(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; target: EventTarget | null }): Action | null {
