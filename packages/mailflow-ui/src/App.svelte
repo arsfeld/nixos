@@ -25,9 +25,10 @@
       await session.load().catch(() => {});
       await Promise.all([mailboxes.load(), messages.open({ folder: 'INBOX' })]);
     })();
+    messages.onCountsChanged = () => void mailboxes.refreshCounts(messages.mailbox.accountId);
     const refresh = () => {
       void messages.refresh();
-      void mailboxes.refreshCounts();
+      void mailboxes.refreshCounts(messages.mailbox.accountId);
     };
     const live = startLive(refresh, { onStatus: (c) => (ui.online = c) });
     const flush = () => messages.flush();

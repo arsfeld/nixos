@@ -10,6 +10,8 @@
     selection.clear();
     ui.view = 'list';
     void messages.open({ accountId, folder });
+    // The category tabs count the open Inbox only.
+    if (folder.toUpperCase() === 'INBOX') void mailboxes.refreshCounts(accountId);
   }
 
   const isCurrent = (accountId: string | undefined, folder: string) =>

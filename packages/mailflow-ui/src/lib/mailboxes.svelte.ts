@@ -1,7 +1,7 @@
 // Accounts, their folders and unread counts, for the sidebar.
 import { api } from './api';
 import { toasts } from './toasts.svelte';
-import type { Account, Folder, UnreadCounts } from './types';
+import type { Account, CategoryCounts, Folder, UnreadCounts } from './types';
 
 // Folders shown first, in this order; the rest follow alphabetically.
 const ROLE_ORDER = ['\\Inbox', '\\Flagged', '\\Drafts', '\\Sent', '\\Archive', '\\Junk', '\\Trash'];
@@ -30,6 +30,9 @@ class Mailboxes {
   accounts = $state<Account[]>([]);
   foldersByAccount = $state<Record<string, Folder[]>>({});
   counts = $state<UnreadCounts>({ total: 0, byAccount: {} });
+  // The category tabs' counts, for the open Inbox (one account, or All Inboxes).
+  categoryCounts = $state<CategoryCounts>({ counts: {}, totals: {} });
+  private categoryAsk = 0;
 
   async load() {
     try {
@@ -44,8 +47,16 @@ class Mailboxes {
     }
   }
 
-  async refreshCounts() {
-    this.counts = await api.unreadCounts().catch(() => this.counts);
+  // `accountId` scopes the category counts; the sidebar's unread counts are always all of them.
+  // A category answer for a request since overtaken (another account opened) is dropped.
+  async refreshCounts(accountId?: string) {
+    const ask = ++this.categoryAsk;
+    const [counts, categories] = await Promise.all([
+      api.unreadCounts().catch(() => null),
+      api.categoryCounts(accountId).catch(() => null),
+    ]);
+    if (counts) this.counts = counts;
+    if (categories && ask === this.categoryAsk) this.categoryCounts = categories;
   }
 }
 
