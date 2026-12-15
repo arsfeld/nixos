@@ -20,7 +20,7 @@ desktop and phone.
 In: new message, reply, reply all, forward; rich-text body; From account and alias;
 signature; send with undo; IMAP drafts with autosave, reopening drafts from a Drafts folder
 and resuming an existing reply draft; attachments (upload, and the original's attachments on
-forward); contact autocomplete.
+forward; at most 5 files, 15 MB); contact autocomplete.
 
 Out: scheduled send; forward as attachment; AI writing help; templates; tables and inline
 images in the editor; read receipts and priority; editing signatures (that stays in MailFlow's
@@ -40,10 +40,24 @@ Read from MailFlow's `backend/src/routes/{send,draft,search,accounts}.js` and
 | Aliases | `GET /api/accounts/:id/aliases` |
 | Contacts | `GET /api/search/contacts?q=` (2 to 100 chars, up to 10 results) |
 
+Two shapes differ between endpoints and from what the PoC assumed:
+
+- **Addresses** in message rows (`to_addresses`, `cc_addresses`, `reply_to`, bcc) are
+  `{name, email}`, not `{name, address}` as the PoC's `types.ts` and fixtures say; the PoC's
+  type and fixtures are corrected as part of this work. Recipients are sent as strings,
+  `Name <email>` or a bare address.
+- **Attachments** are `{filename, content, contentType}` on send (100 files, 25 MB) but
+  `{filename, contentBase64, contentType}` on draft save (**5 files, 15 MB**,
+  `MAX_DRAFT_ATTACHMENTS`/`MAX_DRAFT_ATTACHMENT_BYTES` in `routes/draft.js`).
+
+The single-message route `GET /api/mail/messages/:id` gives the reply headers the list rows lack
+(`cc_addresses`, `reply_to`, `in_reply_to`, `thread_references`, `delivery_addresses`, `uid`);
+`GET /api/mail/messages/:id/bcc` gives a draft's Bcc. Accounts carry `sender_name`, `signature`
+and `signature_enabled`.
+
 The server assembles the outgoing message: `body`, then the identity's signature in a styled
 `<div>` (unless `editedSignature` overrides it; `null` suppresses it), then `quotedBodyHtml`
-(or `quotedBody` as text). It builds the text part from the same pieces. Attachments are
-`{filename, content: base64, contentType}`, at most 25 MB in total across uploads and
+(or `quotedBody` as text). It builds the text part from the same pieces. Uploads on send may total 25 MB together with
 `forwardedAttachments` (`{messageId, part}`, fetched from IMAP by the server; send only, so this design does not use
 it: see Attachments). With
 `undoSeconds` (we send 10; the server caps it at 30) the send is held on the server and
@@ -166,8 +180,9 @@ Changes to existing code:
 **Attachments.**
 - Files come from the picker, drag and drop onto the composer, or paste. Each is read to
   base64 in the browser and shown as a chip with its size.
-- A running total refuses a file that would take uploads plus forwarded attachments past
-  25 MB, before anything is sent.
+- Because every attachment must also fit in a draft, the composer allows **at most 5 files and
+  15 MB in total** (the draft limits), refusing a file that would pass either with an inline
+  message, before anything is sent.
 - **Every attachment is an upload.** `POST /draft` takes only uploaded `attachments`, not
   `forwardedAttachments`, so a forward's or a reopened draft's attachments would be lost on the
   next autosave if they stayed references. Instead, when a forward or a reopened draft opens,
