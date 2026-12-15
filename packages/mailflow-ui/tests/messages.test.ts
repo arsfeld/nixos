@@ -166,3 +166,70 @@ test('threadOrder puts the newest message last', () => {
   const ordered = threadOrder(rows());
   expect(ordered.map((m) => m.from_name)).toEqual(['Lena Fox', 'Jordan Lee', 'Noah Kim', 'Priya Raman']);
 });
+
+describe('filters', () => {
+  const lastList = () => mocked.messages.mock.calls.at(-1)![0];
+
+  test('an Inbox opens on Primary', async () => {
+    const store = await loaded();
+    expect(lastList().category).toBe('primary');
+    await store.open({ accountId: 'a', folder: 'Archive' });
+    expect(lastList()).not.toHaveProperty('category');
+    expect(store.inbox).toBe(false);
+    await store.open({ accountId: 'a', folder: 'INBOX' });
+    expect(lastList().category).toBe('primary');
+    expect(store.inbox).toBe(true);
+  });
+
+  test('showCategory reloads that category', async () => {
+    const store = await loaded();
+    await store.showCategory('newsletter');
+    expect(lastList().category).toBe('newsletter');
+    expect(lastList().offset ?? 0).toBe(0);
+    expect(store.mailbox.category).toBe('newsletter');
+  });
+
+  test('unread only sticks across folders and tabs', async () => {
+    const store = await loaded();
+    await store.setUnreadOnly(true);
+    expect(lastList().unreadOnly).toBe(true);
+    await store.open({ accountId: 'a', folder: 'Archive' });
+    expect(lastList().unreadOnly).toBe(true);
+    await store.open({ folder: 'INBOX' });
+    await store.showCategory('automated');
+    expect(lastList().unreadOnly).toBe(true);
+    mocked.messages.mockResolvedValue({ messages: [], total: 200 });
+    await store.loadMore();
+    expect(lastList()).toMatchObject({ unreadOnly: true, category: 'automated' });
+  });
+
+  test('search ignores the filters', async () => {
+    const store = await loaded();
+    await store.setUnreadOnly(true);
+    mocked.search.mockResolvedValue([]);
+    await store.search('x');
+    expect(mocked.search).toHaveBeenCalledWith('x', undefined);
+    expect(store.inbox).toBe(false);
+  });
+
+  test('a read conversation stays while unread only is on', async () => {
+    const store = await loaded();
+    await store.setUnreadOnly(true);
+    mocked.bulkRead.mockResolvedValue({ updated: [] });
+    await store.markRead(['t-cabin'], true);
+    expect(store.conversations.map((c) => c.key)).toContain('t-cabin');
+  });
+
+  test('a slow response for the previous tab is dropped', async () => {
+    const store = await loaded();
+    let slow!: (v: unknown) => void;
+    mocked.messages.mockReturnValueOnce(new Promise((r) => (slow = r)));
+    const first = store.showCategory('newsletter');
+    mocked.messages.mockResolvedValueOnce({ messages: [], total: 0 });
+    await store.showCategory('automated');
+    slow({ messages: rows(), total: 4 });
+    await first;
+    expect(store.rows).toEqual([]);
+    expect(store.total).toBe(0);
+  });
+});

@@ -8,7 +8,7 @@
 
 import { api, type ListParams } from './api';
 import { toasts } from './toasts.svelte';
-import type { Message } from './types';
+import type { Category, Message } from './types';
 
 export const UNDO_MS = 5000;
 
@@ -58,8 +58,16 @@ export class MessagesStore {
   total = $state(0);
   loading = $state(false);
   query = $state('');
-  mailbox = $state<{ accountId?: string; folder: string }>({ folder: 'INBOX' });
+  // `category` is set only while an Inbox is open: MailFlow categorizes Inbox mail alone.
+  mailbox = $state<{ accountId?: string; folder: string; category?: Category }>({ folder: 'INBOX' });
+  // Kept across folders and tabs until turned off. Rows that become read stay until the next
+  // refresh: the list is never filtered here, only by MailFlow.
+  unreadOnly = $state(false);
   conversations = $derived(groupConversations(this.rows));
+  inbox = $derived(!this.query && this.mailbox.folder.toUpperCase() === 'INBOX');
+
+  // Bumped by every list request; a response for an older one (a tab clicked past) is dropped.
+  private generation = 0;
 
   private held: Held[] = [];
   private heldIds = new Set<string>();
@@ -69,51 +77,73 @@ export class MessagesStore {
   }
 
   async open(mailbox: { accountId?: string; folder: string }) {
-    this.mailbox = mailbox;
+    this.mailbox = mailbox.folder.toUpperCase() === 'INBOX' ? { ...mailbox, category: 'primary' } : { ...mailbox };
     this.query = '';
     this.rows = [];
     await this.refresh();
   }
 
+  async showCategory(category: Category) {
+    this.mailbox = { ...this.mailbox, category };
+    this.rows = [];
+    await this.refresh();
+  }
+
+  async setUnreadOnly(on: boolean) {
+    this.unreadOnly = on;
+    this.rows = [];
+    await this.refresh();
+  }
+
+  private listParams(): ListParams {
+    return { ...this.mailbox, unreadOnly: this.unreadOnly };
+  }
+
   async refresh() {
     if (this.query) return this.search(this.query);
     this.loading = true;
+    const gen = ++this.generation;
     try {
-      const p: ListParams = { ...this.mailbox, limit: Math.max(50, this.rows.length) };
-      const r = await api.messages(p);
+      const r = await api.messages({ ...this.listParams(), limit: Math.max(50, this.rows.length) });
+      if (gen !== this.generation) return;
       this.rows = this.visible(r.messages);
       this.total = r.total;
     } catch (e) {
-      toasts.push(errText(e));
+      if (gen === this.generation) toasts.push(errText(e));
     } finally {
-      this.loading = false;
+      if (gen === this.generation) this.loading = false;
     }
   }
 
   async loadMore() {
     if (this.query || this.loading || this.rows.length >= this.total) return;
     this.loading = true;
+    const gen = ++this.generation;
     try {
-      const r = await api.messages({ ...this.mailbox, offset: this.rows.length });
+      const r = await api.messages({ ...this.listParams(), offset: this.rows.length });
+      if (gen !== this.generation) return;
       const have = new Set(this.rows.map((m) => m.id));
       this.rows.push(...this.visible(r.messages).filter((m) => !have.has(m.id)));
       this.total = r.total;
     } catch (e) {
-      toasts.push(errText(e));
+      if (gen === this.generation) toasts.push(errText(e));
     } finally {
-      this.loading = false;
+      if (gen === this.generation) this.loading = false;
     }
   }
 
   async search(q: string) {
     this.query = q;
     this.loading = true;
+    const gen = ++this.generation;
     try {
-      this.rows = this.visible(await api.search(q, this.mailbox.accountId));
+      const found = await api.search(q, this.mailbox.accountId);
+      if (gen !== this.generation) return;
+      this.rows = this.visible(found);
     } catch (e) {
-      toasts.push(errText(e));
+      if (gen === this.generation) toasts.push(errText(e));
     } finally {
-      this.loading = false;
+      if (gen === this.generation) this.loading = false;
     }
   }
 
