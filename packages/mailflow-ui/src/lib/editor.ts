@@ -48,8 +48,17 @@ export function createEditor(el: HTMLElement, o: { content: string; placeholder:
     },
     selectAll: () => void editor.commands.selectAll(),
     setLink(href) {
-      if (href) chain().extendMarkRange('link').setLink({ href }).run();
-      else chain().extendMarkRange('link').unsetLink().run();
+      if (!href) {
+        chain().extendMarkRange('link').unsetLink().run();
+        return;
+      }
+      if (!/^(https?|mailto):/i.test(href)) return; // same allow-list as the Link extension
+      if (editor.state.selection.empty && !editor.isActive('link')) {
+        // Nothing selected: insert the address itself as the link text.
+        chain().insertContent({ type: 'text', text: href, marks: [{ type: 'link', attrs: { href } }] }).run();
+        return;
+      }
+      chain().extendMarkRange('link').setLink({ href }).run();
     },
     isActive: (name) => editor.isActive(name),
   };

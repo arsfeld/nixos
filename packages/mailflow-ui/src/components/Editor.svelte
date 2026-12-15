@@ -11,7 +11,7 @@
   }: { html: string; placeholder?: string; autofocus?: boolean; toolbar?: boolean; onchange: (html: string) => void } = $props();
 
   let host: HTMLDivElement;
-  let ed = $state<EditorHandle | null>(null);
+  let ed = $state.raw<EditorHandle | null>(null);
   let rev = $state(0); // bumped so the bar's active states re-read the editor
   let linkOpen = $state(false);
   let linkHref = $state('');
@@ -57,8 +57,19 @@
     linkHref = '';
     linkOpen = true;
   }
+  function linkKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape' && e.key !== 'Enter') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Enter') applyLink();
+    else {
+      linkOpen = false;
+      ed?.focus();
+    }
+  }
   function applyLink() {
-    const v = linkHref.trim();
+    let v = linkHref.trim();
+    if (v && !/^[a-z][a-z0-9+.-]*:/i.test(v)) v = 'https://' + v;
     ed?.setLink(v || null);
     linkOpen = false;
     ed?.focus();
@@ -84,7 +95,7 @@
           }}
         >
           <!-- svelte-ignore a11y_autofocus -->
-          <input type="url" aria-label="Link address" placeholder="https://" bind:value={linkHref} autofocus onkeydown={(e) => e.key === 'Escape' && ((linkOpen = false), ed?.focus())} />
+          <input type="text" aria-label="Link address" placeholder="https://" bind:value={linkHref} autofocus onkeydown={linkKey} />
           <button type="submit" aria-label="Apply link">Apply</button>
         </form>
       {/if}

@@ -38,4 +38,35 @@ describe('editor', () => {
     expect(onUpdate).toHaveBeenCalledWith('<p><strong>hi</strong></p>');
     ed.destroy();
   });
+
+  it('setLink wraps a selection', () => {
+    const { ed } = make('<p>hi</p>');
+    ed.selectAll();
+    ed.setLink('https://x.com');
+    expect(ed.getHTML()).toContain('<a ');
+    expect(ed.getHTML()).toContain('href="https://x.com"');
+    expect(ed.getHTML()).toContain('>hi</a>');
+    ed.setLink(null);
+    expect(ed.getHTML()).toBe('<p>hi</p>');
+    ed.destroy();
+  });
+
+  it('setLink with an empty selection inserts the address as text', () => {
+    const { ed } = make('');
+    ed.setLink('https://x.com');
+    expect(ed.getHTML()).toMatch(/<a [^>]*href="https:\/\/x\.com"[^>]*>https:\/\/x\.com<\/a>/);
+    ed.destroy();
+  });
+
+  it('setLink refuses javascript: addresses', () => {
+    const { ed } = make('<p>hi</p>');
+    ed.selectAll();
+    ed.setLink('javascript:alert(1)');
+    expect(ed.getHTML()).not.toContain('href');
+    ed.destroy();
+    const e2 = make('');
+    e2.ed.setLink('javascript:alert(1)');
+    expect(e2.ed.getHTML()).toBe('<p></p>');
+    e2.ed.destroy();
+  });
 });
