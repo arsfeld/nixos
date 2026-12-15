@@ -4,7 +4,10 @@
 // Same origin as MailFlow (webmail.arsfeld.one): the session cookie authenticates, and the
 // X-Requested-With header satisfies MailFlow's CSRF guard (backend/src/middleware/csrfGuard.js).
 
-import type { Account, Body, Folder, Me, Message, UnreadCounts } from './types';
+import type {
+  Account, Address, Alias, Body, Contact, DraftRequest, Folder, HeldSend, Me, Message, MessageDetail,
+  SavedRef, SendRequest, SendStatus, UnreadCounts,
+} from './types';
 
 const BASE = '/api';
 const CSRF = { 'X-Requested-With': 'MailFlow' };
@@ -50,22 +53,37 @@ function refused(status: number) {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const headers: Record<string, string> = { ...CSRF };
+interface RequestOpts {
+  // false: a 401 or 423 throws ApiError without calling the auth handlers. The composer uses
+  // this so an expired session never navigates away from an unsent message.
+  authRedirect?: boolean;
+  headers?: Record<string, string>;
+  // Browsers cap keepalive bodies at 64 KiB, so calls carrying attachments turn it off.
+  keepalive?: boolean;
+}
+
+async function fail(res: Response, authRedirect: boolean): Promise<never> {
+  if (authRedirect) refused(res.status);
+  const err = await res.json().catch(() => ({}));
+  throw new ApiError(typeof err.error === 'string' ? err.error : 'Request failed', res.status, typeof err.code === 'string' ? err.code : undefined);
+}
+
+async function requestRaw<T>(method: string, path: string, body?: unknown, opts: RequestOpts = {}): Promise<{ status: number; data: T }> {
+  const headers: Record<string, string> = { ...CSRF, ...opts.headers };
   // keepalive: a write sent as the page goes away (flush on pagehide) still completes.
-  const init: RequestInit = { method, credentials: 'include', headers, keepalive: method !== 'GET' };
+  const init: RequestInit = { method, credentials: 'include', headers, keepalive: opts.keepalive ?? method !== 'GET' };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(body);
   }
   const res = await fetch(BASE + path, init);
-  if (!res.ok) {
-    refused(res.status);
-    const err = await res.json().catch(() => ({}));
-    throw new ApiError(typeof err.error === 'string' ? err.error : 'Request failed', res.status, typeof err.code === 'string' ? err.code : undefined);
-  }
-  if (res.status === 204) return null as T;
-  return res.json();
+  if (!res.ok) return fail(res, opts.authRedirect !== false);
+  if (res.status === 204) return { status: 204, data: null as T };
+  return { status: res.status, data: await res.json() };
+}
+
+async function request<T>(method: string, path: string, body?: unknown, opts: RequestOpts = {}): Promise<T> {
+  return (await requestRaw<T>(method, path, body, opts)).data;
 }
 
 function qs(params: Record<string, string | number | boolean | undefined>) {
@@ -73,6 +91,8 @@ function qs(params: Record<string, string | number | boolean | undefined>) {
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== false) s.set(k, String(v));
   return s.toString();
 }
+
+const NO_REDIRECT: RequestOpts = { authRedirect: false };
 
 export interface ListParams {
   accountId?: string;
@@ -120,6 +140,50 @@ export const api = {
     pick(await request<{ moved?: string[] }>('POST', '/mail/messages/bulk-move', { ids, folder }), 'moved'),
   snooze: (id: string, until: Date) =>
     request<{ until: string }>('POST', `/mail/messages/${encodeURIComponent(id)}/snooze`, { until: until.toISOString() }),
+
+  // Composer calls: authRedirect false, so a lapsed session surfaces as an error on the
+  // composer instead of navigating away from an unsent message.
+  message: (id: string) => request<MessageDetail>('GET', `/mail/messages/${encodeURIComponent(id)}`, undefined, NO_REDIRECT),
+  messageBcc: async (id: string): Promise<Address[]> =>
+    (await request<{ bcc?: Address[] }>('GET', `/mail/messages/${encodeURIComponent(id)}/bcc`, undefined, NO_REDIRECT)).bcc ?? [],
+  aliases: (accountId: string) =>
+    request<Alias[]>('GET', `/accounts/${encodeURIComponent(accountId)}/aliases`, undefined, NO_REDIRECT),
+  contacts: async (q: string): Promise<Contact[]> =>
+    (await request<{ contacts?: Contact[] }>('GET', '/search/contacts?' + qs({ q }), undefined, NO_REDIRECT)).contacts ?? [],
+  // 202 is a send held for undo; 200 is a send already delivered.
+  send: async (req: SendRequest, idempotencyKey: string): Promise<HeldSend | { sent: true }> => {
+    const { status, data } = await requestRaw<HeldSend>('POST', '/mail/send', req, {
+      authRedirect: false,
+      headers: { 'X-Idempotency-Key': idempotencyKey },
+      keepalive: false,
+    });
+    if (status !== 202) return { sent: true };
+    return { pendingId: data.pendingId, sendAt: data.sendAt, remainingMs: data.remainingMs };
+  },
+  sendStatus: (id: string) => request<SendStatus>('GET', `/mail/send/${encodeURIComponent(id)}`, undefined, NO_REDIRECT),
+  cancelSend: (id: string) =>
+    request<{ cancelled: boolean } & Partial<SendStatus>>('POST', `/mail/send/${encodeURIComponent(id)}/cancel`, undefined, NO_REDIRECT),
+  saveDraft: async (req: DraftRequest): Promise<SavedRef> => {
+    const r = await request<{ uid: number; folder: string }>('POST', '/mail/draft', req, { authRedirect: false, keepalive: false });
+    return { uid: r.uid, folder: r.folder, accountId: req.accountId };
+  },
+  deleteDraft: async (ref: SavedRef): Promise<void> => {
+    await request('DELETE', `/mail/draft/${ref.uid}?` + qs({ accountId: ref.accountId, folder: ref.folder }), undefined, NO_REDIRECT);
+  },
+  replyDraft: async (messageId: string): Promise<{ draft: MessageDetail; body: Body } | null> => {
+    const r = await request<{ draft: MessageDetail | null; body?: Body }>(
+      'GET', `/mail/messages/${encodeURIComponent(messageId)}/reply-draft?open=true`, undefined, NO_REDIRECT);
+    return r.draft && r.body ? { draft: r.draft, body: r.body } : null;
+  },
+  // Base64 of an attachment, for re-attaching a draft's files when it is saved again.
+  attachmentBase64: async (messageId: string, part: string): Promise<string> => {
+    const res = await fetch(attachmentUrl(messageId, part), { credentials: 'include', headers: { ...CSRF } });
+    if (!res.ok) return fail(res, false);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  },
 };
 
 function pick<K extends string>(r: Partial<Record<K, string[]>>, key: K): Record<K, string[]> {

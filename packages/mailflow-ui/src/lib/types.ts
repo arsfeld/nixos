@@ -18,6 +18,9 @@ export interface Account {
   enabled: boolean;
   include_in_unified_inbox: boolean;
   sort_order: number;
+  sender_name: string | null;
+  signature: string | null;
+  signature_enabled: boolean;
 }
 
 export interface Folder {
@@ -33,7 +36,7 @@ export interface Folder {
 
 export interface Address {
   name?: string | null;
-  address: string;
+  email: string;
 }
 
 export interface Message {
@@ -74,4 +77,82 @@ export interface Body {
 export interface UnreadCounts {
   total: number;
   byAccount: Record<string, number>;
+}
+
+// What GET /mail/messages/:id adds to a list row: the reply headers the list lacks.
+export interface MessageDetail extends Message {
+  uid: number;
+  cc_addresses: Address[] | null;
+  reply_to: Address[] | null;
+  in_reply_to: string | null;
+  thread_references: string | null;
+  delivery_addresses: string[] | null;
+}
+
+export interface Alias {
+  id: string;
+  account_id: string;
+  name: string | null;
+  email: string;
+  reply_to: string | null;
+  signature: string | null;
+}
+
+export interface Contact {
+  name: string | null;
+  email: string;
+}
+
+// A draft on the IMAP server, as MailFlow's draft routes name it.
+export interface SavedRef {
+  uid: number;
+  folder: string;
+  accountId: string;
+}
+
+export interface SendStatus {
+  status: 'pending' | 'sending' | 'sent' | 'failed' | 'cancelled' | 'lost' | 'unknown';
+  error?: string;
+}
+
+export interface HeldSend {
+  pendingId: string;
+  sendAt: string;
+  remainingMs: number;
+}
+
+// Recipients are strings, `Name <email>` or a bare address.
+interface OutgoingFields {
+  accountId: string;
+  aliasId?: string;
+  to: string[];
+  cc?: string[];
+  bcc?: string[];
+  subject?: string;
+  // The editor's HTML when bodyIsHtml, else text.
+  body: string;
+  bodyIsHtml?: boolean;
+  quotedBody?: string;
+  quotedBodyHtml?: string;
+  // undefined: the server adds the identity's stored signature; null: none; string: this one.
+  editedSignature?: string | null;
+  inReplyTo?: string;
+  references?: string;
+}
+
+// POST /mail/send (routes/send.js, services/outgoingMail.js validateSendInput).
+export interface SendRequest extends OutgoingFields {
+  attachments?: { filename: string; content: string; contentType?: string }[];
+  // The draft this was written in; the server deletes it once delivered.
+  draft?: SavedRef;
+  undoSeconds?: number;
+}
+
+// POST /mail/draft (routes/draft.js). Attachments differ from send's: contentBase64, 5 files, 15 MB.
+export interface DraftRequest extends OutgoingFields {
+  attachments?: { filename: string; contentBase64: string; contentType?: string }[];
+  // The copy this save replaces.
+  existingUid?: number;
+  existingFolder?: string;
+  existingAccountId?: string;
 }

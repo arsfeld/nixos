@@ -5,7 +5,7 @@
 
   let { message, expanded, ontoggle }: { message: Message; expanded: boolean; ontoggle: () => void } = $props();
 
-  const to = $derived((message.to_addresses ?? []).map((a) => a.name || a.address).join(', '));
+  const to = $derived((message.to_addresses ?? []).map((a) => a.name || a.email).join(', '));
   const full = $derived(new Date(message.date).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }));
 </script>
 

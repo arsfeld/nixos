@@ -1,4 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import held from './fixtures/send-held.json';
+import saved from './fixtures/draft-saved.json';
+import replyNone from './fixtures/reply-draft-none.json';
+import replyOpen from './fixtures/reply-draft-open.json';
+import contacts from './fixtures/contacts.json';
 import { api, ApiError, SUMMARIZE_PROMPT, setAuthHandlers, streamSummary } from '../src/lib/api';
 
 type Call = { url: string; init: RequestInit };
@@ -157,5 +162,107 @@ describe('streamSummary', () => {
     await streamSummary('y'.repeat(40_000), () => {});
     const content = JSON.parse(calls[0].init.body as string).messages[0].content as string;
     expect(content.length).toBeLessThanOrEqual(32_000);
+  });
+});
+
+describe('compose endpoints', () => {
+  const sendReq = { accountId: 'a1', to: ['noah@example.com'], subject: 'Hi', body: '<p>x</p>', bodyIsHtml: true };
+  const draftReq = { accountId: 'a1', to: ['noah@example.com'], subject: 'Hi', body: '<p>x</p>', bodyIsHtml: true };
+
+  test('send posts the body with the idempotency key and maps 202 to a held send', async () => {
+    stubFetch(() => respond(202, held));
+    const r = await api.send({ ...sendReq, undoSeconds: 10 }, 'k1');
+    const { init, url } = calls[0];
+    expect(url).toBe('/api/mail/send');
+    expect(init.method).toBe('POST');
+    expect((init.headers as Record<string, string>)['X-Idempotency-Key']).toBe('k1');
+    expect(JSON.parse(init.body as string)).toEqual({ ...sendReq, undoSeconds: 10 });
+    expect(init.keepalive).toBe(false);
+    expect(r).toEqual({ pendingId: held.pendingId, sendAt: held.sendAt, remainingMs: 9800 });
+  });
+
+  test('send maps 200 to sent', async () => {
+    stubFetch(() => respond(200, { ok: true }));
+    expect(await api.send(sendReq, 'k2')).toEqual({ sent: true });
+  });
+
+  test('saveDraft returns a SavedRef carrying the account', async () => {
+    stubFetch(() => respond(200, saved));
+    expect(await api.saveDraft(draftReq)).toEqual({ uid: 77, folder: 'Drafts', accountId: draftReq.accountId });
+    expect(calls[0].init.keepalive).toBe(false);
+  });
+
+  test('deleteDraft puts account and folder in the query', async () => {
+    stubFetch(() => respond(200, { ok: true }));
+    await api.deleteDraft({ uid: 77, folder: 'Drafts', accountId: 'a1' });
+    expect(query(calls[0].url)).toEqual({ path: '/api/mail/draft/77', params: { accountId: 'a1', folder: 'Drafts' } });
+    expect(calls[0].init.method).toBe('DELETE');
+  });
+
+  test('replyDraft maps {draft:null} to null', async () => {
+    stubFetch(() => respond(200, replyNone));
+    expect(await api.replyDraft('m1')).toBeNull();
+  });
+
+  test('replyDraft opens an existing reply draft', async () => {
+    stubFetch(() => respond(200, replyOpen));
+    const r = await api.replyDraft('m1');
+    expect(query(calls[0].url)).toEqual({ path: '/api/mail/messages/m1/reply-draft', params: { open: 'true' } });
+    expect(r?.draft.uid).toBe(78);
+    expect(r?.body.attachments).toHaveLength(1);
+  });
+
+  test('contacts and messageBcc unwrap their lists', async () => {
+    stubFetch((url) => (url.includes('/bcc') ? respond(200, { bcc: [{ name: null, email: 'b@x' }] }) : respond(200, contacts)));
+    expect(await api.contacts('no')).toHaveLength(2);
+    expect(query(calls[0].url)).toEqual({ path: '/api/search/contacts', params: { q: 'no' } });
+    expect(await api.messageBcc('m1')).toEqual([{ name: null, email: 'b@x' }]);
+  });
+
+  test('message, aliases, sendStatus and cancelSend hit their endpoints', async () => {
+    stubFetch(() => respond(200, {}));
+    await api.message('m1');
+    await api.aliases('a1');
+    await api.sendStatus('p1');
+    await api.cancelSend('p1');
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual([
+      'GET /api/mail/messages/m1',
+      'GET /api/accounts/a1/aliases',
+      'GET /api/mail/send/p1',
+      'POST /api/mail/send/p1/cancel',
+    ]);
+  });
+
+  test('composer calls do not redirect on 401 or 423', async () => {
+    const unauthorized = vi.fn();
+    const locked = vi.fn();
+    setAuthHandlers({ unauthorized, locked });
+    stubFetch(() => respond(401, { error: 'Not authenticated' }));
+    const err = await api.saveDraft(draftReq).catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err.status).toBe(401);
+    expect(unauthorized).not.toHaveBeenCalled();
+    stubFetch(() => respond(423, { error: 'Locked' }));
+    await api.contacts('no').catch(() => {});
+    expect(locked).not.toHaveBeenCalled();
+    stubFetch(() => respond(401, { error: 'Not authenticated' }));
+    await api.accounts().catch(() => {});
+    expect(unauthorized).toHaveBeenCalledTimes(1);
+  });
+
+  test('attachmentBase64 strips the data URL prefix', async () => {
+    stubFetch(() => new Response('hi', { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
+    expect(await api.attachmentBase64('m1', '2')).toBe('aGk=');
+    expect(calls[0].url).toBe('/api/mail/messages/m1/attachments/2');
+    expect((calls[0].init.headers as Record<string, string>)['X-Requested-With']).toBe('MailFlow');
+  });
+
+  test('attachmentBase64 throws ApiError without redirecting on 401', async () => {
+    const unauthorized = vi.fn();
+    setAuthHandlers({ unauthorized, locked: () => {} });
+    stubFetch(() => respond(401, { error: 'no' }));
+    const err = await api.attachmentBase64('m1', '2').catch((e) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(unauthorized).not.toHaveBeenCalled();
   });
 });

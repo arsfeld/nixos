@@ -1,0 +1,12 @@
+{
+ "contacts": [
+  {
+   "name": "Noah Kim",
+   "email": "noah@example.com"
+  },
+  {
+   "name": null,
+   "email": "priya@work.example"
+  }
+ ]
+}
