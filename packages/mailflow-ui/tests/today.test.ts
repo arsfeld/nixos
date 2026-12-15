@@ -28,7 +28,7 @@ function msg(key: string, from = 'them@x.test', ageHours = 1, extra: Partial<Mes
     id: `${key}-${++seq}`, account_id: 'acc', account_name: 'Home', account_color: null, folder: 'INBOX', message_id: null,
     thread_id: key, subject: `About ${key}`, from_name: null, from_email: from, to_addresses: null,
     date: new Date(NOW - ageHours * 3_600_000).toISOString(), snippet: `snippet ${key}`, is_read: false, is_starred: false,
-    thread_references: null, delivery_addresses: null, ...extra,
+    has_attachments: false, ...extra,
   };
 }
 
