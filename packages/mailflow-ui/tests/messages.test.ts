@@ -316,3 +316,43 @@ describe('recategorizeSender', () => {
     expect(mocked.messages).not.toHaveBeenCalled();
   });
 });
+
+describe('review fixes', () => {
+  test('with unread only on, a conversation read here survives the refresh that follows', async () => {
+    const store = await loaded();
+    await store.setUnreadOnly(true);
+    mocked.bulkRead.mockResolvedValue({ updated: [] });
+    await store.markRead(['t-cabin'], true);
+    // MailFlow no longer lists the now-read rows.
+    mocked.messages.mockResolvedValue({ messages: rows().filter((m) => m.thread_id !== 't-cabin'), total: 2 });
+    await store.refresh();
+    expect(store.conversations.map((c) => c.key)).toContain('t-cabin');
+    // A new view starts clean.
+    await store.showCategory('newsletter');
+    expect(store.conversations.map((c) => c.key)).not.toContain('t-cabin');
+  });
+
+  test('undoing an archive after switching tabs does not put the rows in the new tab', async () => {
+    const store = await loaded();
+    store.archive(['t-cabin']);
+    mocked.messages.mockResolvedValue({ messages: [], total: 0 });
+    await store.showCategory('newsletter');
+    store.undo();
+    expect(store.rows).toEqual([]);
+    // Nothing is sent once undone.
+    await vi.advanceTimersByTimeAsync(UNDO_MS);
+    expect(mocked.bulkArchive).not.toHaveBeenCalled();
+  });
+
+  test('a refused move after switching tabs does not put the rows in the new tab', async () => {
+    const store = await loaded();
+    let refuse!: (e: Error) => void;
+    mocked.bulkMove.mockReturnValue(new Promise((_, rej) => (refuse = rej)));
+    const moving = store.move(['t-cabin'], 'Archive');
+    mocked.messages.mockResolvedValue({ messages: [], total: 0 });
+    await store.showCategory('newsletter');
+    refuse(new Error('Nope'));
+    await moving;
+    expect(store.rows).toEqual([]);
+  });
+});

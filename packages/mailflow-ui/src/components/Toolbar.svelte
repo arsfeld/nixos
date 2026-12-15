@@ -19,6 +19,37 @@
   // The tabs that exist (a category with no mail has none), minus the open one.
   const otherCategories = $derived(visibleTabs(mailboxes.categoryCounts.totals).filter((c) => c !== (messages.mailbox.category ?? 'primary')));
 
+  // A menu belongs to the conversation it was opened on: j/k to another one closes it.
+  let menuFor = conv.key;
+  $effect(() => {
+    if (conv.key !== menuFor) {
+      menuFor = conv.key;
+      menu = null;
+    }
+  });
+
+  // Keyboard use of a menu: focus its first item on open, arrows move, Escape closes. Keys
+  // stay inside, so the list's own keys (Escape: back, Enter: open, j/k) do not fire.
+  function menuKeys(node: HTMLElement) {
+    const items = () => [...node.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    items()[0]?.focus();
+    const onkey = (e: KeyboardEvent) => {
+      e.stopPropagation();
+      const all = items();
+      const at = all.indexOf(document.activeElement as HTMLElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        all[(at + step + all.length) % all.length]?.focus();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        menu = null;
+      }
+    };
+    node.addEventListener('keydown', onkey);
+    return { destroy: () => node.removeEventListener('keydown', onkey) };
+  }
+
   // The `l` key: open the menu when the counter moves (not for the value it had on mount).
   let seenCategorize = ui.categorizeMenu;
   $effect(() => {
@@ -60,7 +91,7 @@
       <div class="anchor">
         <button class="tb" onclick={(e) => { e.stopPropagation(); menu = menu === 'categorize' ? null : 'categorize'; }} aria-label="Categorize" title="Categorize (l)"><Icon name="tray" /></button>
         {#if menu === 'categorize'}
-          <div class="menu categorize" role="menu" data-menu="categorize">
+          <div class="menu categorize" role="menu" data-menu="categorize" use:menuKeys>
             {#each otherCategories as c (c)}
               <div class="heading">{categoryLabel(c)}</div>
               <button role="menuitem" data-move="{c}:conversation" onclick={() => pick(() => categorize(c, 'conversation'))}>

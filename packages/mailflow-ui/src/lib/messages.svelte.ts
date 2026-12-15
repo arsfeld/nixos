@@ -50,7 +50,8 @@ export function threadOrder(ms: Message[]): Message[] {
   return [...ms].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
 }
 
-type Held = { kind: 'archive' | 'delete'; rows: Message[]; timer: ReturnType<typeof setTimeout> };
+// `view` is the list the rows were taken from: Undo or a refusal puts them back only there.
+type Held = { kind: 'archive' | 'delete'; rows: Message[]; view: string; timer: ReturnType<typeof setTimeout> };
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Request failed');
 
@@ -70,6 +71,11 @@ export class MessagesStore {
   // Called after a category move or its Undo, so the tab counts can be refetched.
   onCountsChanged: () => void = () => {};
 
+  // Rows read here while Unread only is on. MailFlow stops listing them, but the refresh that
+  // reading itself sets off (folder_counts over the websocket) must not pull a conversation out
+  // from under the reader; they stay until the view changes.
+  private readHere = new Map<string, Message>();
+
   // Bumped by every list request; a response for an older one (a tab clicked past) is dropped.
   private generation = 0;
 
@@ -84,18 +90,21 @@ export class MessagesStore {
     this.mailbox = mailbox.folder.toUpperCase() === 'INBOX' ? { ...mailbox, category: 'primary' } : { ...mailbox };
     this.query = '';
     this.rows = [];
+    this.readHere.clear();
     await this.refresh();
   }
 
   async showCategory(category: Category) {
     this.mailbox = { ...this.mailbox, category };
     this.rows = [];
+    this.readHere.clear();
     await this.refresh();
   }
 
   async setUnreadOnly(on: boolean) {
     this.unreadOnly = on;
     this.rows = [];
+    this.readHere.clear();
     await this.refresh();
   }
 
@@ -110,7 +119,9 @@ export class MessagesStore {
     try {
       const r = await api.messages({ ...this.listParams(), limit: Math.max(50, this.rows.length) });
       if (gen !== this.generation) return;
-      this.rows = this.visible(r.messages);
+      const listed = new Set(r.messages.map((m) => m.id));
+      const kept = this.unreadOnly ? [...this.readHere.values()].filter((m) => !listed.has(m.id)) : [];
+      this.rows = this.visible([...r.messages, ...kept]);
       this.total = r.total;
     } catch (e) {
       if (gen === this.generation) toasts.push(errText(e));
@@ -181,6 +192,10 @@ export class MessagesStore {
 
   markRead(keys: string[], read: boolean) {
     const ids = this.idsOf(keys);
+    if (read && this.unreadOnly && !this.query) {
+      const idSet = new Set(ids);
+      for (const m of this.rows) if (idSet.has(m.id)) this.readHere.set(m.id, m);
+    }
     return this.patch(ids, 'is_read', read, () => api.bulkRead(ids, read));
   }
 
@@ -194,6 +209,7 @@ export class MessagesStore {
     const idSet = new Set(ids);
     const taken = this.rows.filter((m) => idSet.has(m.id));
     this.rows = this.rows.filter((m) => !idSet.has(m.id));
+    for (const id of ids) this.readHere.delete(id);
     return taken;
   }
 
@@ -206,7 +222,7 @@ export class MessagesStore {
     const rows = this.take(this.idsOf(keys));
     if (!rows.length) return;
     for (const m of rows) this.heldIds.add(m.id);
-    const held: Held = { kind, rows, timer: setTimeout(() => this.commit(held), UNDO_MS) };
+    const held: Held = { kind, rows, view: this.view(), timer: setTimeout(() => this.commit(held), UNDO_MS) };
     this.held.push(held);
     const n = keys.length;
     const what = n === 1 ? 'Conversation' : `${n} conversations`;
@@ -228,7 +244,7 @@ export class MessagesStore {
     this.held = this.held.filter((h) => h !== held);
     clearTimeout(held.timer);
     for (const m of held.rows) this.heldIds.delete(m.id);
-    this.restore(held.rows);
+    this.restoreIn(held.view, held.rows);
   }
 
   flush() {
@@ -262,24 +278,25 @@ export class MessagesStore {
     const doneSet = new Set(done);
     const left = held.rows.filter((m) => !doneSet.has(m.id));
     if (!left.length) return;
-    this.restore(left);
+    this.restoreIn(held.view, left);
     if (failed) return;
     const why = left.some((m) => noArchive.includes(m.account_id)) ? ': the account has no Archive folder' : '';
     toasts.push(`${left.length} message${left.length === 1 ? '' : 's'} not ${verb}${why}`);
   }
 
   async move(keys: string[], folder: string) {
+    const view = this.view();
     const rows = this.take(this.idsOf(keys));
     try {
       const { moved } = await api.bulkMove(rows.map((m) => m.id), folder);
       const movedSet = new Set(moved);
       const left = rows.filter((m) => !movedSet.has(m.id));
       if (left.length) {
-        this.restore(left);
+        this.restoreIn(view, left);
         toasts.push(`${left.length} message${left.length === 1 ? '' : 's'} not moved`);
       }
     } catch (e) {
-      this.restore(rows);
+      this.restoreIn(view, rows);
       toasts.push(errText(e));
     }
   }
@@ -338,13 +355,14 @@ export class MessagesStore {
   }
 
   async snooze(key: string, until: Date) {
+    const view = this.view();
     const rows = this.take(this.idsOf([key]));
     try {
       // MailFlow snoozes one message and brings its conversation back with it.
       await Promise.all(rows.map((m) => api.snooze(m.id, until)));
       toasts.push(`Snoozed until ${until.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}`);
     } catch (e) {
-      this.restore(rows);
+      this.restoreIn(view, rows);
       toasts.push(errText(e));
     }
   }

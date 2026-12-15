@@ -472,3 +472,52 @@ test('l opens Categorize; a choice moves the conversation', async () => {
   const keys = [...target.querySelectorAll('[data-pane="list"] [data-conversation]')].map((r) => r.getAttribute('data-conversation'));
   expect(keys).not.toContain('t-q2');
 });
+
+test('the Categorize menu works from the keyboard', async () => {
+  const { api } = await import('../src/lib/api');
+  const { default: App } = await import('../src/App.svelte');
+  app = mount(App, { target });
+  await settle();
+  (target.querySelector('[data-conversation="t-q2"]') as HTMLElement).click();
+  await settle();
+  const key = (k: string, el: Element = document.activeElement ?? document.body) => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+    flushSync();
+  };
+  key('l', document.body);
+  await settle();
+  const items = () => [...target.querySelectorAll('[data-menu="categorize"] [role="menuitem"]')];
+  expect(document.activeElement).toBe(items()[0]);
+  key('ArrowDown');
+  expect(document.activeElement).toBe(items()[1]);
+  key('ArrowUp');
+  key('ArrowUp');
+  expect(document.activeElement).toBe(items().at(-1));
+  // Escape closes the menu and leaves the conversation open.
+  key('Escape');
+  await settle();
+  expect(target.querySelector('[data-menu="categorize"]')).toBeNull();
+  expect(target.querySelector('[data-pane="conversation"]')!.textContent).toContain('Q2 launch plan');
+  // Enter on an item picks it, without the list's Enter (open) taking the key.
+  key('l', document.body);
+  await settle();
+  (items()[0] as HTMLElement).focus();
+  key('Enter');
+  (document.activeElement as HTMLElement).click();
+  await settle();
+  expect(vi.mocked(api.setCategory)).toHaveBeenCalled();
+});
+
+test('moving to another conversation closes the Categorize menu', async () => {
+  const { default: App } = await import('../src/App.svelte');
+  app = mount(App, { target });
+  await settle();
+  (target.querySelector('[data-conversation="t-q2"]') as HTMLElement).click();
+  await settle();
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
+  await settle();
+  expect(target.querySelector('[data-menu="categorize"]')).not.toBeNull();
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }));
+  await settle();
+  expect(target.querySelector('[data-menu="categorize"]')).toBeNull();
+});
