@@ -1,0 +1,19 @@
+// Keyboard shortcuts, as a pure mapping from a key event to an action.
+
+export type Action = 'next' | 'prev' | 'archive' | 'delete' | 'star' | 'toggleUnread' | 'search' | 'open' | 'back';
+
+const KEYS: Record<string, Action> = {
+  j: 'next', k: 'prev', e: 'archive', '#': 'delete', s: 'star', u: 'toggleUnread', '/': 'search', Enter: 'open', Escape: 'back',
+};
+
+function typing(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) return false;
+  return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable || target.contentEditable === 'true';
+}
+
+export function keyToAction(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; target: EventTarget | null }): Action | null {
+  if (e.ctrlKey || e.metaKey || e.altKey) return null;
+  const action = KEYS[e.key] ?? null;
+  if (action && action !== 'back' && typing(e.target)) return null;
+  return action;
+}
