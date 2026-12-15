@@ -8,6 +8,7 @@
   import Icon from './Icon.svelte';
   import MessageRow from './MessageRow.svelte';
   import SearchField from './SearchField.svelte';
+  import CategoryTabs from './CategoryTabs.svelte';
 
   const title = $derived.by(() => {
     if (messages.query) return 'Search';
@@ -46,6 +47,7 @@
     </button>
   </header>
   <SearchField />
+  <CategoryTabs />
   <div class="rows" onscroll={scroll}>
     {#each messages.conversations as conv (conv.key)}
       <MessageRow
@@ -56,7 +58,7 @@
         onclick={(e) => click(conv.key, e)}
       />
     {:else}
-      {#if !messages.loading}<p class="empty">{messages.query ? 'No results' : 'No messages'}</p>{/if}
+      {#if !messages.loading}<p class="empty">{messages.query ? 'No results' : messages.unreadOnly ? 'No unread messages' : 'No messages'}</p>{/if}
     {/each}
     {#if messages.loading && messages.conversations.length}<p class="more">Loading…</p>{/if}
   </div>

@@ -1,13 +1,32 @@
 <script lang="ts">
-  import { archive, moveTo, remove, snoozePresets, snoozeUntil, toggleStar, toggleUnread } from '../lib/actions';
+  import { archive, categorize, moveTo, remove, snoozePresets, snoozeUntil, targetKeys, toggleStar, toggleUnread } from '../lib/actions';
+  import { categoryLabel, senderChoices, visibleTabs } from '../lib/categories';
   import { startReply } from '../lib/composer.svelte';
   import { folderLabel, mailboxes } from '../lib/mailboxes.svelte';
-  import type { Conversation } from '../lib/messages.svelte';
+  import { messages, type Conversation } from '../lib/messages.svelte';
   import { ui } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
 
   let { conv }: { conv: Conversation } = $props();
-  let menu = $state<'move' | 'snooze' | null>(null);
+  let menu = $state<'move' | 'snooze' | 'categorize' | null>(null);
+
+  // Categorize: every category but the open tab's, each with the moves that apply.
+  const targets = $derived.by(() => {
+    const keys = new Set(targetKeys());
+    return messages.conversations.filter((c) => keys.has(c.key));
+  });
+  const sender = $derived(senderChoices(targets));
+  // The tabs that exist (a category with no mail has none), minus the open one.
+  const otherCategories = $derived(visibleTabs(mailboxes.categoryCounts.totals).filter((c) => c !== (messages.mailbox.category ?? 'primary')));
+
+  // The `l` key: open the menu when the counter moves (not for the value it had on mount).
+  let seenCategorize = ui.categorizeMenu;
+  $effect(() => {
+    if (ui.categorizeMenu !== seenCategorize) {
+      seenCategorize = ui.categorizeMenu;
+      if (messages.inbox) menu = 'categorize';
+    }
+  });
 
   const folders = $derived((mailboxes.foldersByAccount[conv.latest.account_id] ?? []).filter((f) => f.path !== conv.latest.folder));
 
@@ -37,6 +56,27 @@
         </div>
       {/if}
     </div>
+    {#if messages.inbox}
+      <div class="anchor">
+        <button class="tb" onclick={(e) => { e.stopPropagation(); menu = menu === 'categorize' ? null : 'categorize'; }} aria-label="Categorize" title="Categorize (l)"><Icon name="tray" /></button>
+        {#if menu === 'categorize'}
+          <div class="menu categorize" role="menu" data-menu="categorize">
+            {#each otherCategories as c (c)}
+              <div class="heading">{categoryLabel(c)}</div>
+              <button role="menuitem" data-move="{c}:conversation" onclick={() => pick(() => categorize(c, 'conversation'))}>
+                {targets.length > 1 ? `${targets.length} conversations` : 'This conversation'}
+              </button>
+              {#if sender}
+                <button role="menuitem" data-move="{c}:sender" onclick={() => pick(() => categorize(c, 'sender'))}>Always from {sender.address}</button>
+                {#if sender.domain}
+                  <button role="menuitem" data-move="{c}:domain" onclick={() => pick(() => categorize(c, 'domain'))}>Always from {sender.domain}</button>
+                {/if}
+              {/if}
+            {/each}
+          </div>
+        {/if}
+      </div>
+    {/if}
   </div>
   <div class="group">
     <button class="tb" onclick={toggleUnread} title="Mark as {conv.unread ? 'read' : 'unread'} (u)"><Icon name="unread" /></button>
@@ -75,5 +115,7 @@
   .menu button { display: flex; justify-content: space-between; gap: 16px; width: 100%; padding: 6px 10px; border: 0; border-radius: 5px; background: none; color: var(--fg); font: inherit; text-align: left; }
   .menu button:hover { background: var(--accent); color: var(--on-accent); }
   .menu button span { color: inherit; opacity: 0.6; }
+  .categorize { max-height: 70vh; overflow-y: auto; min-width: 240px; }
+  .heading { padding: 8px 10px 2px; font-size: 11px; font-weight: 600; color: var(--fg-tertiary); text-transform: uppercase; letter-spacing: 0.02em; }
   @media (max-width: 899px) { .back { display: inline-flex; } .toolbar { gap: 6px; } }
 </style>

@@ -9,6 +9,7 @@ import body from './fixtures/body.json';
 import counts from './fixtures/unread-counts.json';
 import aliases from './fixtures/aliases.json';
 import held from './fixtures/send-held.json';
+import categoryCounts from './fixtures/category-counts.json';
 
 vi.mock('../src/lib/api', async (orig) => {
   const real = await orig<typeof import('../src/lib/api')>();
@@ -44,6 +45,9 @@ vi.mock('../src/lib/api', async (orig) => {
       saveDraft: vi.fn(async (req: { accountId: string }) => ({ uid: 77, folder: 'Drafts', accountId: req.accountId })),
       deleteDraft: vi.fn(async () => {}),
       attachmentBase64: vi.fn(async () => 'AAAA'),
+      categoryCounts: vi.fn(async () => structuredClone(categoryCounts)),
+      setCategory: vi.fn(async () => {}),
+      senderCategory: vi.fn(async () => ({ value: '@work.example', updated: 2 })),
     },
   };
 });
@@ -104,6 +108,9 @@ afterEach(async () => {
   vi.mocked(api.message).mockClear();
   vi.mocked(api.send).mockClear();
   vi.mocked(api.bulkRead).mockClear();
+  vi.mocked(api.setCategory).mockClear();
+  const { messages } = await import('../src/lib/messages.svelte');
+  messages.unreadOnly = false;
 });
 
 const settle = async () => {
@@ -388,4 +395,80 @@ test('list keys are inert while typing in a composer', async () => {
   expect(selection.opened).toBe(opened);
   expect(target.querySelector('[data-composer].inline')).toBeNull();
   expect(target.querySelector('[data-compose-dock] [data-composer]')).not.toBeNull();
+});
+
+const lastList = async () => {
+  const { api } = await import('../src/lib/api');
+  return vi.mocked(api.messages).mock.calls.at(-1)![0];
+};
+const tabs = () => [...target.querySelectorAll('[data-category]')].map((b) => b.textContent!.replace(/\s+/g, ' ').trim());
+
+test('inbox shows category tabs with counts', async () => {
+  const { default: App } = await import('../src/App.svelte');
+  app = mount(App, { target });
+  await settle();
+  expect(tabs()).toEqual(['Primary 12573', 'Newsletters 23758', 'Automated 7399', 'Promotions 51']);
+  expect(target.querySelector('[data-category="primary"]')!.getAttribute('aria-pressed')).toBe('true');
+});
+
+test('clicking a tab reloads that category', async () => {
+  const { default: App } = await import('../src/App.svelte');
+  app = mount(App, { target });
+  await settle();
+  (target.querySelector('[data-category="newsletter"]') as HTMLElement).click();
+  await settle();
+  expect((await lastList()).category).toBe('newsletter');
+  expect(target.querySelector('[data-category="newsletter"]')!.getAttribute('aria-pressed')).toBe('true');
+});
+
+test('unread only toggles the list request', async () => {
+  const { default: App } = await import('../src/App.svelte');
+  app = mount(App, { target });
+  await settle();
+  const toggle = target.querySelector('[data-unread-only]') as HTMLElement;
+  toggle.click();
+  await settle();
+  expect((await lastList()).unreadOnly).toBe(true);
+  expect(toggle.getAttribute('aria-pressed')).toBe('true');
+  toggle.click();
+  await settle();
+  expect((await lastList()).unreadOnly).toBe(false);
+});
+
+test('no tabs in another folder or during a search', async () => {
+  const { default: App } = await import('../src/App.svelte');
+  app = mount(App, { target });
+  await settle();
+  const archive = [...target.querySelectorAll('[data-pane="sidebar"] button')].find((b) => b.textContent!.includes('Archive')) as HTMLElement;
+  archive.click();
+  await settle();
+  expect(tabs()).toEqual([]);
+  expect(target.querySelector('[data-unread-only]')).not.toBeNull();
+  const { messages } = await import('../src/lib/messages.svelte');
+  await messages.open({ folder: 'INBOX' });
+  await messages.search('cabin');
+  await settle();
+  expect(tabs()).toEqual([]);
+  expect(target.querySelector('[data-unread-only]')).toBeNull();
+});
+
+test('l opens Categorize; a choice moves the conversation', async () => {
+  const { api } = await import('../src/lib/api');
+  const { default: App } = await import('../src/App.svelte');
+  app = mount(App, { target });
+  await settle();
+  (target.querySelector('[data-conversation="t-q2"]') as HTMLElement).click();
+  await settle();
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
+  await settle();
+  const menu = target.querySelector('[data-menu="categorize"]')!;
+  expect(menu.textContent).not.toContain('Primary');
+  expect(menu.textContent).toContain('Newsletters');
+  expect(menu.textContent).toContain('Always from jordan@work.example');
+  expect(menu.textContent).toContain('Always from @work.example');
+  (menu.querySelector('[data-move="newsletter:conversation"]') as HTMLElement).click();
+  await settle();
+  expect(vi.mocked(api.setCategory).mock.calls.map((c) => c[1])).toEqual(['newsletter']);
+  const keys = [...target.querySelectorAll('[data-pane="list"] [data-conversation]')].map((r) => r.getAttribute('data-conversation'));
+  expect(keys).not.toContain('t-q2');
 });

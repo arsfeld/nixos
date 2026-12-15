@@ -9,7 +9,7 @@ import thread from '../tests/fixtures/thread.json';
 import body from '../tests/fixtures/body.json';
 import aiStatus from '../tests/fixtures/ai-status.json';
 import detail from '../tests/fixtures/message-detail.json';
-import type { Message } from './lib/types';
+import type { Category, Message } from './lib/types';
 
 const [A1, A2] = accounts.map((a) => a.id);
 const base = unified.messages[0] as Message;
@@ -23,7 +23,19 @@ const sample: [string, string, string, string, string, boolean, boolean, string]
   [A1, 'Tara Singh', 'tara@example.com', 'New accent palette options', 'Three accent palette directions with screenshots and notes on contrast', true, true, '50'],
   [A2, 'Hilo', 'noreply@hilo.example', 'Your weekly energy report', 'You used 12% less energy than last week. See where it went', true, false, '70'],
   [A1, 'Marcus Webb', 'marcus@example.com', 'Dinner Saturday?', 'We are thinking 7pm at the new place on Bernard, does that work for you two', true, false, '95'],
+  [A1, 'The Weekly Byte', 'news@byte.example', 'Rust 2027 edition, a new SQLite release and more', 'This week: the edition plan, what changed in SQLite, and three long reads', false, false, '3'],
+  [A2, 'Northwind Cloud', 'billing@northwind.example', 'Your December invoice is ready', 'Invoice NW-20931 for $42.00 is available in your account', false, true, '7'],
+  [A1, 'Garden Supply Co.', 'deals@garden.example', 'Winter sale: 30% off seeds', 'Plan next season now. Every seed packet is 30% off until Sunday', false, false, '20'],
+  [A1, 'Field Notes', 'letters@fieldnotes.example', 'On walking in the cold', 'A short essay on winter walks, plus two reader letters', true, false, '40'],
 ];
+// Each mock sender's category (the rest are Primary), so the tabs have something to show.
+const CATEGORY: Record<string, Category> = {
+  'noreply@hilo.example': 'automated',
+  'news@byte.example': 'newsletter',
+  'billing@northwind.example': 'automated',
+  'deals@garden.example': 'promotion',
+  'letters@fieldnotes.example': 'newsletter',
+};
 const now = Date.now();
 const extra: Message[] = sample.map(([acc, from, email, subject, snippet, read, att, hours], i) => ({
   ...base,
@@ -40,6 +52,7 @@ const extra: Message[] = sample.map(([acc, from, email, subject, snippet, read, 
   is_starred: false,
   has_attachments: att,
   date: new Date(now - Number(hours) * 3600_000).toISOString(),
+  category: CATEGORY[email] ?? null,
 }));
 // Recent dates for the fixture rows too, so the list reads like today's mail.
 const recent = (ms: Message[]) => ms.map((m, i) => ({ ...m, date: new Date(now - (i * 47 + 12) * 60_000).toISOString() }));
@@ -89,8 +102,36 @@ export function installMock() {
     }
     if (path === '/mail/messages') {
       const acc = url.searchParams.get('accountId');
-      const ms = rows.filter((m) => !acc || m.account_id === acc);
+      const cat = url.searchParams.get('category');
+      const unread = url.searchParams.get('unreadOnly') === 'true';
+      const ms = rows.filter((m) => (!acc || m.account_id === acc) && (!cat || (m.category ?? 'primary') === cat) && (!unread || !m.is_read));
       return json({ messages: ms, total: ms.length });
+    }
+    if (path === '/mail/category-counts') {
+      const acc = url.searchParams.get('accountId');
+      const counts: Record<string, number> = {};
+      const totals: Record<string, number> = {};
+      for (const m of rows.filter((r) => !acc || r.account_id === acc)) {
+        const c = m.category ?? 'primary';
+        totals[c] = (totals[c] ?? 0) + 1;
+        if (!m.is_read) counts[c] = (counts[c] ?? 0) + 1;
+      }
+      return json({ counts, totals });
+    }
+    if (/^\/mail\/messages\/[^/]+\/category$/.test(path)) {
+      const id = path.split('/')[3];
+      const { category } = JSON.parse(init!.body as string);
+      rows = rows.map((m) => (m.id === id ? { ...m, category } : m));
+      return json({ ok: true, category });
+    }
+    if (path === '/rules/sender-category') {
+      const { messageId, scope, category } = JSON.parse(init!.body as string);
+      const email = (rows.find((m) => m.id === messageId)?.from_email ?? '').toLowerCase();
+      const value = scope === 'sender' ? email : email.slice(email.lastIndexOf('@'));
+      const hit = (m: Message) => (scope === 'sender' ? (m.from_email ?? '').toLowerCase() === value : (m.from_email ?? '').toLowerCase().endsWith(value));
+      const updated = rows.filter(hit).length;
+      rows = rows.map((m) => (hit(m) ? { ...m, category } : m));
+      return json({ ok: true, ruleId: 'mock-rule', created: true, scope, value, category, updated });
     }
     if (path === '/mail/thread') {
       const t = url.searchParams.get('id');

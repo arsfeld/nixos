@@ -59,6 +59,7 @@
       case 'star': return toggleStar();
       case 'toggleUnread': return toggleUnread();
       case 'search': ui.searchFocus++; return;
+      case 'categorize': ui.categorizeMenu++; return;
       case 'open': {
         const key = [...selection.selected][0] ?? messages.conversations[0]?.key;
         if (key) openConversation(key);

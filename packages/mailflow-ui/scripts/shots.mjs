@@ -75,6 +75,21 @@ try {
     await page.screenshot({ path: `${out}/desktop-compose.png` });
     await page.close();
   }
+  // Categories: the Newsletters tab with Unread only on, and the Categorize menu open.
+  {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+    await page.goto(url);
+    await page.waitForSelector('[data-category="newsletter"]');
+    await page.screenshot({ path: `${out}/desktop-tabs.png` });
+    await page.locator('[data-category="newsletter"]').click();
+    await page.locator('[data-unread-only]').click();
+    await page.waitForTimeout(400);
+    await page.locator('[data-conversation]').first().click();
+    await page.getByRole('button', { name: 'Categorize' }).click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${out}/desktop-categorize.png` });
+    await page.close();
+  }
   const phone = await browser.newPage({ ...devices['iPhone 14'] });
   await phone.goto(url);
   await phone.waitForSelector('[data-conversation]');

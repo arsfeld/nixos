@@ -7,6 +7,8 @@ class Ui {
   view = $state<View>('list');
   online = $state(true);
   searchFocus = $state(0);
+  // Bumped by the `l` key; the open conversation's toolbar opens its Categorize menu.
+  categorizeMenu = $state(0);
   // Messages that were unread when the open conversation was opened: opening marks them
   // read at once, but they still start expanded.
   unreadAtOpen: string[] = [];

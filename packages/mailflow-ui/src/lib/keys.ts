@@ -2,11 +2,11 @@
 
 export type Action =
   | 'next' | 'prev' | 'archive' | 'delete' | 'star' | 'toggleUnread' | 'search' | 'open' | 'back'
-  | 'compose' | 'reply' | 'replyAll' | 'forward';
+  | 'compose' | 'reply' | 'replyAll' | 'forward' | 'categorize';
 
 const KEYS: Record<string, Action> = {
   j: 'next', k: 'prev', e: 'archive', '#': 'delete', s: 'star', u: 'toggleUnread', '/': 'search', Enter: 'open', Escape: 'back',
-  c: 'compose', r: 'reply', a: 'replyAll', f: 'forward',
+  c: 'compose', r: 'reply', a: 'replyAll', f: 'forward', l: 'categorize',
 };
 
 function typing(target: EventTarget | null) {

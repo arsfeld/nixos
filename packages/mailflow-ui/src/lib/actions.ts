@@ -1,5 +1,7 @@
 // Triage and navigation shared by the keyboard, the toolbar and the list.
 import { openSavedDraft } from './composer.svelte';
+import { senderChoices } from './categories';
+import type { Category } from './types';
 import { mailboxes } from './mailboxes.svelte';
 import { messages } from './messages.svelte';
 import { selection } from './selection.svelte';
@@ -75,6 +77,16 @@ function removeAndAdvance(keys: string[], act: (keys: string[]) => unknown) {
 export const archive = () => removeAndAdvance(targetKeys(), (k) => messages.archive(k));
 export const remove = () => removeAndAdvance(targetKeys(), (k) => messages.remove(k));
 export const moveTo = (folder: string) => removeAndAdvance(targetKeys(), (k) => messages.move(k, folder));
+// Into another category: these conversations alone, or always for their sender or its domain
+// (a MailFlow rule; offered only when senderChoices finds one sender).
+export function categorize(category: Category, scope: 'conversation' | 'sender' | 'domain') {
+  const keys = targetKeys();
+  if (scope === 'conversation') return removeAndAdvance(keys, (k) => messages.recategorize(k, category));
+  const choice = senderChoices(convs(keys));
+  if (!choice || (scope === 'domain' && !choice.domain)) return;
+  // The rule moves every selected conversation (one sender); the refetch after it takes them out.
+  removeAndAdvance(keys, (k) => messages.recategorizeSender(k[0], choice.messageId, scope, category));
+}
 export const snoozeUntil = (until: Date) => removeAndAdvance(targetKeys().slice(0, 1), (k) => messages.snooze(k[0], until));
 
 function convs(keys: string[]) {
