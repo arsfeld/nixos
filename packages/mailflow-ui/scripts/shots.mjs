@@ -49,6 +49,32 @@ try {
     await page.screenshot({ path: `${out}/desktop-${scheme}.png` });
     await page.close();
   }
+  // Compose: an inline reply on the cabin thread, in both schemes.
+  for (const scheme of ['light', 'dark']) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: scheme });
+    await page.goto(url);
+    await page.locator('[data-conversation="t-cabin"]').click();
+    await page.getByRole('button', { name: 'Reply', exact: true }).click();
+    await page.waitForTimeout(1200);
+    await page.screenshot({ path: `${out}/desktop-reply-${scheme}.png` });
+    await page.close();
+  }
+  // A floating new message, with a second one minimised beside it.
+  {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+    await page.goto(url);
+    await page.waitForSelector('[data-conversation]');
+    await page.getByRole('button', { name: 'New message' }).click();
+    await page.waitForTimeout(500);
+    await page.getByLabel('Subject').fill('Lunch on Friday');
+    await page.getByRole('button', { name: 'Minimise' }).click();
+    await page.getByRole('button', { name: 'New message' }).click();
+    await page.waitForTimeout(500);
+    await page.getByLabel('Subject').fill('Cabin weekend groceries');
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${out}/desktop-compose.png` });
+    await page.close();
+  }
   const phone = await browser.newPage({ ...devices['iPhone 14'] });
   await phone.goto(url);
   await phone.waitForSelector('[data-conversation]');
@@ -56,6 +82,9 @@ try {
   await phone.locator('[data-conversation="t-cabin"]').click();
   await phone.waitForTimeout(800);
   await phone.screenshot({ path: `${out}/phone-conversation.png` });
+  await phone.getByRole('button', { name: 'Reply', exact: true }).click();
+  await phone.waitForTimeout(1200);
+  await phone.screenshot({ path: `${out}/phone-reply.png` });
 } finally {
   await browser.close();
   vite.kill();

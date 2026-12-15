@@ -8,6 +8,7 @@ import unified from '../tests/fixtures/messages-unified.json';
 import thread from '../tests/fixtures/thread.json';
 import body from '../tests/fixtures/body.json';
 import aiStatus from '../tests/fixtures/ai-status.json';
+import detail from '../tests/fixtures/message-detail.json';
 import type { Message } from './lib/types';
 
 const [A1, A2] = accounts.map((a) => a.id);
@@ -42,6 +43,7 @@ const extra: Message[] = sample.map(([acc, from, email, subject, snippet, read, 
 }));
 // Recent dates for the fixture rows too, so the list reads like today's mail.
 const recent = (ms: Message[]) => ms.map((m, i) => ({ ...m, date: new Date(now - (i * 47 + 12) * 60_000).toISOString() }));
+let draftUid = 100;
 let rows: Message[] = [...recent(unified.messages as Message[]), ...extra];
 
 const richBody = {
@@ -115,6 +117,25 @@ export function installMock() {
     if (path === '/mail/messages/bulk-delete') { rows = rows.filter((m) => !ids.includes(m.id)); return json({ ok: true, deleted: ids }); }
     if (path === '/mail/messages/bulk-move') { rows = rows.filter((m) => !ids.includes(m.id)); return json({ ok: true, moved: ids }); }
     if (/\/snooze$/.test(path)) return json({ ok: true, until: new Date().toISOString() });
+    // Compose: aliases, contacts, message detail for reply/forward, drafts and a held send.
+    if (/^\/accounts\/[^/]+\/aliases$/.test(path)) return json([]);
+    if (path === '/search/contacts') {
+      const q = (url.searchParams.get('q') ?? '').toLowerCase();
+      const all = [['Noah Kim', 'noah@example.com'], ['Priya Shah', 'priya@work.example'], ['Iris Gomez', 'iris@work.example'], ['Marcus Webb', 'marcus@example.com']];
+      return json({ contacts: all.filter(([n, e]) => `${n} ${e}`.toLowerCase().includes(q)).map(([name, email]) => ({ name, email })) });
+    }
+    let m: RegExpMatchArray | null;
+    if ((m = path.match(/^\/mail\/messages\/([^/]+)\/bcc$/))) return json({ bcc: [] });
+    if ((m = path.match(/^\/mail\/messages\/([^/]+)\/reply-draft$/))) return json({ draft: null });
+    if ((m = path.match(/^\/mail\/messages\/([^/]+)$/))) {
+      const row = rows.find((r) => r.id === m![1]) ?? (thread.messages as Message[]).find((r) => r.id === m![1]);
+      return row ? json({ ...detail, ...row }) : json({ error: 'not found' }, 404);
+    }
+    if (path === '/mail/draft' && init?.method === 'POST') return json({ uid: draftUid++, folder: 'Drafts' });
+    if (/^\/mail\/draft\/\d+$/.test(path)) return new Response(null, { status: 204 });
+    if (path === '/mail/send') return json({ ok: true, pending: true, pendingId: 'mock-send', sendAt: new Date(now + 10_000).toISOString(), remainingMs: 10000 }, 202);
+    if (path === '/mail/send/mock-send/cancel') return json({ cancelled: true });
+    if (path === '/mail/send/mock-send') return json({ status: 'sent' });
     return json({ error: `mock: no route for ${path}` }, 404);
   };
   // No server to talk to: a socket that opens and stays quiet.
