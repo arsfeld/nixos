@@ -52,6 +52,25 @@ describe('prepareBody', () => {
     expect(pre.querySelector('a')?.getAttribute('href')).toBe('https://maps.example/cabin');
   });
 
+  test('bare URLs in HTML mail are autolinked, existing links and styles left alone', () => {
+    // An Outlook-sent Zoom invite: the HTML part carries its URLs as plain text.
+    const html =
+      '<style>a{color:red} /* https://not.a.link */</style>' +
+      'Join Zoom Meeting<br>https://x.zoom.us/j/831?pwd=Rf.1&amp;from=addon<br>' +
+      'agenda (https://docs.zoom.us/agenda/doc/d4?from=addon).<br>' +
+      '<a href="https://ok.example">see https://inside.example</a>';
+    const doc = parse(prepareBody(body(html), { remoteImages: false, dark: false }));
+    const links = [...doc.body.querySelectorAll('a')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      'https://x.zoom.us/j/831?pwd=Rf.1&from=addon',
+      'https://docs.zoom.us/agenda/doc/d4?from=addon',
+      'https://ok.example',
+    ]);
+    expect(links.every((a) => a.getAttribute('target') === '_blank')).toBe(true);
+    expect(doc.body.textContent).toContain('agenda (https://docs.zoom.us/agenda/doc/d4?from=addon).');
+    expect(doc.body.querySelector('style')?.textContent).toContain('https://not.a.link');
+  });
+
   test('base styles follow the colour scheme', () => {
     const light = prepareBody(body(null, 'x'), { remoteImages: false, dark: false });
     expect(light).toContain('-apple-system');

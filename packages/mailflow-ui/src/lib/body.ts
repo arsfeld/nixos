@@ -20,9 +20,34 @@ function escape(s: string) {
   return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 }
 
-function plainToHtml(text: string) {
-  const parts = text.split(/(https?:\/\/[^\s<>"]+)/g);
-  return parts.map((p, i) => (i % 2 ? `<a href="${escape(p)}">${escape(p)}</a>` : escape(p))).join('');
+// A bare http(s) URL in text; trailing sentence punctuation stays outside the link.
+const URL_RE = /https?:\/\/[^\s<>"]*[^\s<>".,;:!?)\]}']/g;
+
+// Turns bare URLs in text into links, in plain-text bodies and in HTML mail that carries its
+// URLs as text (Outlook-sent invites do), as other mail clients do. Text already inside a
+// link, a <style> or a <title> is left alone.
+function linkify(doc: Document) {
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
+  const nodes: Text[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (URL_RE.test(n.nodeValue ?? '') && !n.parentElement?.closest('a, style, title')) nodes.push(n as Text);
+    URL_RE.lastIndex = 0;
+  }
+  for (const node of nodes) {
+    const text = node.nodeValue!;
+    const frag = doc.createDocumentFragment();
+    let last = 0;
+    for (const m of text.matchAll(URL_RE)) {
+      frag.append(text.slice(last, m.index));
+      const a = doc.createElement('a');
+      a.setAttribute('href', m[0]);
+      a.textContent = m[0];
+      frag.append(a);
+      last = m.index + m[0].length;
+    }
+    frag.append(text.slice(last));
+    node.replaceWith(frag);
+  }
 }
 
 function clean(html: string, remoteImages: boolean) {
@@ -43,6 +68,7 @@ function clean(html: string, remoteImages: boolean) {
   if (!remoteImages) {
     for (const img of doc.querySelectorAll('img')) if (/^(https?:)?\/\//i.test(img.getAttribute('src') ?? '')) img.remove();
   }
+  linkify(doc);
   for (const a of doc.querySelectorAll('a[href]')) {
     a.setAttribute('target', '_blank');
     a.setAttribute('rel', 'noopener noreferrer');
@@ -59,7 +85,7 @@ export function prepareBody(body: Body, opts: { remoteImages: boolean; dark: boo
   // Mail brings its own margins; extra padding only for the light paper card a non-dark
   // mail sits on in dark mode, so its text does not touch the card's edge.
   const paper = opts.dark && !dark;
-  const content = isPlain ? `<pre class="plain">${plainToHtml(body.text ?? '')}</pre>` : body.html!;
+  const content = isPlain ? `<pre class="plain">${escape(body.text ?? '')}</pre>` : body.html!;
   const base = `
     :root { color-scheme: ${dark ? 'dark' : 'light'}; }
     html, body { margin: 0; }
