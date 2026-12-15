@@ -44,6 +44,11 @@ export function groupConversations(messages: Message[]): Conversation[] {
   return convs.sort((a, b) => Date.parse(b.latest.date) - Date.parse(a.latest.date));
 }
 
+// A conversation reads oldest first, newest last.
+export function threadOrder(ms: Message[]): Message[] {
+  return [...ms].sort((a, b) => Date.parse(a.date) - Date.parse(b.date));
+}
+
 type Held = { kind: 'archive' | 'delete'; rows: Message[]; timer: ReturnType<typeof setTimeout> };
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'Request failed');

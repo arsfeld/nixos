@@ -1,0 +1,67 @@
+<script lang="ts">
+  import { api } from '../lib/api';
+  import { messages, threadOrder } from '../lib/messages.svelte';
+  import { session } from '../lib/session.svelte';
+  import { selection } from '../lib/selection.svelte';
+  import type { Message } from '../lib/types';
+  import MessageView from './MessageView.svelte';
+  import SummaryCard from './SummaryCard.svelte';
+  import Toolbar from './Toolbar.svelte';
+
+  const conv = $derived(messages.conversations.find((c) => c.key === selection.opened) ?? null);
+
+  let thread = $state<Message[]>([]);
+  let expanded = $state<Record<string, boolean>>({});
+
+  // Fetch the whole conversation (all folders, Sent included) when a new one opens.
+  $effect(() => {
+    const key = selection.opened;
+    const c = conv;
+    if (!key || !c) return;
+    const fromList = messages.rows.filter((m) => c.ids.includes(m.id));
+    setThread(fromList);
+    const threadId = c.latest.thread_id;
+    if (!threadId) return;
+    let live = true;
+    api.thread(threadId, { unified: !messages.mailbox.accountId }).then(
+      (ms) => live && ms.length && setThread(ms),
+      () => {},
+    );
+    return () => (live = false);
+  });
+
+  function setThread(list: Message[]) {
+    const ms = threadOrder(list);
+    thread = ms;
+    // The last two and any unread are open; older read ones collapse to a line.
+    const open: Record<string, boolean> = {};
+    ms.forEach((m, i) => (open[m.id] = i >= ms.length - 2 || !m.is_read));
+    expanded = open;
+  }
+
+  const subject = $derived((conv?.latest.subject ?? '').replace(/^(re|fwd?):\s*/i, '') || '(no subject)');
+</script>
+
+<main data-pane="conversation" class="conversation">
+  {#if conv}
+    <Toolbar {conv} />
+    <div class="scroll">
+      <h2>{subject}</h2>
+      {#if session.aiEnabled}<SummaryCard messages={thread} key={conv.key} />{/if}
+      {#each thread as m (m.id)}
+        <MessageView message={m} expanded={!!expanded[m.id]} ontoggle={() => (expanded[m.id] = !expanded[m.id])} />
+      {/each}
+    </div>
+  {:else}
+    <div class="empty">
+      {#if selection.selected.size > 1}{selection.selected.size} conversations selected{:else}No message selected{/if}
+    </div>
+  {/if}
+</main>
+
+<style>
+  .conversation { display: flex; flex-direction: column; height: 100%; min-width: 0; background: var(--bg); }
+  .scroll { flex: 1; overflow-y: auto; }
+  h2 { margin: 0; padding: 20px 20px 12px; font-size: 22px; font-weight: 700; letter-spacing: -0.015em; line-height: 1.25; }
+  .empty { display: grid; place-items: center; height: 100%; color: var(--fg-tertiary); font-size: 15px; }
+</style>

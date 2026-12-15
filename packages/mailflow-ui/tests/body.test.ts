@@ -63,4 +63,13 @@ describe('prepareBody', () => {
     expect(withDark).toContain('color-scheme: dark');
     expect(withDark).toContain('p{color:#eee}');
   });
+
+  test('blocked remote images are hidden, not shown broken', () => {
+    const html = '<img src="https://tracker.example/p.gif"><img src="data:image/png;base64,AA"><img src="/api/mail/messages/1/image?u=x">';
+    const doc = parse(prepareBody(body(html), { remoteImages: false, dark: false }));
+    const imgs = [...doc.querySelectorAll('img')];
+    expect(imgs.map((i) => i.getAttribute('src'))).toEqual(['data:image/png;base64,AA', '/api/mail/messages/1/image?u=x']);
+    const shown = parse(prepareBody(body(html), { remoteImages: true, dark: false }));
+    expect(shown.querySelectorAll('img').length).toBe(3);
+  });
 });

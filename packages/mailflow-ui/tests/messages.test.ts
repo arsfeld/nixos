@@ -16,7 +16,7 @@ vi.mock('../src/lib/api', () => ({
 }));
 
 const { api } = await import('../src/lib/api');
-const { groupConversations, MessagesStore, UNDO_MS } = await import('../src/lib/messages.svelte');
+const { groupConversations, MessagesStore, threadOrder, UNDO_MS } = await import('../src/lib/messages.svelte');
 const { toasts } = await import('../src/lib/toasts.svelte');
 
 const rows = () => structuredClone(unified.messages) as Message[];
@@ -137,4 +137,9 @@ describe('search', () => {
     expect(store.query).toBe('');
     expect(store.conversations).toHaveLength(3);
   });
+});
+
+test('threadOrder puts the newest message last', () => {
+  const ordered = threadOrder(rows());
+  expect(ordered.map((m) => m.from_name)).toEqual(['Lena Fox', 'Jordan Lee', 'Noah Kim', 'Priya Raman']);
 });

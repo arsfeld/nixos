@@ -25,7 +25,7 @@ function plainToHtml(text: string) {
   return parts.map((p, i) => (i % 2 ? `<a href="${escape(p)}">${escape(p)}</a>` : escape(p))).join('');
 }
 
-function clean(html: string) {
+function clean(html: string, remoteImages: boolean) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   doc.querySelectorAll(REMOVE).forEach((el) => el.remove());
   for (const el of doc.querySelectorAll('*')) {
@@ -37,6 +37,11 @@ function clean(html: string) {
         el.removeAttribute(attr.name);
       }
     }
+  }
+  // A remote image the CSP blocks would show as a broken icon: drop it until the user loads
+  // images (MailFlow's own proxied /api URLs and inline data: images stay).
+  if (!remoteImages) {
+    for (const img of doc.querySelectorAll('img')) if (/^(https?:)?\/\//i.test(img.getAttribute('src') ?? '')) img.remove();
   }
   for (const a of doc.querySelectorAll('a[href]')) {
     a.setAttribute('target', '_blank');
@@ -63,6 +68,6 @@ export function prepareBody(body: Body, opts: { remoteImages: boolean; dark: boo
     blockquote { margin: 0 0 0 0.5em; padding-left: 0.75em; border-left: 2px solid ${dark ? '#48484a' : '#d1d1d6'}; color: ${dark ? '#a1a1a6' : '#6e6e73'}; }`;
   // The document is built as a string; clean() runs over the whole of it so nothing in the
   // mail can slip a tag past the head we add.
-  const cleaned = clean(content);
+  const cleaned = clean(content, opts.remoteImages);
   return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${csp(opts.remoteImages)}"><meta charset="utf-8"><style>${base}</style>${dark && darkCss ? `<style>${darkCss}</style>` : ''}</head><body>${cleaned}</body></html>`;
 }

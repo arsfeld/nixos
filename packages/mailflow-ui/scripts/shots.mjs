@@ -1,0 +1,63 @@
+// Screenshots of the UI against mock data, for judging the look without a deploy.
+//   node scripts/shots.mjs <output dir>
+// Starts `vite` with VITE_MOCK=1 (src/mock.ts) and drives it with Playwright, which is not a
+// dependency of this package. On NixOS, use nixpkgs' browsers and a matching playwright-core:
+//   PLAYWRIGHT_BROWSERS_PATH=$(nix build --no-link --print-out-paths nixpkgs#playwright-driver.browsers) \
+//   NODE_PATH=<dir with playwright-core@$(nix eval --raw nixpkgs#playwright-driver.version)>/node_modules \
+//   node scripts/shots.mjs <output dir>
+import { spawn } from 'node:child_process';
+import { mkdirSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+const load = (name) => require(require.resolve(name, { paths: (process.env.NODE_PATH ?? '').split(':').filter(Boolean) }));
+let pw;
+try {
+  pw = load('playwright');
+} catch {
+  pw = load('playwright-core');
+}
+const { chromium, devices } = pw;
+
+const out = process.argv[2];
+if (!out) throw new Error('usage: node scripts/shots.mjs <output dir>');
+mkdirSync(out, { recursive: true });
+
+const port = await new Promise((resolve) => {
+  const s = createServer().listen(0, () => {
+    const { port } = s.address();
+    s.close(() => resolve(port));
+  });
+});
+
+const vite = spawn('npx', ['vite', '--port', String(port), '--strictPort'], { env: { ...process.env, VITE_MOCK: '1' }, stdio: 'pipe' });
+await new Promise((resolve, reject) => {
+  vite.stdout.on('data', (d) => d.toString().includes('Local') && resolve());
+  vite.on('exit', (c) => reject(new Error(`vite exited ${c}`)));
+});
+const url = `http://localhost:${port}/next/`;
+
+const browser = await chromium.launch();
+try {
+  for (const scheme of ['light', 'dark']) {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: scheme });
+    await page.goto(url);
+    await page.locator('[data-conversation="t-cabin"]').click();
+    await page.getByRole('button', { name: 'Summarize' }).click();
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `${out}/desktop-${scheme}.png` });
+    await page.close();
+  }
+  const phone = await browser.newPage({ ...devices['iPhone 14'] });
+  await phone.goto(url);
+  await phone.waitForSelector('[data-conversation]');
+  await phone.screenshot({ path: `${out}/phone-list.png` });
+  await phone.locator('[data-conversation="t-cabin"]').click();
+  await phone.waitForTimeout(800);
+  await phone.screenshot({ path: `${out}/phone-conversation.png` });
+} finally {
+  await browser.close();
+  vite.kill();
+}
+console.log(`screenshots in ${out}`);

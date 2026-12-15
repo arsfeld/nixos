@@ -1,0 +1,130 @@
+// VITE_MOCK=1 only (scripts/shots.mjs, local previews): answers /api from the test fixtures
+// plus some sample mail, and stands in for the websocket. Never part of a production build:
+// main.ts imports it behind import.meta.env.VITE_MOCK, which Vite replaces at build time.
+import accounts from '../tests/fixtures/accounts.json';
+import folders from '../tests/fixtures/folders.json';
+import me from '../tests/fixtures/me.json';
+import unified from '../tests/fixtures/messages-unified.json';
+import thread from '../tests/fixtures/thread.json';
+import body from '../tests/fixtures/body.json';
+import aiStatus from '../tests/fixtures/ai-status.json';
+import type { Message } from './lib/types';
+
+const [A1, A2] = accounts.map((a) => a.id);
+const base = unified.messages[0];
+const sample: [string, string, string, string, string, boolean, boolean, string][] = [
+  // account, from, email, subject, snippet, read, attachment, hours ago
+  [A2, 'Iris Gomez', 'iris@work.example', 'Three new contributors joined this week', 'Contributor update with three intros, timezone coverage and who to pair with', true, false, '5'],
+  [A1, 'Elena Morris', 'elena@example.com', 'Client notes from the onboarding call', 'Detailed notes from the call, including the open questions on billing', true, false, '9'],
+  [A2, 'Milo Reed', 'milo@work.example', 'Draft release notes for 0.5.0', 'First pass at release notes with a clean summary of what changed', false, false, '13'],
+  [A1, 'Sofia Bennett', 'sofia@example.com', 'April garden club photos', 'A few favourite photos from the community garden cleanup', true, true, '26'],
+  [A2, 'Sam Ortega', 'sam@work.example', 'A few notes on the roadmap draft', 'Three concise comments on sequencing, beta access and the pricing page', true, false, '30'],
+  [A1, 'Tara Singh', 'tara@example.com', 'New accent palette options', 'Three accent palette directions with screenshots and notes on contrast', true, true, '50'],
+  [A2, 'Hilo', 'noreply@hilo.example', 'Your weekly energy report', 'You used 12% less energy than last week. See where it went', true, false, '70'],
+  [A1, 'Marcus Webb', 'marcus@example.com', 'Dinner Saturday?', 'We are thinking 7pm at the new place on Bernard, does that work for you two', true, false, '95'],
+];
+const now = Date.now();
+const extra: Message[] = sample.map(([acc, from, email, subject, snippet, read, att, hours], i) => ({
+  ...base,
+  id: `bbbbbbbb-0000-4000-8000-${String(i).padStart(12, '0')}`,
+  account_id: acc,
+  account_name: acc === A1 ? 'Personal' : 'Work',
+  account_color: acc === A1 ? '#ff6b6b' : '#4d96ff',
+  thread_id: null,
+  subject,
+  from_name: from,
+  from_email: email,
+  snippet,
+  is_read: read,
+  is_starred: false,
+  has_attachments: att,
+  date: new Date(now - Number(hours) * 3600_000).toISOString(),
+}));
+// Recent dates for the fixture rows too, so the list reads like today's mail.
+const recent = (ms: Message[]) => ms.map((m, i) => ({ ...m, date: new Date(now - (i * 47 + 12) * 60_000).toISOString() }));
+let rows: Message[] = [...recent(unified.messages as Message[]), ...extra];
+
+const richBody = {
+  ...body,
+  html: `<p>Hi Alex,</p><p>Count me in for the weekend. I mapped out the drive: about two and a half hours if we leave before nine, with a stop in Saint-Sauveur for coffee.</p>
+<p>A few things we still need to decide:</p><ul><li>Who brings the kayaks (I can fit one on the roof)</li><li>Groceries for Saturday dinner. I am happy to cook</li><li>Whether Noah's friends are joining Sunday</li></ul>
+<p>The map is attached. The cabin's check-in is at 4pm, and the code arrives the morning of.</p><p>Priya</p>
+<blockquote>On Sunday, Noah Kim wrote:<br>Itinerary ideas, grocery list, and a weather note for the weekend.</blockquote>`,
+};
+
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
+
+function sse(text: string) {
+  const enc = new TextEncoder();
+  const words = text.split(/(?<= )/);
+  return new Response(new ReadableStream({
+    async start(c) {
+      for (const w of words) {
+        c.enqueue(enc.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: w } }] })}\n`));
+        await new Promise((r) => setTimeout(r, 15));
+      }
+      c.enqueue(enc.encode('data: [DONE]\n'));
+      c.close();
+    },
+  }));
+}
+
+export function installMock() {
+  const realFetch = window.fetch.bind(window);
+  window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url, location.origin);
+    if (!url.pathname.startsWith('/api/')) return realFetch(input, init);
+    const path = url.pathname.slice(4);
+    const ids: string[] = init?.body ? JSON.parse(init.body as string).ids ?? [] : [];
+    if (path === '/auth/me') return json(me);
+    if (path === '/ai/status') return json(aiStatus);
+    if (path === '/accounts') return json(accounts);
+    if (/^\/accounts\/[^/]+\/folders$/.test(path)) return json(folders.map((f) => ({ ...f, account_id: path.split('/')[2], id: f.id + path.split('/')[2] })));
+    if (path === '/mail/unread-counts') {
+      const byAccount: Record<string, number> = {};
+      for (const m of rows) if (!m.is_read) byAccount[m.account_id] = (byAccount[m.account_id] ?? 0) + 1;
+      return json({ total: Object.values(byAccount).reduce((a, b) => a + b, 0), byAccount });
+    }
+    if (path === '/mail/messages') {
+      const acc = url.searchParams.get('accountId');
+      const ms = rows.filter((m) => !acc || m.account_id === acc);
+      return json({ messages: ms, total: ms.length });
+    }
+    if (path === '/mail/thread') {
+      const t = url.searchParams.get('id');
+      if (t !== 't-cabin') return json({ messages: rows.filter((m) => m.thread_id === t) });
+      // The thread's dates follow the list rows; the reply from Sent is an hour before them.
+      const dated = (thread.messages as Message[]).map((m) => {
+        const row = rows.find((r) => r.id === m.id);
+        return { ...m, date: row ? row.date : new Date(now - 3 * 3600_000).toISOString() };
+      });
+      return json({ messages: dated });
+    }
+    if (/\/body$/.test(path)) return json(path.includes('0002') ? richBody : body);
+    if (path === '/search') {
+      const q = (url.searchParams.get('q') ?? '').toLowerCase();
+      return json({ messages: rows.filter((m) => `${m.subject} ${m.from_name} ${m.snippet}`.toLowerCase().includes(q)) });
+    }
+    if (path === '/ai/chat') return sse('Priya is in for the cabin weekend and attached a map of the drive (about 2.5 hours, leaving before 9). Still to decide: who brings kayaks, Saturday groceries (she offers to cook), and whether Noah\'s friends join Sunday. Check-in is at 4pm.');
+    if (path === '/mail/messages/bulk-read' || path === '/mail/messages/bulk-star') {
+      const { read, starred } = JSON.parse(init!.body as string);
+      rows = rows.map((m) => (ids.includes(m.id) ? { ...m, ...(read !== undefined ? { is_read: read } : {}), ...(starred !== undefined ? { is_starred: starred } : {}) } : m));
+      return json({ ok: true, updated: ids });
+    }
+    if (path === '/mail/messages/bulk-archive') { rows = rows.filter((m) => !ids.includes(m.id)); return json({ ok: true, archived: ids, noArchiveFolder: [] }); }
+    if (path === '/mail/messages/bulk-delete') { rows = rows.filter((m) => !ids.includes(m.id)); return json({ ok: true, deleted: ids }); }
+    if (path === '/mail/messages/bulk-move') { rows = rows.filter((m) => !ids.includes(m.id)); return json({ ok: true, moved: ids }); }
+    if (/\/snooze$/.test(path)) return json({ ok: true, until: new Date().toISOString() });
+    return json({ error: `mock: no route for ${path}` }, 404);
+  };
+  // No server to talk to: a socket that opens and stays quiet.
+  window.WebSocket = class {
+    onopen: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    onmessage: (() => void) | null = null;
+    constructor() {
+      setTimeout(() => this.onopen?.(), 0);
+    }
+    close() {}
+  } as unknown as typeof WebSocket;
+}
