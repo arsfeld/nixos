@@ -20,12 +20,10 @@
   const otherCategories = $derived(visibleTabs(mailboxes.categoryCounts.totals).filter((c) => c !== (messages.mailbox.category ?? 'primary')));
 
   // A menu belongs to the conversation it was opened on: j/k to another one closes it.
-  let menuFor = conv.key;
+  let menuFor: string | undefined;
   $effect(() => {
-    if (conv.key !== menuFor) {
-      menuFor = conv.key;
-      menu = null;
-    }
+    if (menuFor !== undefined && conv.key !== menuFor) menu = null;
+    menuFor = conv.key;
   });
 
   // Keyboard use of a menu: focus its first item on open, arrows move, Escape closes. Keys
