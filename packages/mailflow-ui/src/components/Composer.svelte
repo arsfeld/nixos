@@ -299,8 +299,7 @@
   .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 
   .row { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--separator); }
-  .label { flex: none; width: 32px; color: var(--fg-tertiary); font-size: 13px; }
-  .row.from .label { width: 40px; }
+  .label { flex: none; width: 48px; color: var(--fg-tertiary); font-size: 13px; }
   .row input, .row select { flex: 1; min-width: 0; height: 24px; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; }
   .row select { appearance: none; cursor: default; }
   .to { position: relative; }

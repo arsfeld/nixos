@@ -222,14 +222,14 @@
 
 <style>
   .field { position: relative; display: flex; align-items: baseline; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--separator); }
-  .label { flex: none; width: 32px; color: var(--fg-tertiary); font-size: 13px; }
+  .label { flex: none; width: 48px; color: var(--fg-tertiary); font-size: 13px; }
   .chips { flex: 1; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
   .chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 1px 4px 1px 8px; border-radius: 10px; background: var(--bg-hover); color: var(--fg); font-size: 13px; }
   .chip.invalid { color: var(--fg); box-shadow: inset 0 0 0 1px #ff3b30; }
   .chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chip button { border: 0; background: none; color: var(--fg-secondary); cursor: pointer; font: inherit; line-height: 1; padding: 0 3px; }
   input { flex: 1; min-width: 120px; border: 0; outline: 0; background: none; color: var(--fg); font: inherit; }
-  ul { position: absolute; z-index: 10; left: 40px; top: 100%; margin: 2px 0 0; padding: 4px; min-width: 260px; max-width: 90%; list-style: none; background: var(--bg); border: 1px solid var(--separator); border-radius: 8px; box-shadow: var(--shadow); }
+  ul { position: absolute; z-index: 10; left: 56px; top: 100%; margin: 2px 0 0; padding: 4px; min-width: 260px; max-width: 90%; list-style: none; background: var(--bg); border: 1px solid var(--separator); border-radius: 8px; box-shadow: var(--shadow); }
   ul[hidden] { display: none; }
   li { display: flex; gap: 8px; align-items: baseline; padding: 5px 8px; border-radius: 5px; cursor: default; overflow: hidden; }
   li.active { background: var(--bg-selected-strong); color: var(--on-accent); }
