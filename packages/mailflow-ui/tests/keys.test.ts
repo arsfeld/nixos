@@ -6,7 +6,7 @@ const ev = (key: string, extra: Partial<{ ctrlKey: boolean; metaKey: boolean; al
 });
 
 test('maps the documented keys', () => {
-  const map: Record<string, string> = { j: 'next', k: 'prev', e: 'archive', '#': 'delete', s: 'star', u: 'toggleUnread', '/': 'search', Enter: 'open', Escape: 'back' };
+  const map: Record<string, string> = { j: 'next', k: 'prev', e: 'archive', '#': 'delete', s: 'star', u: 'toggleUnread', '/': 'search', Enter: 'open', Escape: 'back', c: 'compose', r: 'reply', a: 'replyAll', f: 'forward' };
   for (const [key, action] of Object.entries(map)) expect(keyToAction(ev(key))).toBe(action);
   expect(keyToAction(ev('x'))).toBeNull();
 });
@@ -26,5 +26,18 @@ test('typing in a field is left alone except Escape', () => {
     expect(keyToAction(ev('e', { target }))).toBeNull();
     expect(keyToAction(ev('Enter', { target }))).toBeNull();
     expect(keyToAction(ev('Escape', { target }))).toBe('back');
+  }
+});
+
+test('keys inside a composer are left to it', () => {
+  const composer = document.createElement('div');
+  composer.setAttribute('data-composer', '');
+  const button = document.createElement('button');
+  composer.appendChild(button);
+  document.body.appendChild(composer);
+  try {
+    for (const key of ['Escape', 'j', 'c']) expect(keyToAction(ev(key, { target: button }))).toBeNull();
+  } finally {
+    composer.remove();
   }
 });

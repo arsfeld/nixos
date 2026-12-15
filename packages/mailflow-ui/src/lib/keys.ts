@@ -1,9 +1,12 @@
 // Keyboard shortcuts, as a pure mapping from a key event to an action.
 
-export type Action = 'next' | 'prev' | 'archive' | 'delete' | 'star' | 'toggleUnread' | 'search' | 'open' | 'back';
+export type Action =
+  | 'next' | 'prev' | 'archive' | 'delete' | 'star' | 'toggleUnread' | 'search' | 'open' | 'back'
+  | 'compose' | 'reply' | 'replyAll' | 'forward';
 
 const KEYS: Record<string, Action> = {
   j: 'next', k: 'prev', e: 'archive', '#': 'delete', s: 'star', u: 'toggleUnread', '/': 'search', Enter: 'open', Escape: 'back',
+  c: 'compose', r: 'reply', a: 'replyAll', f: 'forward',
 };
 
 function typing(target: EventTarget | null) {
@@ -12,6 +15,8 @@ function typing(target: EventTarget | null) {
 }
 
 export function keyToAction(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; target: EventTarget | null }): Action | null {
+  // The composer handles its own keys, Escape included.
+  if (e.target instanceof Element && e.target.closest('[data-composer]')) return null;
   if (e.ctrlKey || e.metaKey || e.altKey) return null;
   const action = KEYS[e.key] ?? null;
   if (action && action !== 'back' && typing(e.target)) return null;
