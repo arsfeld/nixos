@@ -120,6 +120,45 @@ test('Tab picks a suggestion', async () => {
   expect(e.defaultPrevented).toBe(true);
 });
 
+test('Tab with nothing highlighted keeps the typed address, not the first suggestion', async () => {
+  setup();
+  contacts.mockResolvedValue([{ name: 'Priya Shah', email: 'priya@example.com' }]);
+  type('pr@x.co');
+  await settle(150);
+  expect(target.querySelector('[role=option]')).not.toBeNull();
+  const e = key('Tab');
+  expect(onchange).toHaveBeenCalledWith(['pr@x.co']);
+  expect(e.defaultPrevented).toBe(false);
+});
+
+test('Shift+Tab never picks a suggestion', async () => {
+  await withSuggestion();
+  key('ArrowDown');
+  const e = key('Tab', { shiftKey: true });
+  expect(onchange).not.toHaveBeenCalledWith(['Priya Shah <priya@example.com>']);
+  expect(e.defaultPrevented).toBe(false);
+});
+
+test('Enter during IME composition is ignored', () => {
+  setup();
+  type('a@b.co');
+  const e = key('Enter', { isComposing: true });
+  expect(onchange).not.toHaveBeenCalled();
+  expect(e.defaultPrevented).toBe(false);
+});
+
+test('duplicate values and suggestions render once', async () => {
+  setup(['a@b.co', 'a@b.co']);
+  expect(target.querySelectorAll('.chip').length).toBe(1);
+  contacts.mockResolvedValue([
+    { name: 'Noah', email: 'noah@x.com' },
+    { name: 'Noah K', email: 'NOAH@x.com' },
+  ]);
+  type('no');
+  await settle(150);
+  expect(target.querySelectorAll('[role=option]').length).toBe(1);
+});
+
 test('Esc closes the list and is consumed only then', async () => {
   await withSuggestion();
   const outer = vi.fn();

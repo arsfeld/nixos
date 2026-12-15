@@ -60,8 +60,11 @@
     return true;
   }
 
-  function remove(i: number) {
-    onchange(values.filter((_, j) => j !== i));
+  // A value given twice renders once (the {#each} is keyed by value); removing it drops both.
+  const shown = $derived(values.filter((v, i) => values.indexOf(v) === i));
+
+  function remove(v: string) {
+    onchange(values.filter((x) => x !== v));
   }
 
   function pick(c: Contact) {
@@ -88,7 +91,12 @@
       }
       if (mine !== seq) return;
       const have = new Set(values.map(emailOf));
-      suggestions = found.filter((c) => !have.has(c.email.toLowerCase()));
+      suggestions = found.filter((c) => {
+        const k = c.email.toLowerCase();
+        if (have.has(k)) return false;
+        have.add(k);
+        return true;
+      });
       open = suggestions.length > 0;
       active = -1;
     }, 150);
@@ -127,7 +135,7 @@
   }
 
   function keydown(e: KeyboardEvent) {
-    if (e.metaKey || e.ctrlKey) return;
+    if (e.metaKey || e.ctrlKey || e.isComposing) return;
     const consume = () => {
       e.preventDefault();
       e.stopPropagation();
@@ -144,8 +152,9 @@
         consume();
       } else if (commitText()) consume();
     } else if (e.key === 'Tab') {
-      if (open && suggestions.length) {
-        pick(suggestions[active >= 0 ? active : 0]);
+      // Only a highlighted suggestion is picked; otherwise the typed text is kept and focus moves.
+      if (!e.shiftKey && open && active >= 0) {
+        pick(suggestions[active]);
         consume();
       } else commitText();
     } else if (e.key === 'Escape') {
@@ -155,8 +164,8 @@
         consume();
       }
     } else if (e.key === 'Backspace') {
-      if (!text && values.length) {
-        remove(values.length - 1);
+      if (!text && shown.length) {
+        remove(shown[shown.length - 1]);
         consume();
       }
     }
@@ -166,10 +175,10 @@
 <div class="field">
   <span class="label" id="{uid}-label">{label}</span>
   <div class="chips">
-    {#each values as v, i (v)}
+    {#each shown as v (v)}
       <span class="chip" class:invalid={!isValidAddress(v)} title={v}>
         <span class="chip-label">{chipLabel(v)}</span>
-        <button type="button" tabindex="-1" aria-label="Remove {chipLabel(v)}" onclick={() => remove(i)}>×</button>
+        <button type="button" tabindex="-1" aria-label="Remove {chipLabel(v)}" onclick={() => remove(v)}>×</button>
       </span>
     {/each}
     <input
