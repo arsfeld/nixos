@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+/* Apple Mail / Mimestream: system font, light and dark from the OS, one accent. */
+:root {
+  --font: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+  --bg: #ffffff;
+  --bg-sidebar: #f5f5f7;
+  --bg-selected: #dce9fd;
+  --bg-selected-strong: #007aff;
+  --bg-hover: #f0f0f2;
+  --fg: #1d1d1f;
+  --fg-secondary: #6e6e73;
+  --fg-tertiary: #a1a1a6;
+  --separator: #e5e5ea;
+  --accent: #007aff;
+  --on-accent: #ffffff;
+  --shadow: 0 8px 30px rgb(0 0 0 / 0.12);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #1e1e1e;
+    --bg-sidebar: #262626;
+    --bg-selected: #2b3c55;
+    --bg-selected-strong: #0a84ff;
+    --bg-hover: #2c2c2e;
+    --fg: #f5f5f7;
+    --fg-secondary: #a1a1a6;
+    --fg-tertiary: #6e6e73;
+    --separator: #38383a;
+    --accent: #0a84ff;
+    --on-accent: #ffffff;
+    --shadow: 0 8px 30px rgb(0 0 0 / 0.5);
+    color-scheme: dark;
+  }
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font);
+  font-size: 13px;
+  background: var(--bg);
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+}
