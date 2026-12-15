@@ -42,7 +42,9 @@ That origin is forced by MailFlow's backend:
 - the OIDC callback returns to `APP_URL`.
 
 On the same origin the PoC shares the existing session, so it has no login of its own: a
-401 sends the browser to MailFlow's `/login`, and the user comes back to `/next/`.
+401 sends the browser to MailFlow's `/login`. **Known gap:** that page ignores a `next`
+parameter and lands on MailFlow's own inbox after sign-in, so the user returns to `/next/`
+by hand. The PoC still sends `next`, for the day MailFlow honours it.
 Bearer API tokens (`mfat_…`) exist but are limited to an allowlist of routes, so they are
 not usable for a full client.
 

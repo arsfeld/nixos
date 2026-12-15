@@ -56,12 +56,15 @@ export function prepareBody(body: Body, opts: { remoteImages: boolean; dark: boo
   const isPlain = !body.html;
   const darkCss = !isPlain ? body.darkCss ?? null : null;
   const dark = opts.dark && (isPlain || !!darkCss);
+  // Mail brings its own margins; extra padding only for the light paper card a non-dark
+  // mail sits on in dark mode, so its text does not touch the card's edge.
+  const paper = opts.dark && !dark;
   const content = isPlain ? `<pre class="plain">${plainToHtml(body.text ?? '')}</pre>` : body.html!;
   const base = `
     :root { color-scheme: ${dark ? 'dark' : 'light'}; }
     html, body { margin: 0; }
     body { font-family: ${FONT}; font-size: 14px; line-height: 1.5; color: ${dark ? '#f5f5f7' : '#1d1d1f'};
-      background: ${dark ? 'transparent' : '#ffffff'}; padding: 16px; overflow-wrap: anywhere; }
+      background: ${dark ? 'transparent' : '#ffffff'}; padding: ${paper ? '16px' : '0'}; overflow-wrap: anywhere; }
     a { color: ${dark ? '#0a84ff' : '#007aff'}; }
     img { max-width: 100%; height: auto; }
     pre.plain { font: inherit; white-space: pre-wrap; margin: 0; }

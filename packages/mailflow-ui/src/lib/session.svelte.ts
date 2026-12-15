@@ -10,9 +10,6 @@ class Session {
 
   async load() {
     setAuthHandlers({
-      unauthorized: () => {
-        location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
-      },
       locked: () => {
         this.locked = true;
       },

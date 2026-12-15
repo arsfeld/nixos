@@ -176,7 +176,7 @@ export class MessagesStore {
     this.held.push(held);
     const n = keys.length;
     const what = n === 1 ? 'Conversation' : `${n} conversations`;
-    toasts.push(`${what} ${kind === 'archive' ? 'archived' : 'deleted'}`, { label: 'Undo', run: () => this.undo() }, UNDO_MS);
+    toasts.push(`${what} ${kind === 'archive' ? 'archived' : 'deleted'}`, { label: 'Undo', run: () => this.undo(held) }, UNDO_MS);
   }
 
   archive(keys: string[]) {
@@ -187,9 +187,11 @@ export class MessagesStore {
     this.hold('delete', keys);
   }
 
-  undo() {
-    const held = this.held.pop();
-    if (!held) return;
+  // Undo one held action (a toast's own), or the latest one. Does nothing once it was sent.
+  undo(which?: Held) {
+    const held = which ?? this.held.at(-1);
+    if (!held || !this.held.includes(held)) return;
+    this.held = this.held.filter((h) => h !== held);
     clearTimeout(held.timer);
     for (const m of held.rows) this.heldIds.delete(m.id);
     this.restore(held.rows);
@@ -205,25 +207,31 @@ export class MessagesStore {
   private async commit(held: Held) {
     this.held = this.held.filter((h) => h !== held);
     const ids = held.rows.map((m) => m.id);
-    let done: string[];
+    const verb = held.kind === 'archive' ? 'archived' : 'deleted';
+    let done: string[] = [];
+    // MailFlow's noArchiveFolder lists account ids whose account has no Archive folder.
+    let noArchive: string[] = [];
+    let failed = false;
     try {
       if (held.kind === 'archive') {
         const r = await api.bulkArchive(ids);
         done = r.archived;
+        noArchive = r.noArchiveFolder;
       } else {
         done = (await api.bulkDelete(ids)).deleted;
       }
     } catch (e) {
-      done = [];
+      failed = true;
       toasts.push(`Could not ${held.kind}: ${errText(e)}`);
     }
     for (const m of held.rows) this.heldIds.delete(m.id);
     const doneSet = new Set(done);
     const left = held.rows.filter((m) => !doneSet.has(m.id));
-    if (left.length) {
-      this.restore(left);
-      if (done.length) toasts.push(`${left.length} message${left.length === 1 ? '' : 's'} not ${held.kind === 'archive' ? 'archived' : 'deleted'}`);
-    }
+    if (!left.length) return;
+    this.restore(left);
+    if (failed) return;
+    const why = left.some((m) => noArchive.includes(m.account_id)) ? ': the account has no Archive folder' : '';
+    toasts.push(`${left.length} message${left.length === 1 ? '' : 's'} not ${verb}${why}`);
   }
 
   async move(keys: string[], folder: string) {

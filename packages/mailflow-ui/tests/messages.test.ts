@@ -81,12 +81,35 @@ describe('archive', () => {
 
   test('a partial archive restores what was not archived', async () => {
     const store = await loaded();
-    mocked.bulkArchive.mockResolvedValue({ archived: ['aaaaaaaa-0000-4000-8000-000000000001'], noArchiveFolder: ['aaaaaaaa-0000-4000-8000-000000000002'] });
+    mocked.bulkArchive.mockResolvedValue({ archived: ['aaaaaaaa-0000-4000-8000-000000000001'], noArchiveFolder: ['22222222-2222-4222-8222-222222222222'] });
     store.archive(['t-cabin']);
     await vi.advanceTimersByTimeAsync(UNDO_MS);
     const cabin = store.conversations.find((c) => c.key === 't-cabin');
     expect(cabin?.ids).toEqual(['aaaaaaaa-0000-4000-8000-000000000002']);
-    expect(toasts.items.at(-1)?.text).toMatch(/1 .*not archived/);
+    expect(toasts.items.at(-1)?.text).toMatch(/1 message not archived.*no Archive folder/);
+  });
+
+  test('nothing archived still says so', async () => {
+    const store = await loaded();
+    mocked.bulkArchive.mockResolvedValue({ archived: [], noArchiveFolder: ['22222222-2222-4222-8222-222222222222'] });
+    store.archive(['t-q2']);
+    await vi.advanceTimersByTimeAsync(UNDO_MS);
+    expect(store.conversations.map((c) => c.key)).toContain('t-q2');
+    expect(toasts.items.at(-1)?.text).toMatch(/not archived/);
+  });
+
+  test("each toast's Undo reverses its own action", async () => {
+    const store = await loaded();
+    mocked.bulkArchive.mockResolvedValue({ archived: ['aaaaaaaa-0000-4000-8000-000000000004'], noArchiveFolder: [] });
+    store.archive(['t-cabin']);
+    const cabinToast = toasts.items.at(-1)!;
+    store.archive(['t-q2']);
+    cabinToast.action!.run();
+    expect(store.conversations.map((c) => c.key)).toContain('t-cabin');
+    expect(store.conversations.map((c) => c.key)).not.toContain('t-q2');
+    await vi.advanceTimersByTimeAsync(UNDO_MS);
+    expect(mocked.bulkArchive).toHaveBeenCalledTimes(1);
+    expect(mocked.bulkArchive).toHaveBeenCalledWith(['aaaaaaaa-0000-4000-8000-000000000004']);
   });
 
   test('a refresh during the undo window keeps pending rows hidden', async () => {

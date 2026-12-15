@@ -3,6 +3,8 @@
   import { messages, threadOrder } from '../lib/messages.svelte';
   import { session } from '../lib/session.svelte';
   import { selection } from '../lib/selection.svelte';
+  import { ui } from '../lib/ui.svelte';
+  import { untrack } from 'svelte';
   import type { Message } from '../lib/types';
   import MessageView from './MessageView.svelte';
   import SummaryCard from './SummaryCard.svelte';
@@ -13,29 +15,38 @@
   let thread = $state<Message[]>([]);
   let expanded = $state<Record<string, boolean>>({});
 
-  // Fetch the whole conversation (all folders, Sent included) when a new one opens.
+  // Fetch the whole conversation (all folders, Sent included) when a new one opens, and only
+  // then: a star or a read flag changes the list, and must not refetch or re-collapse it.
+  const threadKey = $derived(conv ? `${conv.key}\n${conv.latest.thread_id ?? ''}` : null);
   $effect(() => {
-    const key = selection.opened;
+    if (!threadKey) return;
+    untrack(() => load());
+  });
+
+  function load() {
     const c = conv;
-    if (!key || !c) return;
+    if (!c) return;
     const fromList = messages.rows.filter((m) => c.ids.includes(m.id));
     setThread(fromList);
     const threadId = c.latest.thread_id;
     if (!threadId) return;
+    stale();
     let live = true;
     api.thread(threadId, { unified: !messages.mailbox.accountId }).then(
       (ms) => live && ms.length && setThread(ms),
       () => {},
     );
-    return () => (live = false);
-  });
+    stale = () => (live = false);
+  }
+  let stale = () => {};
+  $effect(() => () => stale());
 
   function setThread(list: Message[]) {
     const ms = threadOrder(list);
     thread = ms;
     // The last two and any unread are open; older read ones collapse to a line.
     const open: Record<string, boolean> = {};
-    ms.forEach((m, i) => (open[m.id] = i >= ms.length - 2 || !m.is_read));
+    ms.forEach((m, i) => (open[m.id] = i >= ms.length - 2 || !m.is_read || ui.unreadAtOpen.includes(m.id)));
     expanded = open;
   }
 

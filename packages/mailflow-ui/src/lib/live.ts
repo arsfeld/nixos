@@ -6,6 +6,11 @@
 const CHANGES = new Set(['new_messages', 'folder_updated', 'folder_counts', 'flags_synced', 'sync_complete', 'snooze_wakeup']);
 const DEBOUNCE_MS = 500;
 const MAX_BACKOFF_MS = 30_000;
+// MailFlow accepts the upgrade and only then closes a socket it refuses (1008, signed out or
+// locked), so an open alone proves nothing: a socket counts as up once it lasted this long
+// or delivered a message.
+const STABLE_MS = 10_000;
+const POLICY_CLOSE = 1008;
 
 export interface LiveOptions {
   WebSocketImpl?: typeof WebSocket;
@@ -19,7 +24,9 @@ export function startLive(onChange: () => void, opts: LiveOptions = {}) {
   let connected = false;
   let stopped = false;
   let backoff = 1000;
-  let everOpened = false;
+  let wasUp = false; // the previous socket was genuinely up: refetch on the next open
+  let stable: ReturnType<typeof setTimeout> | null = null;
+  let up = false;
   let retry: ReturnType<typeof setTimeout> | null = null;
   let debounce: ReturnType<typeof setTimeout> | null = null;
 
@@ -38,25 +45,35 @@ export function startLive(onChange: () => void, opts: LiveOptions = {}) {
 
   const connect = () => {
     socket = new Impl(url);
-    socket.onopen = () => {
+    up = false;
+    const markUp = () => {
+      if (up) return;
+      up = true;
       backoff = 1000;
+    };
+    socket.onopen = () => {
       status(true);
-      // Mail may have arrived while the socket was down.
-      if (everOpened) changed();
-      everOpened = true;
+      // Mail may have arrived while the last good socket was down.
+      if (wasUp) changed();
+      wasUp = false;
+      stable = setTimeout(markUp, STABLE_MS);
     };
     socket.onmessage = (e: MessageEvent) => {
+      markUp();
       try {
         if (CHANGES.has(JSON.parse(e.data).type)) changed();
       } catch {
         /* not JSON: ignore */
       }
     };
-    socket.onclose = () => {
+    socket.onclose = (e: CloseEvent) => {
+      if (stable) clearTimeout(stable);
       status(false);
+      if (up) wasUp = true;
       if (stopped) return;
-      retry = setTimeout(connect, backoff);
-      backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
+      const wait = e?.code === POLICY_CLOSE ? MAX_BACKOFF_MS : backoff;
+      retry = setTimeout(connect, wait);
+      backoff = Math.min(Math.max(backoff, wait) * 2, MAX_BACKOFF_MS);
     };
   };
 
@@ -68,6 +85,7 @@ export function startLive(onChange: () => void, opts: LiveOptions = {}) {
       stopped = true;
       if (retry) clearTimeout(retry);
       if (debounce) clearTimeout(debounce);
+      if (stable) clearTimeout(stable);
       socket?.close();
     },
   };

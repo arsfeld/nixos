@@ -23,7 +23,9 @@ type AuthHandlers = { unauthorized: () => void; locked: () => void };
 
 let redirecting = false;
 const defaultHandlers: AuthHandlers = {
-  // MailFlow owns sign-in (password or Authelia); it sends the browser back to `next`.
+  // MailFlow owns sign-in (password or Authelia). Its /login ignores `next` and lands on
+  // MailFlow's own inbox, so after signing in the user comes back to /next/ by hand; the
+  // parameter is kept for the day it is honoured.
   unauthorized: () => {
     location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
   },
@@ -31,8 +33,8 @@ const defaultHandlers: AuthHandlers = {
 };
 let handlers = defaultHandlers;
 
-export function setAuthHandlers(h: AuthHandlers) {
-  handlers = h;
+export function setAuthHandlers(h: Partial<AuthHandlers>) {
+  handlers = { ...defaultHandlers, ...h };
   redirecting = false;
 }
 

@@ -80,3 +80,16 @@ test('sidebar, list, open and archive', async () => {
   const keys = [...target.querySelectorAll('[data-pane="list"] [data-conversation]')].map((r) => r.getAttribute('data-conversation'));
   expect(keys).not.toContain('t-cabin');
 });
+
+test('starring does not reload the open conversation', async () => {
+  const { api } = await import('../src/lib/api');
+  const { default: App } = await import('../src/App.svelte');
+  app = mount(App, { target });
+  await settle();
+  (target.querySelector('[data-conversation="t-q2"]') as HTMLElement).click();
+  await settle();
+  const calls = (api.thread as ReturnType<typeof vi.fn>).mock.calls.length;
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', bubbles: true }));
+  await settle();
+  expect((api.thread as ReturnType<typeof vi.fn>).mock.calls.length).toBe(calls);
+});

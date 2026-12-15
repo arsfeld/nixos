@@ -72,4 +72,11 @@ describe('prepareBody', () => {
     const shown = parse(prepareBody(body(html), { remoteImages: true, dark: false }));
     expect(shown.querySelectorAll('img').length).toBe(3);
   });
+
+  test('no padding of its own around the mail, except the paper card in dark mode', () => {
+    const pad = (html: string) => /body \{[^}]*padding: ([^;]+);/.exec(html)?.[1];
+    expect(pad(prepareBody(body('<p>x</p>'), { remoteImages: false, dark: false }))).toBe('0');
+    expect(pad(prepareBody(body(null, 'x'), { remoteImages: false, dark: true }))).toBe('0');
+    expect(pad(prepareBody(body('<p>x</p>'), { remoteImages: false, dark: true }))).toBe('16px');
+  });
 });

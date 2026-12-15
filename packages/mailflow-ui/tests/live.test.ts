@@ -5,7 +5,7 @@ class FakeSocket {
   static all: FakeSocket[] = [];
   url: string;
   onopen: (() => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ((e: CloseEvent) => void) | null = null;
   onmessage: ((e: { data: string }) => void) | null = null;
   onerror: (() => void) | null = null;
   closed = false;
@@ -19,8 +19,8 @@ class FakeSocket {
   open() {
     this.onopen?.();
   }
-  drop() {
-    this.onclose?.();
+  drop(code = 1006) {
+    this.onclose?.({ code } as CloseEvent);
   }
   send(type: string) {
     this.onmessage?.({ data: JSON.stringify({ type }) });
@@ -59,33 +59,62 @@ test('debounces change events and ignores others', () => {
   expect(onChange).toHaveBeenCalledTimes(1);
 });
 
-test('backs off to 30 s and resets after an open', () => {
+function waitForReconnect() {
+  const before = FakeSocket.all.length;
+  let waited = 0;
+  while (FakeSocket.all.length === before) {
+    vi.advanceTimersByTime(1000);
+    waited += 1000;
+  }
+  return waited;
+}
+
+test('backs off to 30 s and resets only after a socket stayed up', () => {
   const live = startLive(() => {}, opts());
   const delays: number[] = [];
   for (let i = 0; i < 7; i++) {
-    const before = FakeSocket.all.length;
     last().drop();
     expect(live.connected()).toBe(false);
-    let waited = 0;
-    while (FakeSocket.all.length === before) {
-      vi.advanceTimersByTime(1000);
-      waited += 1000;
-    }
-    delays.push(waited);
+    delays.push(waitForReconnect());
   }
   expect(delays).toEqual([1000, 2000, 4000, 8000, 16000, 30000, 30000]);
+  // Opened and dropped at once (MailFlow closing a rejected session): no reset.
   last().open();
   expect(live.connected()).toBe(true);
-  const before = FakeSocket.all.length;
   last().drop();
-  vi.advanceTimersByTime(1000);
-  expect(FakeSocket.all.length).toBe(before + 1);
+  expect(waitForReconnect()).toBe(30000);
+  // Up for 10 s: reset.
+  last().open();
+  vi.advanceTimersByTime(10_000);
+  last().drop();
+  expect(waitForReconnect()).toBe(1000);
 });
 
-test('a reconnect counts as a change', () => {
+test('a policy close (1008, MailFlow refusing the session) waits the maximum', () => {
+  startLive(() => {}, opts());
+  last().open();
+  last().drop(1008);
+  expect(waitForReconnect()).toBe(30000);
+});
+
+test('sockets that never stay up do not trigger refetches', () => {
+  const onChange = vi.fn();
+  startLive(onChange, opts());
+  for (let i = 0; i < 3; i++) {
+    last().open();
+    last().drop(1008);
+    waitForReconnect();
+  }
+  last().open();
+  vi.advanceTimersByTime(1000);
+  expect(onChange).not.toHaveBeenCalled();
+});
+
+test('a reconnect after a socket that was up counts as a change', () => {
   const onChange = vi.fn();
   startLive(onChange, opts());
   last().open();
+  vi.advanceTimersByTime(10_000);
   last().drop();
   vi.advanceTimersByTime(1000);
   last().open();

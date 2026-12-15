@@ -17,6 +17,7 @@ export function openConversation(key: string) {
   selection.open(key);
   ui.view = 'conversation';
   const conv = messages.conversations.find((c) => c.key === key);
+  ui.unreadAtOpen = messages.rows.filter((m) => conv?.ids.includes(m.id) && !m.is_read).map((m) => m.id);
   if (conv?.unread) void messages.markRead([key], true);
 }
 

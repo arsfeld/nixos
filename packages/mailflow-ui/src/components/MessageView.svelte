@@ -43,6 +43,6 @@
   .meta { display: flex; flex-wrap: wrap; gap: 0 10px; color: var(--fg-secondary); font-size: 12px; }
   .addr { color: var(--fg-tertiary); }
   .snippet { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .body { padding: 0 16px 16px 62px; }
+  .body { padding: 0 16px 16px; }
   @media (max-width: 899px) { .body { padding: 0 8px 12px; } .head { padding-left: 14px; padding-right: 14px; } }
 </style>
