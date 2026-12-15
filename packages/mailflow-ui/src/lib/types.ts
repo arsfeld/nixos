@@ -65,6 +65,8 @@ export interface Attachment {
 export interface Body {
   html: string | null;
   text: string | null;
+  // MailFlow's dark-mode CSS for this mail, when it has one (splitDarkScheme).
+  darkCss?: string | null;
   attachments: Attachment[];
   hasBlockedRemoteImages?: boolean;
 }

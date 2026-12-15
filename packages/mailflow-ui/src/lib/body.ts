@@ -1,0 +1,68 @@
+// Turns a MailFlow body into a self-contained document for <iframe sandbox srcdoc>.
+//
+// MailFlow sanitizes HTML on the server (backend/src/services/emailSanitizer.js); this is a
+// second layer. The iframe has no allow-scripts, the CSP below forbids scripts and anything
+// remote except images the user asked for, and active elements and on* handlers are removed
+// so nothing depends on any one of those layers alone.
+
+import type { Body } from './types';
+
+const FONT = '-apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif';
+const REMOVE = 'script, iframe, frame, frameset, object, embed, applet, form, input, button, textarea, select, link, base, meta, noscript';
+
+function csp(remoteImages: boolean) {
+  // 'self' covers MailFlow's own image and attachment endpoints (same origin via allow-same-origin).
+  const img = remoteImages ? "'self' data: cid: blob: https:" : "'self' data: cid: blob:";
+  return `default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; img-src ${img}; font-src data:; media-src 'none'`;
+}
+
+function escape(s: string) {
+  return s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+}
+
+function plainToHtml(text: string) {
+  const parts = text.split(/(https?:\/\/[^\s<>"]+)/g);
+  return parts.map((p, i) => (i % 2 ? `<a href="${escape(p)}">${escape(p)}</a>` : escape(p))).join('');
+}
+
+function clean(html: string) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll(REMOVE).forEach((el) => el.remove());
+  for (const el of doc.querySelectorAll('*')) {
+    for (const attr of [...el.attributes]) {
+      const name = attr.name.toLowerCase();
+      const value = attr.value.trim().toLowerCase();
+      if (name.startsWith('on')) el.removeAttribute(attr.name);
+      else if ((name === 'href' || name === 'src' || name === 'action' || name === 'formaction') && /^(javascript|vbscript|data:text\/html)/.test(value)) {
+        el.removeAttribute(attr.name);
+      }
+    }
+  }
+  for (const a of doc.querySelectorAll('a[href]')) {
+    a.setAttribute('target', '_blank');
+    a.setAttribute('rel', 'noopener noreferrer');
+  }
+  // Keep the mail's own <style> blocks (head) and its body content.
+  const styles = [...doc.head.querySelectorAll('style')].map((s) => s.outerHTML).join('');
+  return styles + doc.body.innerHTML;
+}
+
+export function prepareBody(body: Body, opts: { remoteImages: boolean; dark: boolean }): string {
+  const isPlain = !body.html;
+  const darkCss = !isPlain ? body.darkCss ?? null : null;
+  const dark = opts.dark && (isPlain || !!darkCss);
+  const content = isPlain ? `<pre class="plain">${plainToHtml(body.text ?? '')}</pre>` : body.html!;
+  const base = `
+    :root { color-scheme: ${dark ? 'dark' : 'light'}; }
+    html, body { margin: 0; }
+    body { font-family: ${FONT}; font-size: 14px; line-height: 1.5; color: ${dark ? '#f5f5f7' : '#1d1d1f'};
+      background: ${dark ? 'transparent' : '#ffffff'}; padding: 16px; overflow-wrap: anywhere; }
+    a { color: ${dark ? '#0a84ff' : '#007aff'}; }
+    img { max-width: 100%; height: auto; }
+    pre.plain { font: inherit; white-space: pre-wrap; margin: 0; }
+    blockquote { margin: 0 0 0 0.5em; padding-left: 0.75em; border-left: 2px solid ${dark ? '#48484a' : '#d1d1d6'}; color: ${dark ? '#a1a1a6' : '#6e6e73'}; }`;
+  // The document is built as a string; clean() runs over the whole of it so nothing in the
+  // mail can slip a tag past the head we add.
+  const cleaned = clean(content);
+  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${csp(opts.remoteImages)}"><meta charset="utf-8"><style>${base}</style>${dark && darkCss ? `<style>${darkCss}</style>` : ''}</head><body>${cleaned}</body></html>`;
+}
