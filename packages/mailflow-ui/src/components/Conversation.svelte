@@ -1,11 +1,13 @@
 <script lang="ts">
   import { api } from '../lib/api';
+  import { composers } from '../lib/composer.svelte';
   import { messages, threadOrder } from '../lib/messages.svelte';
   import { session } from '../lib/session.svelte';
   import { selection } from '../lib/selection.svelte';
   import { ui } from '../lib/ui.svelte';
   import { untrack } from 'svelte';
   import type { Message } from '../lib/types';
+  import Composer from './Composer.svelte';
   import MessageView from './MessageView.svelte';
   import SummaryCard from './SummaryCard.svelte';
   import Toolbar from './Toolbar.svelte';
@@ -50,6 +52,13 @@
     expanded = open;
   }
 
+  // The reply being written here, if any; brought into view when it opens.
+  const inline = $derived(conv ? composers.inlineFor(conv.key) : undefined);
+  let replyEl: HTMLElement | null = $state(null);
+  $effect(() => {
+    if (inline && replyEl) replyEl.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  });
+
   const subject = $derived((conv?.latest.subject ?? '').replace(/^(re|fwd?):\s*/i, '') || '(no subject)');
 </script>
 
@@ -62,6 +71,9 @@
       {#each thread as m (m.id)}
         <MessageView message={m} expanded={!!expanded[m.id]} ontoggle={() => (expanded[m.id] = !expanded[m.id])} />
       {/each}
+      {#if inline}
+        {#key inline.id}<div bind:this={replyEl}><Composer c={inline} /></div>{/key}
+      {/if}
     </div>
   {:else}
     <div class="empty">

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { archive, moveTo, remove, snoozePresets, snoozeUntil, toggleStar, toggleUnread } from '../lib/actions';
+  import { startReply } from '../lib/composer.svelte';
   import { folderLabel, mailboxes } from '../lib/mailboxes.svelte';
   import type { Conversation } from '../lib/messages.svelte';
   import { ui } from '../lib/ui.svelte';
@@ -10,8 +11,8 @@
 
   const folders = $derived((mailboxes.foldersByAccount[conv.latest.account_id] ?? []).filter((f) => f.path !== conv.latest.folder));
 
-  // Compose stays in MailFlow for now; it has no URL that opens a given message.
-  const openMailFlow = () => window.open('/', '_blank', 'noopener');
+  // The latest message is the one answered; the composer opens under the conversation.
+  const reply = (kind: 'reply' | 'replyAll' | 'forward') => startReply(kind, conv.latest.id, conv.key).catch(() => {});
 
   function pick(fn: () => void) {
     menu = null;
@@ -55,8 +56,9 @@
   </div>
   <div class="spacer"></div>
   <div class="group">
-    <button class="tb" onclick={openMailFlow} title="Reply in MailFlow"><Icon name="reply" /></button>
-    <button class="tb" onclick={openMailFlow} title="Forward in MailFlow"><Icon name="forward" /></button>
+    <button class="tb" onclick={() => reply('reply')} aria-label="Reply" title="Reply (r)"><Icon name="reply" /></button>
+    <button class="tb" onclick={() => reply('replyAll')} aria-label="Reply all" title="Reply all (a)"><Icon name="replyAll" /></button>
+    <button class="tb" onclick={() => reply('forward')} aria-label="Forward" title="Forward (f)"><Icon name="forward" /></button>
   </div>
 </div>
 

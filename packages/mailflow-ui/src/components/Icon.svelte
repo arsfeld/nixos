@@ -1,6 +1,6 @@
 <script lang="ts">
   // A handful of 20px stroke icons (SF Symbols-like), drawn inline.
-  type Name = 'archive' | 'trash' | 'star' | 'starFill' | 'unread' | 'folder' | 'clock' | 'reply' | 'forward' | 'sparkles' | 'inbox' | 'search' | 'back' | 'paperclip' | 'tray' | 'close' | 'photo';
+  type Name = 'archive' | 'trash' | 'star' | 'starFill' | 'unread' | 'folder' | 'clock' | 'reply' | 'forward' | 'sparkles' | 'inbox' | 'search' | 'back' | 'paperclip' | 'tray' | 'close' | 'photo' | 'compose' | 'replyAll';
   let { name, size = 18 }: { name: Name; size?: number } = $props();
   const paths: Record<Name, string> = {
     archive: 'M3 5h14v3H3zM4.5 8v8.5h11V8M8 11h4',
@@ -20,6 +20,8 @@
     tray: 'M3 12h4l1 2h4l1-2h4v4H3zM3 12V5h14v7',
     close: 'M5 5l10 10M15 5L5 15',
     photo: 'M3 4.5h14v11H3zM3 13l4-4 3 3 2-2 5 5M13 7.5a1 1 0 100 .1',
+    compose: 'M9 4H4v12h12v-5M14 3l3 3-7.5 7.5-3.5 1 1-3.5z',
+    replyAll: 'M10 5L5.5 9.5 10 14M6 5L1.5 9.5 6 14M5.5 9.5H13a4.5 4.5 0 014.5 4.5v1',
   };
 </script>
 

@@ -1,4 +1,6 @@
 // Triage and navigation shared by the keyboard, the toolbar and the list.
+import { openSavedDraft } from './composer.svelte';
+import { mailboxes } from './mailboxes.svelte';
 import { messages } from './messages.svelte';
 import { selection } from './selection.svelte';
 import { ui } from './ui.svelte';
@@ -14,6 +16,13 @@ export function targetKeys(): string[] {
 }
 
 export function openConversation(key: string) {
+  const latest = messages.conversations.find((c) => c.key === key)?.latest;
+  const folder = latest && (mailboxes.foldersByAccount[latest.account_id] ?? []).find((f) => f.path === latest.folder);
+  if (latest && folder?.special_use === '\\Drafts') {
+    // A saved draft opens in a composer, not the reader, and is not marked read.
+    void openSavedDraft(latest.id).catch(() => {});
+    return;
+  }
   selection.open(key);
   ui.view = 'conversation';
   const conv = messages.conversations.find((c) => c.key === key);

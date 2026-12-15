@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { archive, openConversation, remove, step, toggleStar, toggleUnread } from './lib/actions';
+  import { composers, startNew, startReply } from './lib/composer.svelte';
   import { keyToAction } from './lib/keys';
   import { startLive } from './lib/live';
   import { mailboxes } from './lib/mailboxes.svelte';
@@ -8,6 +9,7 @@
   import { selection } from './lib/selection.svelte';
   import { session } from './lib/session.svelte';
   import { ui } from './lib/ui.svelte';
+  import ComposeDock from './components/ComposeDock.svelte';
   import Conversation from './components/Conversation.svelte';
   import LockedPanel from './components/LockedPanel.svelte';
   import MessageList from './components/MessageList.svelte';
@@ -31,7 +33,13 @@
     const flush = () => messages.flush();
     window.addEventListener('focus', refresh);
     window.addEventListener('pagehide', flush);
+    // A composer with changes not yet saved asks before the tab closes.
+    const unload = (e: BeforeUnloadEvent) => {
+      if (composers.hasUnsaved()) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', unload);
     return () => {
+      window.removeEventListener('beforeunload', unload);
       live.stop();
       window.removeEventListener('focus', refresh);
       window.removeEventListener('pagehide', flush);
@@ -53,6 +61,16 @@
       case 'open': {
         const key = [...selection.selected][0] ?? messages.conversations[0]?.key;
         if (key) openConversation(key);
+        return;
+      }
+      case 'compose':
+        void startNew(messages.mailbox.accountId).catch(() => {});
+        return;
+      case 'reply':
+      case 'replyAll':
+      case 'forward': {
+        const conv = messages.conversations.find((c) => c.key === selection.opened);
+        if (conv) void startReply(action, conv.latest.id, conv.key).catch(() => {});
         return;
       }
       case 'back':
@@ -99,6 +117,7 @@
 </div>
 
 {#if session.locked}<LockedPanel />{/if}
+<ComposeDock />
 <Toasts />
 
 <style>
