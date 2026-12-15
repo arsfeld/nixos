@@ -236,13 +236,18 @@ export function attachmentUrl(id: string, part: string) {
 export const SUMMARIZE_PROMPT =
   'Summarize this email concisely in 2-4 sentences. Focus on the key points and any action items.';
 // backend/src/routes/ai.js rejects a message longer than this.
-const AI_MESSAGE_MAX = 32_000;
+export const AI_MESSAGE_MAX = 32_000;
 
 // POST /ai/chat streams OpenAI-style SSE: `data: {choices:[{delta:{content}}]}` lines, then
 // `data: [DONE]`. A `data: {error}` line is a refusal.
-export async function streamSummary(text: string, onDelta: (full: string) => void, signal?: AbortSignal): Promise<string> {
-  const head = `${SUMMARIZE_PROMPT}\n\n`;
-  const content = head + text.slice(0, AI_MESSAGE_MAX - head.length);
+export function streamSummary(text: string, onDelta: (full: string) => void, signal?: AbortSignal): Promise<string> {
+  return aiChat(`${SUMMARIZE_PROMPT}\n\n${text}`, onDelta, signal);
+}
+
+// One user message, sent as given (cut to AI_MESSAGE_MAX), under the summarize switch: every
+// caller sends received mail. Resolves to the whole reply; onDelta sees it grow.
+export async function aiChat(text: string, onDelta: (full: string) => void = () => {}, signal?: AbortSignal): Promise<string> {
+  const content = text.slice(0, AI_MESSAGE_MAX);
   const res = await fetch(`${BASE}/ai/chat`, {
     method: 'POST',
     credentials: 'include',

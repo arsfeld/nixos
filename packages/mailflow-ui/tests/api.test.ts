@@ -4,7 +4,7 @@ import saved from './fixtures/draft-saved.json';
 import replyNone from './fixtures/reply-draft-none.json';
 import replyOpen from './fixtures/reply-draft-open.json';
 import contacts from './fixtures/contacts.json';
-import { api, ApiError, NO_REDIRECT, SUMMARIZE_PROMPT, setAuthHandlers, setNavigationGuard, streamSummary } from '../src/lib/api';
+import { AI_MESSAGE_MAX, aiChat, api, ApiError, NO_REDIRECT, SUMMARIZE_PROMPT, setAuthHandlers, setNavigationGuard, streamSummary } from '../src/lib/api';
 import categoryCountsFixture from './fixtures/category-counts.json';
 import senderCategoryFixture from './fixtures/sender-category.json';
 
@@ -165,6 +165,20 @@ function sseResponse(chunks: string[]) {
     },
   }), { status: 200 });
 }
+
+describe('aiChat', () => {
+  test('sends the content as one user message with purpose summarize', async () => {
+    stubFetch(() => sseResponse(['data: {"choices":[{"delta":{"content":"a"}}]}\n', 'data: {"choices":[{"delta":{"content":"b"}}]}\n', 'data: [DONE]\n']));
+    expect(await aiChat('hello')).toBe('ab');
+    expect(JSON.parse(calls[0].init.body as string)).toEqual({ messages: [{ role: 'user', content: 'hello' }], purpose: 'summarize' });
+  });
+
+  test('cuts content to AI_MESSAGE_MAX', async () => {
+    stubFetch(() => sseResponse(['data: [DONE]\n']));
+    await aiChat('z'.repeat(AI_MESSAGE_MAX + 10));
+    expect((JSON.parse(calls[0].init.body as string).messages[0].content as string).length).toBe(AI_MESSAGE_MAX);
+  });
+});
 
 describe('streamSummary', () => {
   test('parses SSE split mid-line', async () => {
