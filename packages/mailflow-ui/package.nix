@@ -1,13 +1,14 @@
 # A reading-and-triage UI over MailFlow's API, served by galactica's Caddy at
 # webmail.arsfeld.one/next/ (modules/hosts/galactica/services/mailflow-ui.nix).
-# Spec: docs/superpowers/specs/2026-12-15-mailflow-ui-design.md
+# Spec: docs/superpowers/specs/2026-12-15-mailflow-ui-design.md and
+# docs/superpowers/specs/2026-12-15-mailflow-ui-compose-design.md
 {
   lib,
   buildNpmPackage,
 }:
 buildNpmPackage {
   pname = "mailflow-ui";
-  version = "0.1.0";
+  version = "0.2.0";
   src = lib.fileset.toSource {
     root = ./.;
     fileset = lib.fileset.unions [
@@ -21,7 +22,7 @@ buildNpmPackage {
       ./tests
     ];
   };
-  npmDepsHash = "sha256-NDE1HHMbGJeoaMLea4b9+9N0/1ryeandTK+Z5Hrdbww=";
+  npmDepsHash = "sha256-Y66ntvCy8ozLWI5W91Pa5Bd9ZDII9SoktMfKU1Wwx30=";
   # svelte-check and vitest gate the build, as in packages/plab.
   doCheck = true;
   checkPhase = ''
