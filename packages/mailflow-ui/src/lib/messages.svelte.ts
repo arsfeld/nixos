@@ -12,6 +12,8 @@ import { toasts } from './toasts.svelte';
 import type { Category, Message } from './types';
 
 export const UNDO_MS = 5000;
+// Rows Today lists: a week of Primary mail fits, and it is never paged.
+export const TODAY_LIMIT = 200;
 
 export interface Conversation {
   key: string;
@@ -61,15 +63,21 @@ export class MessagesStore {
   loading = $state(false);
   query = $state('');
   // `category` is set only while an Inbox is open: MailFlow categorizes Inbox mail alone.
-  mailbox = $state<{ accountId?: string; folder: string; category?: Category }>({ folder: 'INBOX' });
+  // `today` is Today's tab: Primary mail, filtered and ordered by `arrange` (today.svelte.ts).
+  mailbox = $state<{ accountId?: string; folder: string; category?: Category; today?: boolean }>({ folder: 'INBOX' });
   // Kept across folders and tabs until turned off. Rows that become read stay until the next
   // refresh: the list is never filtered here, only by MailFlow.
   unreadOnly = $state(false);
-  conversations = $derived(groupConversations(this.rows));
+  // Set by Today to show only what needs you, in its order. Selection, keys and triage all read
+  // `conversations`, so they follow it.
+  arrange = $state<((convs: Conversation[]) => Conversation[]) | null>(null);
+  conversations = $derived(this.arrange ? this.arrange(groupConversations(this.rows)) : groupConversations(this.rows));
   inbox = $derived(!this.query && this.mailbox.folder.toUpperCase() === 'INBOX');
 
   // Called after a category move or its Undo, so the tab counts can be refetched.
   onCountsChanged: () => void = () => {};
+  // Called after each list load while Today is open, so it can judge what is new.
+  onRefreshed: () => void = () => {};
 
   // Rows read here while Unread only is on. MailFlow stops listing them, but the refresh that
   // reading itself sets off (folder_counts over the websocket) must not pull a conversation out
@@ -86,7 +94,13 @@ export class MessagesStore {
     return rows.filter((m) => !this.heldIds.has(m.id));
   }
 
+  private leaveToday() {
+    this.arrange = null;
+    this.onRefreshed = () => {};
+  }
+
   async open(mailbox: { accountId?: string; folder: string }) {
+    this.leaveToday();
     this.mailbox = mailbox.folder.toUpperCase() === 'INBOX' ? { ...mailbox, category: 'primary' } : { ...mailbox };
     this.query = '';
     this.rows = [];
@@ -95,7 +109,8 @@ export class MessagesStore {
   }
 
   async showCategory(category: Category) {
-    this.mailbox = { ...this.mailbox, category };
+    this.leaveToday();
+    this.mailbox = { accountId: this.mailbox.accountId, folder: this.mailbox.folder, category };
     this.rows = [];
     this.readHere.clear();
     await this.refresh();
@@ -108,8 +123,17 @@ export class MessagesStore {
     await this.refresh();
   }
 
+  // Today lists Primary mail as a whole (up to TODAY_LIMIT rows): an item that needs you may be read.
+  async showToday() {
+    this.mailbox = { accountId: this.mailbox.accountId, folder: this.mailbox.folder, category: 'primary', today: true };
+    this.rows = [];
+    this.readHere.clear();
+    await this.refresh();
+  }
+
   private listParams(): ListParams {
-    return { ...this.mailbox, unreadOnly: this.unreadOnly };
+    const { today, ...mailbox } = this.mailbox;
+    return { ...mailbox, unreadOnly: today ? false : this.unreadOnly };
   }
 
   async refresh() {
@@ -117,12 +141,13 @@ export class MessagesStore {
     this.loading = true;
     const gen = ++this.generation;
     try {
-      const r = await api.messages({ ...this.listParams(), limit: Math.max(50, this.rows.length) });
+      const r = await api.messages({ ...this.listParams(), limit: this.mailbox.today ? TODAY_LIMIT : Math.max(50, this.rows.length) });
       if (gen !== this.generation) return;
       const listed = new Set(r.messages.map((m) => m.id));
       const kept = this.unreadOnly ? [...this.readHere.values()].filter((m) => !listed.has(m.id)) : [];
       this.rows = this.visible([...r.messages, ...kept]);
       this.total = r.total;
+      if (this.mailbox.today) this.onRefreshed();
     } catch (e) {
       if (gen === this.generation) toasts.push(errText(e));
     } finally {
@@ -131,7 +156,7 @@ export class MessagesStore {
   }
 
   async loadMore() {
-    if (this.query || this.loading || this.rows.length >= this.total) return;
+    if (this.query || this.mailbox.today || this.loading || this.rows.length >= this.total) return;
     this.loading = true;
     const gen = ++this.generation;
     try {

@@ -356,3 +356,24 @@ describe('review fixes', () => {
     expect(store.rows).toEqual([]);
   });
 });
+
+describe('Today mode', () => {
+  test('showToday lists primary with limit 200, without unreadOnly, and open() leaves it', async () => {
+    const store = await loaded();
+    store.unreadOnly = true;
+    await store.showToday();
+    expect(mocked.messages).toHaveBeenLastCalledWith({ folder: 'INBOX', category: 'primary', unreadOnly: false, limit: 200 });
+    expect(store.mailbox.today).toBe(true);
+    store.arrange = (cs) => cs;
+    await store.open({ folder: 'INBOX' });
+    expect(store.mailbox.today).toBeUndefined();
+    expect(store.arrange).toBeNull();
+  });
+
+  test('arrange filters and orders conversations', async () => {
+    const store = await loaded();
+    const keys = store.conversations.map((c) => c.key);
+    store.arrange = (cs) => [...cs].reverse().slice(0, 2);
+    expect(store.conversations.map((c) => c.key)).toEqual([...keys].reverse().slice(0, 2));
+  });
+});
