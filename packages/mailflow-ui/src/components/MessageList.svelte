@@ -54,7 +54,6 @@
         {conv}
         selected={selection.selected.has(conv.key)}
         opened={selection.opened === conv.key}
-        unified={!messages.mailbox.accountId}
         onclick={(e) => click(conv.key, e)}
       />
     {:else}

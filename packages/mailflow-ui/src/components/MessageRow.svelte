@@ -3,8 +3,8 @@
   import { formatDate } from '../lib/ui.svelte';
   import Icon from './Icon.svelte';
 
-  let { conv, selected, opened, unified, onclick }: {
-    conv: Conversation; selected: boolean; opened: boolean; unified: boolean; onclick: (e: MouseEvent) => void;
+  let { conv, selected, opened, onclick }: {
+    conv: Conversation; selected: boolean; opened: boolean; onclick: (e: MouseEvent) => void;
   } = $props();
   const m = $derived(conv.latest);
 </script>
@@ -18,7 +18,6 @@
   aria-pressed={selected}
   {onclick}
 >
-  {#if unified}<span class="account" style:background={m.account_color ?? 'transparent'}></span>{/if}
   <span class="gutter">
     {#if conv.unread}<span class="unread" aria-label="Unread"></span>{/if}
   </span>
@@ -42,8 +41,6 @@
   .row:hover { background: var(--bg-hover); }
   .row.selected { background: var(--bg-selected); }
   .row.selected.opened { background: var(--bg-selected-strong); color: var(--on-accent); --fg-secondary: rgb(255 255 255 / 0.8); --fg-tertiary: rgb(255 255 255 / 0.7); --accent: #fff; }
-  /* Which account, in All Inboxes: a short faint tick beside the sender, not a full-height bar. */
-  .account { position: absolute; left: 3px; top: 15px; height: 14px; width: 2px; border-radius: 1px; opacity: 0.55; }
   .gutter { flex: none; width: 26px; display: flex; justify-content: center; padding-top: 5px; }
   .unread { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
   .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
