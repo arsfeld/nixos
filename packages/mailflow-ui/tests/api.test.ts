@@ -186,6 +186,11 @@ describe('compose endpoints', () => {
     expect(await api.send(sendReq, 'k2')).toEqual({ sent: true });
   });
 
+  test('send maps a 200 replay of a held send to the held send', async () => {
+    stubFetch(() => respond(200, held));
+    expect(await api.send(sendReq, 'k1')).toEqual({ pendingId: held.pendingId, sendAt: held.sendAt, remainingMs: 9800 });
+  });
+
   test('saveDraft returns a SavedRef carrying the account', async () => {
     stubFetch(() => respond(200, saved));
     expect(await api.saveDraft(draftReq)).toEqual({ uid: 77, folder: 'Drafts', accountId: draftReq.accountId });
@@ -250,7 +255,7 @@ describe('compose endpoints', () => {
     expect(unauthorized).toHaveBeenCalledTimes(1);
   });
 
-  test('attachmentBase64 strips the data URL prefix', async () => {
+  test('attachmentBase64 returns the base64 of the response bytes', async () => {
     stubFetch(() => new Response('hi', { status: 200, headers: { 'Content-Type': 'application/pdf' } }));
     expect(await api.attachmentBase64('m1', '2')).toBe('aGk=');
     expect(calls[0].url).toBe('/api/mail/messages/m1/attachments/2');

@@ -150,15 +150,18 @@ export const api = {
     request<Alias[]>('GET', `/accounts/${encodeURIComponent(accountId)}/aliases`, undefined, NO_REDIRECT),
   contacts: async (q: string): Promise<Contact[]> =>
     (await request<{ contacts?: Contact[] }>('GET', '/search/contacts?' + qs({ q }), undefined, NO_REDIRECT)).contacts ?? [],
-  // 202 is a send held for undo; 200 is a send already delivered.
   send: async (req: SendRequest, idempotencyKey: string): Promise<HeldSend | { sent: true }> => {
-    const { status, data } = await requestRaw<HeldSend>('POST', '/mail/send', req, {
+    const { data } = await requestRaw<Partial<HeldSend> & { pending?: boolean }>('POST', '/mail/send', req, {
       authRedirect: false,
       headers: { 'X-Idempotency-Key': idempotencyKey },
       keepalive: false,
     });
-    if (status !== 202) return { sent: true };
-    return { pendingId: data.pendingId, sendAt: data.sendAt, remainingMs: data.remainingMs };
+    // 202 is a send held for undo. A replay of a still-held send (same idempotency key) is
+    // answered 200 with the same pending body, so go by the body, not the status.
+    if (data?.pending || data?.pendingId) {
+      return { pendingId: data.pendingId!, sendAt: data.sendAt!, remainingMs: data.remainingMs! };
+    }
+    return { sent: true };
   },
   sendStatus: (id: string) => request<SendStatus>('GET', `/mail/send/${encodeURIComponent(id)}`, undefined, NO_REDIRECT),
   cancelSend: (id: string) =>
