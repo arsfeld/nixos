@@ -7,6 +7,7 @@
 // flush() sends anything still held (on pagehide, with keepalive).
 
 import { api, type ListParams } from './api';
+import { categoryLabel } from './categories';
 import { toasts } from './toasts.svelte';
 import type { Category, Message } from './types';
 
@@ -65,6 +66,9 @@ export class MessagesStore {
   unreadOnly = $state(false);
   conversations = $derived(groupConversations(this.rows));
   inbox = $derived(!this.query && this.mailbox.folder.toUpperCase() === 'INBOX');
+
+  // Called after a category move or its Undo, so the tab counts can be refetched.
+  onCountsChanged: () => void = () => {};
 
   // Bumped by every list request; a response for an older one (a tab clicked past) is dropped.
   private generation = 0;
@@ -276,6 +280,59 @@ export class MessagesStore {
       }
     } catch (e) {
       this.restore(rows);
+      toasts.push(errText(e));
+    }
+  }
+
+  // Which list is showing. Rows taken out for a category move go back only into the list
+  // they came from: after a tab or folder switch they belong to another view.
+  private view() {
+    const { accountId, folder, category } = this.mailbox;
+    return JSON.stringify([accountId, folder, category, this.query, this.unreadOnly]);
+  }
+
+  private restoreIn(view: string, rows: Message[]) {
+    if (rows.length && view === this.view()) this.restore(rows);
+  }
+
+  async recategorize(keys: string[], category: Category) {
+    const view = this.view();
+    const rows = this.take(this.idsOf(keys));
+    if (!rows.length) return;
+    const results = await Promise.allSettled(rows.map((m) => api.setCategory(m.id, category)));
+    const failed = rows.filter((_, i) => results[i].status === 'rejected');
+    const moved = rows.filter((_, i) => results[i].status === 'fulfilled');
+    if (failed.length) {
+      this.restoreIn(view, failed);
+      toasts.push(errText((results.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason));
+    }
+    if (!moved.length) return;
+    this.onCountsChanged();
+    toasts.push(`Moved to ${categoryLabel(category)}`, { label: 'Undo', run: () => void this.undoCategory(view, moved) }, UNDO_MS);
+  }
+
+  // Each message goes back to the category it had; null was Primary.
+  private async undoCategory(view: string, rows: Message[]) {
+    this.restoreIn(view, rows);
+    const results = await Promise.allSettled(rows.map((m) => api.setCategory(m.id, m.category ?? 'primary')));
+    const refused = results.find((r) => r.status === 'rejected') as PromiseRejectedResult | undefined;
+    if (refused) toasts.push(errText(refused.reason));
+    this.onCountsChanged();
+  }
+
+  // "Always" for a sender or domain: MailFlow saves a rule and re-sorts that sender's Inbox
+  // mail, so other conversations may move too; the list is refetched. MailFlow keeps no record
+  // of the previous categories, so there is no Undo.
+  async recategorizeSender(key: string, messageId: string, scope: 'sender' | 'domain', category: Category) {
+    const view = this.view();
+    const rows = this.take(this.idsOf([key]));
+    try {
+      const { value, updated } = await api.senderCategory(messageId, scope, category);
+      toasts.push(`${categoryLabel(category)}: always from ${value}, ${updated} moved. Edit rules in MailFlow.`);
+      this.onCountsChanged();
+      if (view === this.view()) await this.refresh();
+    } catch (e) {
+      this.restoreIn(view, rows);
       toasts.push(errText(e));
     }
   }

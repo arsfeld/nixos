@@ -12,6 +12,8 @@ vi.mock('../src/lib/api', () => ({
     bulkDelete: vi.fn(),
     bulkMove: vi.fn(),
     snooze: vi.fn(),
+    setCategory: vi.fn(),
+    senderCategory: vi.fn(),
   },
 }));
 
@@ -231,5 +233,86 @@ describe('filters', () => {
     await first;
     expect(store.rows).toEqual([]);
     expect(store.total).toBe(0);
+  });
+});
+
+const ID1 = 'aaaaaaaa-0000-4000-8000-000000000001';
+const ID2 = 'aaaaaaaa-0000-4000-8000-000000000002';
+
+describe('recategorize', () => {
+  test('moves out, patches every message, offers undo', async () => {
+    const store = await loaded();
+    const changed = vi.fn();
+    store.onCountsChanged = changed;
+    mocked.setCategory.mockResolvedValue(undefined);
+    await store.recategorize(['t-cabin'], 'newsletter');
+    expect(store.conversations.map((c) => c.key)).not.toContain('t-cabin');
+    expect(mocked.setCategory.mock.calls.sort()).toEqual([[ID1, 'newsletter'], [ID2, 'newsletter']]);
+    const toast = toasts.items.at(-1)!;
+    expect(toast.text).toBe('Moved to Newsletters');
+    expect(toast.action?.label).toBe('Undo');
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  test('undo puts messages back in their own category', async () => {
+    const store = await loaded();
+    for (const m of store.rows) m.category = m.id === ID1 ? null : m.id === ID2 ? 'automated' : m.category;
+    mocked.setCategory.mockResolvedValue(undefined);
+    await store.recategorize(['t-cabin'], 'newsletter');
+    mocked.setCategory.mockClear();
+    toasts.items.at(-1)!.action!.run();
+    await vi.runAllTimersAsync();
+    expect(store.conversations.map((c) => c.key)).toContain('t-cabin');
+    expect(mocked.setCategory.mock.calls.sort()).toEqual([[ID1, 'primary'], [ID2, 'automated']]);
+  });
+
+  test('a refused message comes back', async () => {
+    const store = await loaded();
+    mocked.setCategory.mockImplementation(async (id: string) => {
+      if (id === ID2) throw new Error('Nope');
+    });
+    await store.recategorize(['t-cabin'], 'newsletter');
+    expect(store.rows.map((m) => m.id)).toContain(ID2);
+    expect(store.rows.map((m) => m.id)).not.toContain(ID1);
+    expect(toasts.items.map((t) => t.text)).toContain('Nope');
+  });
+
+  test('switching tabs before a refusal drops the rows', async () => {
+    const store = await loaded();
+    let refuse!: (e: Error) => void;
+    mocked.setCategory.mockReturnValue(new Promise((_, rej) => (refuse = rej)));
+    const moving = store.recategorize(['t-cabin'], 'newsletter');
+    mocked.messages.mockResolvedValue({ messages: [], total: 0 });
+    await store.showCategory('automated');
+    refuse(new Error('Nope'));
+    await moving;
+    expect(store.rows).toEqual([]);
+  });
+});
+
+describe('recategorizeSender', () => {
+  test('saves the rule, reports and refreshes', async () => {
+    const store = await loaded();
+    const changed = vi.fn();
+    store.onCountsChanged = changed;
+    mocked.senderCategory.mockResolvedValue({ value: '@news.example', updated: 312 });
+    mocked.messages.mockClear();
+    await store.recategorizeSender('t-cabin', ID2, 'domain', 'newsletter');
+    expect(mocked.senderCategory).toHaveBeenCalledWith(ID2, 'domain', 'newsletter');
+    const toast = toasts.items.at(-1)!;
+    expect(toast.text).toBe('Newsletters: always from @news.example, 312 moved. Edit rules in MailFlow.');
+    expect(toast.action).toBeUndefined();
+    expect(mocked.messages).toHaveBeenCalled();
+    expect(changed).toHaveBeenCalled();
+  });
+
+  test('a sender MailFlow cannot match comes back', async () => {
+    const store = await loaded();
+    mocked.senderCategory.mockRejectedValue(new Error('This message has no sender address to match'));
+    mocked.messages.mockClear();
+    await store.recategorizeSender('t-cabin', ID2, 'sender', 'newsletter');
+    expect(store.conversations.map((c) => c.key)).toContain('t-cabin');
+    expect(toasts.items.at(-1)!.text).toBe('This message has no sender address to match');
+    expect(mocked.messages).not.toHaveBeenCalled();
   });
 });
