@@ -1,0 +1,140 @@
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import unified from './fixtures/messages-unified.json';
+import type { Message } from '../src/lib/types';
+
+vi.mock('../src/lib/api', () => ({
+  api: {
+    messages: vi.fn(),
+    search: vi.fn(),
+    bulkRead: vi.fn(),
+    bulkStar: vi.fn(),
+    bulkArchive: vi.fn(),
+    bulkDelete: vi.fn(),
+    bulkMove: vi.fn(),
+    snooze: vi.fn(),
+  },
+}));
+
+const { api } = await import('../src/lib/api');
+const { groupConversations, MessagesStore, UNDO_MS } = await import('../src/lib/messages.svelte');
+const { toasts } = await import('../src/lib/toasts.svelte');
+
+const rows = () => structuredClone(unified.messages) as Message[];
+const mocked = api as unknown as Record<string, ReturnType<typeof vi.fn>>;
+
+async function loaded() {
+  mocked.messages.mockResolvedValue({ messages: rows(), total: 4 });
+  const store = new MessagesStore();
+  await store.open({ folder: 'INBOX' });
+  return store;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  for (const fn of Object.values(mocked)) fn.mockReset();
+  toasts.items.length = 0;
+});
+afterEach(() => vi.useRealTimers());
+
+describe('groupConversations', () => {
+  test('groups a thread across accounts', () => {
+    const convs = groupConversations(rows());
+    expect(convs.map((c) => c.key)).toEqual(['t-cabin', 't-q2', 'aaaaaaaa-0000-4000-8000-000000000005']);
+    const cabin = convs[0];
+    expect(cabin.count).toBe(2);
+    expect(cabin.ids.sort()).toEqual(['aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002']);
+    expect(cabin.latest.from_name).toBe('Priya Raman');
+    expect(cabin.unread).toBe(true);
+    expect(cabin.starred).toBe(true);
+  });
+});
+
+describe('archive', () => {
+  test('hides rows at once and sends every id after the undo window', async () => {
+    const store = await loaded();
+    mocked.bulkArchive.mockResolvedValue({ archived: ['aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002'], noArchiveFolder: [] });
+    store.archive(['t-cabin']);
+    expect(store.conversations.map((c) => c.key)).not.toContain('t-cabin');
+    expect(mocked.bulkArchive).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(UNDO_MS);
+    expect(mocked.bulkArchive.mock.calls[0][0].sort()).toEqual(['aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000002']);
+    expect(store.conversations.map((c) => c.key)).not.toContain('t-cabin');
+  });
+
+  test('undo restores the rows and sends nothing', async () => {
+    const store = await loaded();
+    store.archive(['t-cabin']);
+    store.undo();
+    await vi.advanceTimersByTimeAsync(UNDO_MS * 2);
+    expect(mocked.bulkArchive).not.toHaveBeenCalled();
+    expect(store.conversations[0].key).toBe('t-cabin');
+  });
+
+  test('a refused archive puts the rows back with a toast', async () => {
+    const store = await loaded();
+    mocked.bulkArchive.mockRejectedValue(new Error('IMAP down'));
+    store.archive(['t-cabin']);
+    await vi.advanceTimersByTimeAsync(UNDO_MS);
+    expect(store.conversations[0].key).toBe('t-cabin');
+    expect(toasts.items.at(-1)?.text).toContain('IMAP down');
+  });
+
+  test('a partial archive restores what was not archived', async () => {
+    const store = await loaded();
+    mocked.bulkArchive.mockResolvedValue({ archived: ['aaaaaaaa-0000-4000-8000-000000000001'], noArchiveFolder: ['aaaaaaaa-0000-4000-8000-000000000002'] });
+    store.archive(['t-cabin']);
+    await vi.advanceTimersByTimeAsync(UNDO_MS);
+    const cabin = store.conversations.find((c) => c.key === 't-cabin');
+    expect(cabin?.ids).toEqual(['aaaaaaaa-0000-4000-8000-000000000002']);
+    expect(toasts.items.at(-1)?.text).toMatch(/1 .*not archived/);
+  });
+
+  test('a refresh during the undo window keeps pending rows hidden', async () => {
+    const store = await loaded();
+    store.archive(['t-cabin']);
+    await store.refresh();
+    expect(store.conversations.map((c) => c.key)).not.toContain('t-cabin');
+  });
+
+  test('flush sends pending actions at once', async () => {
+    const store = await loaded();
+    mocked.bulkArchive.mockResolvedValue({ archived: [], noArchiveFolder: [] });
+    store.archive(['t-cabin']);
+    store.flush();
+    expect(mocked.bulkArchive).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('read and star', () => {
+  test('markRead is optimistic and rolls back on refusal', async () => {
+    const store = await loaded();
+    let reject!: (e: Error) => void;
+    mocked.bulkRead.mockReturnValue(new Promise((_, r) => (reject = r)));
+    const done = store.markRead(['t-cabin'], true);
+    expect(store.conversations[0].unread).toBe(false);
+    reject(new Error('nope'));
+    await done;
+    expect(store.conversations[0].unread).toBe(true);
+  });
+
+  test('star applies to every message in the conversation', async () => {
+    const store = await loaded();
+    mocked.bulkStar.mockResolvedValue({ updated: [] });
+    await store.star(['t-q2'], true);
+    expect(mocked.bulkStar).toHaveBeenCalledWith(['aaaaaaaa-0000-4000-8000-000000000004'], true);
+    expect(store.conversations.find((c) => c.key === 't-q2')?.starred).toBe(true);
+  });
+});
+
+describe('search', () => {
+  test('search replaces the list and clearSearch restores it', async () => {
+    const store = await loaded();
+    mocked.search.mockResolvedValue([rows()[2]]);
+    await store.search('launch');
+    expect(store.conversations.map((c) => c.key)).toEqual(['t-q2']);
+    expect(store.query).toBe('launch');
+    await store.clearSearch();
+    expect(store.query).toBe('');
+    expect(store.conversations).toHaveLength(3);
+  });
+});

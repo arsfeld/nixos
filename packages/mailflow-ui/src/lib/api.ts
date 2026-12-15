@@ -50,7 +50,8 @@ function refused(status: number) {
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { ...CSRF };
-  const init: RequestInit = { method, credentials: 'include', headers };
+  // keepalive: a write sent as the page goes away (flush on pagehide) still completes.
+  const init: RequestInit = { method, credentials: 'include', headers, keepalive: method !== 'GET' };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(body);
