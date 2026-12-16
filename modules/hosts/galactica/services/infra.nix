@@ -105,6 +105,19 @@
             to: silent
     '';
 
+    # Stock file_descriptors.conf, with the postgres app group excluded from
+    # the per-app-group alert. Postgres keeps up to max_files_per_process
+    # (1000) files open by design and reuses them through its VFD cache, so a
+    # postgres under Docker's 1024 limit sits at a steady 96.6% and flapped
+    # this alert (a sysadmin one, so an ntfy push) a dozen times a day. Patched
+    # rather than copied so the other template keeps tracking upstream; the
+    # grep fails the build if upstream's layout no longer matches the sed.
+    services.netdata.configDir."health.d/file_descriptors.conf" = pkgs.runCommand "file_descriptors.conf" {} ''
+      sed '/template: apps_group_file_descriptors_utilization/,/^$/ s|^host labels: _os=linux$|&\nchart labels: app_group=!postgres *|' \
+        ${config.services.netdata.package}/share/netdata/conf.d/health.d/file_descriptors.conf > $out
+      grep -q 'chart labels: app_group=!postgres' $out
+    '';
+
     # Exclude development hosts from Docker container health alerts
     # Raider has environment=development label and its containers are frequently unstable
     services.netdata.configDir."health.d/docker.conf" = pkgs.writeText "docker.conf" ''
