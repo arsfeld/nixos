@@ -50,6 +50,11 @@
           # HLS and DASH live transcodes write their segments here, and Stash refuses them
           # ("cache dir is unset") without it. STASH_<KEY> overrides config.yml.
           environment.STASH_CACHE = "/root/.stash/cache";
+          # Stash has no password of its own: Authelia guards stash.arsfeld.one. Since the
+          # 2026-12 image, Stash reads the X-Forwarded-For Caddy sets, sees the client's
+          # public IP and answers every request 403 ("cannot be accessed from public IPs
+          # when authentication is not configured").
+          environment.STASH_DANGEROUS_ALLOW_PUBLIC_WITHOUT_AUTH = "true";
         };
         tailscaleExposed = true;
       };
