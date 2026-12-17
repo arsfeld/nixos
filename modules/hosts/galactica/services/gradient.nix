@@ -87,7 +87,7 @@
         caches.nixos = {
           created_by = "arosenfeld";
           signing_key_file = config.sops.secrets.gradient-cache-nixos-signing-key.path;
-          projects = ["nixos"];
+          projects = [{name = "nixos";}];
           max_storage_gb = 50;
           upstream_caches =
             lib.mapAttrsToList (url: public_key: {
@@ -105,7 +105,7 @@
           project = "nixos";
           created_by = "arosenfeld";
           repository = "https://github.com/arsfeld/nixos.git";
-          wildcard = "legacyPackages.x86_64-linux.homeConfigurations.arosenfeld.activationPackage";
+          wildcard = ["legacyPackages.x86_64-linux.homeConfigurations.arosenfeld.activationPackage"];
           triggers = [
             {
               type = "polling";
