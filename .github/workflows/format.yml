@@ -14,4 +14,4 @@ jobs:
       - uses: actions/checkout@v6
       - uses: cachix/install-nix-action@v31
       - name: Check formatting
-        run: nix run nixpkgs#alejandra -- --check .
+        run: nix fmt -- --check .
