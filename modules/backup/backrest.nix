@@ -359,7 +359,12 @@ in {
             };
             autoUnlock = lib.mkOption {
               type = lib.types.bool;
-              default = false;
+              default = true;
+              description = ''
+                Run `restic unlock` before exclusive-lock tasks (forget, prune, check).
+                Plain `restic unlock` removes only stale locks (dead local PID or locks
+                unrefreshed for >30m), so an interrupted backup never wedges retention.
+              '';
             };
             prune = lib.mkOption {
               type = lib.types.nullOr prunePolicyType;
@@ -533,6 +538,13 @@ in {
                 else config.sops.secrets."ntfy-publisher-env".path;
             in {
               Type = "simple";
+              # Yield CPU and disk I/O to interactive sessions and primary services.
+              # CPUWeight/IOWeight act across cgroups (system.slice vs user.slice);
+              # Nice and idle I/O class order restic behind peers in the block layer.
+              Nice = 19;
+              IOSchedulingClass = "idle";
+              CPUWeight = 20;
+              IOWeight = 20;
               StateDirectory = lib.removePrefix "/var/lib/" cfg.dataDir;
               StateDirectoryMode = "0700";
               CacheDirectory = lib.removePrefix "/var/cache/" cfg.cacheDir;
