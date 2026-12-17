@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Shell(command:*)",
+      "Shell(nc -z localhost 7844 2 > /dev/null)",
+      "Shell(gh:*)",
+      "Shell(ls:*)"
+    ],
+    "deny": [],
+    "defaultMode": "default"
+  }
+}
