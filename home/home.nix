@@ -879,12 +879,41 @@ in {
       # lose when the desktop wants CPU or I/O. MemoryHigh throttles and
       # reclaims from the agents first instead of pushing the desktop into
       # swap; with no MemoryMax nothing is OOM-killed by it.
+      #
+      # IOWeight only bites on disks with a weight-aware scheduler: raider's
+      # NVMe drives are switched to bfq in modules/hosts/raider/interactivity.nix
+      # for that reason. On 2026-12-19 a Windows cross `cargo test --workspace`
+      # ran 14 mingw linkers at once, sat over MemoryHigh, filled all 39 GiB of
+      # swap and re-read ~3 TB from /nix/store and /home; with the NVMe on
+      # `none` the weight did nothing and the desktop and SSH stalled behind it.
+      # MemorySwapMax keeps agents from filling the swap everyone else needs;
+      # past it they reclaim their own page cache instead.
       Slice = {
         CPUWeight = 20;
         IOWeight = 20;
-        MemoryHigh = "12G";
+        MemoryHigh = "20G";
+        MemorySwapMax = "8G";
       };
     };
+  };
+
+  # Reserve RAM for the desktop session (gala, pipewire, portals) and the
+  # user's apps. Drop-ins rather than systemd.user.slices, which would replace
+  # systemd's own session.slice/app.slice units. The kernel only honours
+  # memory.low when every ancestor has one too (cgroup2 here is mounted
+  # without memory_recursiveprot), so modules/hosts/raider/interactivity.nix
+  # sets the chain above: user.slice, user-1000.slice, user@1000.service.
+  xdg.configFile."systemd/user/session.slice.d/50-memory-low.conf" = lib.mkIf (hostname == "raider") {
+    text = ''
+      [Slice]
+      MemoryLow=2G
+    '';
+  };
+  xdg.configFile."systemd/user/app.slice.d/50-memory-low.conf" = lib.mkIf (hostname == "raider") {
+    text = ''
+      [Slice]
+      MemoryLow=2G
+    '';
   };
 
   systemd.user.services = claudeRcServices // agyDaemonService;
