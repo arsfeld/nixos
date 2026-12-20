@@ -648,6 +648,25 @@ in {
             # Pantheon locks the screen through LightDM; under any other display
             # manager locking from the UI does nothing.
             services.xserver.displayManager.lightdm.enable = true;
+            # The greeter (login and lock screen) never turned the monitor off: a
+            # locked screen stayed lit for 40 hours. It runs gsd-power, but
+            # gsd-power blanks only once org.gnome.ScreenSaver reports active, and
+            # nothing in the greeter session provides that service. X's own DPMS
+            # cannot take over either, because Mutter's X11 backend sets its
+            # timeouts to 0 every time gsd-power sets a power mode. So the greeter
+            # X server gets its DPMS timeout back once a minute, for as long as the
+            # server lives (xset fails and the loop ends when it exits). Input wakes
+            # the panel through X itself.
+            services.xserver.displayManager.lightdm.extraSeatDefaults = let
+              xset = lib.getExe pkgs.xset;
+              greeterDpms = pkgs.writeShellScript "lightdm-greeter-dpms" ''
+                ${pkgs.util-linux}/bin/setsid -f ${pkgs.runtimeShell} -c \
+                  'while ${xset} +dpms dpms 0 0 60; do sleep 60; done' \
+                  </dev/null >/dev/null 2>&1
+              '';
+            in ''
+              greeter-setup-script=${greeterDpms}
+            '';
             services.desktopManager.pantheon = {
               enable = true;
               extraWingpanelIndicators = with pkgs; [
