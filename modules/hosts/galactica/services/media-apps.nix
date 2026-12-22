@@ -116,12 +116,11 @@
           # no-new-privileges, which would void vpn-exec's file capability.
           container.hardening.enable = false;
           port = 4000;
-          # The Rust server, published from getmydia/mydia's `next` branch once
-          # its checks pass. It uses the same database, settings and data
-          # directory as the Elixir image (`:master`). Going back means
+          # The Rust server, published from getmydia/mydia's `master` branch
+          # once its checks pass. Going back to an Elixir image (0.21.x) means
           # restoring the pre-switch copy of mydia.db first
           # (/var/data/mydia-pre-next).
-          image = "ghcr.io/getmydia/mydia:next";
+          image = "ghcr.io/getmydia/mydia:master";
           watchImage = true;
           container = {
             exposePort = 4000;
