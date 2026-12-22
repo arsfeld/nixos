@@ -19,6 +19,11 @@
       "mbedtls-2.28.10"
     ];
 
+    # Keep the Pantheon dock always visible; windows make room for it.
+    programs.dconf.profiles.user.databases = [
+      {settings."io/elementary/dock".autohide-mode = "never";}
+    ];
+
     # Enable constellation modules
     constellation = {
       desktop = {
