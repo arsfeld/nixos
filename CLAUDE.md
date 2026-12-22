@@ -96,22 +96,18 @@ same attribute today; keep it that way.
 
 All hosts are reached via Tailscale: `<hostname>.bat-boa.ts.net`.
 
-### Weekly Automation
+### Updates and the Binary Cache
 
-One Claude Code routine, **"Weekly update"** (`trig_01KqiDqysZT58PSTrTCoKRbP`, Sat 03:00
-America/Toronto), runs on raider and does the whole weekly cycle. Its prompt lives in the
-routine, not in this repo; edit it at claude.ai/code/routines or via the RemoteTrigger API.
+**Nothing updates this flake automatically.** No weekly routine runs, so flake inputs,
+packages and kernels stay where they are until someone updates them; never assume a
+security fix will arrive on its own. By hand, inside the dev shell:
 
-1. Works in the isolated clone `~/.local/share/nixos-weekly-update/nixos`, reset to
-   `origin/master`, never in `~/Code/nixos` — so a deploy can never pick up uncommitted work.
-2. `nix flake update`, then `just dry-run @tier1`; on breakage it diagnoses and fixes the
-   config itself and re-verifies. Committed as `chore(modules): update flake inputs`.
-3. `just update-packages`; bumps are committed per package, failures are fixed in
-   `packages/<name>/` or reverted.
-4. Pushes, `just deploy @tier1`, then checks `systemctl --failed` on each tier-1 host.
-5. Reports via push notification and ntfy (`https://ntfy.arsfeld.one/backups`).
-
-Run it on demand with "Run now" on the routine.
+1. `nix flake update`, then `just dry-run @tier1`; fix what breaks. Commit as
+   `chore(modules): update flake inputs`.
+2. `just update-packages`; commit bumps per package, and fix failures in
+   `packages/<name>/` or revert them.
+3. Push, `just deploy @tier1`, then check `systemctl --failed` on each tier-1 host. A new
+   kernel needs `just boot <host>` and a reboot.
 
 The binary cache is two endpoints, and only one of them is a server:
 
@@ -307,8 +303,8 @@ during a restore.
 
 k3s is pinned to `pkgs.k3s_1_35`, and must stay pinned to *some* explicit attribute rather
 than the floating `pkgs.k3s`. Kubernetes does not support skipping minor versions on
-upgrade, and the weekly update routine runs `nix flake update` unattended every Saturday — unpinned,
-that job can carry the cluster a minor version, or two, with nobody reading the diff. A
+upgrade, and a routine `nix flake update` moves every input at once — unpinned,
+it can carry the cluster a minor version, or two, with nobody reading the diff. A
 Kubernetes upgrade should be a deliberate one-line commit.
 
 ### Pantheon tiling (pantheon-paper)
@@ -604,7 +600,7 @@ hooks on every host --HTTPS--> cylon-bot-bridge (galactica) <--wss-- board (firm
     `ui::touch::TouchTracker` replays the last touched position on release; without it no tap ever registered.
   - **Never `cp -p` a file the build watches** (`app/credentials.env`): the old mtime means Cargo does not rebuild
     and the board keeps the previous values.
-  - A new tracked dev-shell attribute means the weekly `nix flake update` also moves `nixpkgs-esp-dev` and
+  - A new tracked dev-shell attribute means `nix flake update` also moves `nixpkgs-esp-dev` and
     `esp-rs-nix`; the IDF `rev`/`sha256` override in `modules/flake/dev.nix` may need re-hashing.
 - **The creature's voice path** (step 1 of 3; spec `docs/superpowers/specs/2026-11-10-cylon-bot-creature-design.md`,
   plan `docs/superpowers/plans/2026-11-10-cylon-bot-creature-voice.md`). Hold the avatar to talk; the reply is
@@ -650,7 +646,7 @@ hooks on every host --HTTPS--> cylon-bot-bridge (galactica) <--wss-- board (firm
     run at Nice 10 and CPU/IO weight 20 with a `MemoryMax` (2G, 1G, 2G) so voice cannot starve the media stack; no
     `CPUQuota`. `cylon-bot` is ordered after and `wants` them, never requires: approvals work with them down.
     whisper and piper come from `pkgs.unstable` (stable's piper has no `/synthesize`); Piper's HTTP server has no
-    executable in nixpkgs, so `piperHttp` seds the entry point in `.piper-wrapped`, which the weekly update can
+    executable in nixpkgs, so `piperHttp` seds the entry point in `.piper-wrapped`, which a nixpkgs update can
     break. The model and voice are `fetchurl`s with pinned hashes.
   - **Secrets.** `hermes-api-key` (new, `galactica.yaml`): the bridge reads it as a credential (`hermes-key`) and
     Hermes gets it as `API_SERVER_KEY`. The DeepSeek key is reused from `hermes-env`, **only through a generated
@@ -661,7 +657,7 @@ hooks on every host --HTTPS--> cylon-bot-bridge (galactica) <--wss-- board (firm
     `platform_toolsets = { api_server = ["hermes-api-server"]; cron = ["hermes-cron"]; }`. Set both: a job created
     through the API's cron endpoint runs with the cron toolsets, not the API's. Set them explicitly, too: the module
     deep-merges `settings` into the config.yaml already on disk, so a key left out keeps its old value. After any
-    bump of the `hermes-agent` input (the weekly update moves it) check `GET /v1/toolsets` still lists what you
+    bump of the `hermes-agent` input (`nix flake update` moves it) check `GET /v1/toolsets` still lists what you
     expect (MCP toolsets are not listed there; see "Creature tools"). Run continuity is the `session_id` **body** field of
     `/v1/runs`; `X-Hermes-Session-Id` works only on `/v1/chat/completions`. There is one gateway per host, and
     galactica's older container (`services/hermes.nix`) is `enable = false` since 2026-10-25 for a Brotli CVE in
@@ -1378,7 +1374,7 @@ These are standing preferences — follow them, and push back rather than violat
 - **No per-app firewall rules.** Never add `networking.firewall.interfaces.<x>.allowedTCPPorts` or per-service allow rules in service modules. Hosts rely on the host firewall's base allowlist (`22/80/443`) plus the upstream OCI/cloud firewall for external access. `media.services` is the contract for a service — keep firewall plumbing out of service files.
 - **Container → host services:** trust the container bridge once at the host level (`networking.firewall.trustedInterfaces = ["podman0"]`), not individual ports. Containers reach host services via `host.containers.internal` (podman).
 - **Keep fail2ban.** Don't disable the host firewall to work around container networking — fail2ban depends on it. Find another way.
-- **No host networking for containers.** Don't use `--network=host` (the existing `planka.nix` usage is a mistake, not a pattern to copy). The one deliberate exception is mydia on galactica (`media-apps.nix`): its remote access (iroh) needs the host's IPv6, UPnP/PCP and a single NAT for direct connections, and its built-in VPN runs in its own network namespace inside the container, so it never touches host networking.
+- **No host networking for containers.** Don't use `--network=host` (the existing `planka.nix` usage is a mistake, not a pattern to copy). Do not add it to a new service. These already use it and are not a pattern to copy either: Plex and Stash (galactica and pegasus), mydia and FlareSolverr (pegasus), and basestar's `iroh-relay`, whose QUIC address discovery has to see real client addresses. mydia on galactica (`media-apps.nix`) uses it deliberately: its remote access (iroh) needs the host's IPv6, UPnP/PCP and a single NAT for direct connections, and its built-in VPN runs in its own network namespace inside the container, so it never touches host networking.
 - **Prefer the system PostgreSQL** with a dedicated database/role (see `planka.nix`) over a containerized/custom postgres unless absolutely necessary.
 - **Container backend is podman** on galactica/pegasus/basestar (basestar migrated from docker 2026-06-27). Rootful (`sudo podman ps`; units `podman-<name>`). Use `config.virtualisation.oci-containers.backend` / `${backend}-<name>` — never hardcode a runtime.
 - **Don't over-engineer.** Reach for the simplest thing that works; avoid speculative plumbing.
