@@ -141,54 +141,29 @@ via its post-build hook, which is most of the bucket's growth. If it grows past
 expectations, shorten `olderThan` rather than disabling auto-upload; the pins are what
 make a shorter window safe.
 
-One consequence worth knowing before you touch basestar: it is now in CI's push path.
-Deploying or rebooting it during a `build.yml` run fails that run's push. It fails safe —
-job red, tier-1 gate skips the commit — and `just deploy @tier1` is unaffected, because
+One consequence worth knowing before you touch basestar: it is in CI's push path.
+Deploying or rebooting it during a `build.yml` run fails that run's push. The job goes red
+and that revision stays unpinned until it is re-run; `just deploy @tier1` is unaffected, because
 phase 1 finishes every push before phase 2 activates anything, and niks3 is socket-activated
 so connections queue across its own restart rather than being refused.
 
-attic is gone. It was the binary cache until niks3 replaced it on 2026-08-21 (`b0b2fb2`,
-`16ed587`), sat frozen as a read-only fallback for 17 days, and was retired entirely on
-2026-09-07: substituter and `system:` key removed from every host's configuration and from
-CI (galactica, basestar, raider and pegasus deployed 2026-09-07; router, r2s, raspi3,
-blackbird and octopi carry it until their next deploy), the argocd
-app and namespace on can-1 torn down, the `ATTIC_TOKEN` secret deleted, all five
-`attic.arsfeld.dev` DNS records removed — the four under OpenTofu plus one
-out-of-band `_acme-challenge` TXT it had never adopted, deleted through the Cloudflare API,
-and the R2 buckets `attic`, `attic-data` and
-`attic-cache` deleted.
-
-`attic.arsfeld.dev` still *resolves*, and that is expected: the zone has a proxied
-`*.arsfeld.dev` wildcard CNAME, so the name falls through to it and reaches basestar.
-A `dig` that answers is therefore not evidence attic survived — count records in the
-zone instead.
-
-It answers **410** because `modules/hosts/basestar/services/attic-tombstone.nix` makes it. That
-vhost used to be the only thing standing between a stale host and a bad failure: without
-it the name fell through to Caddy's default, HTTP 200 with a zero-byte body for every
-path, and Nix parses an empty `nix-cache-info` fine — so it initialises the substituter,
-never disables it, and every later lookup fails with `NAR info file '<hash>.narinfo' is
-corrupt: StorePath missing` instead of missing cleanly and building locally. **A non-200
-is what makes a retired cache fail safe.**
-
-That particular hole is now closed twice over. `*.arsfeld.dev` is a real Caddy vhost since
-k3s landed (see below), so an unmatched name gets a **404** from traefik rather than an
-empty 200 from Caddy's default. The tombstone still wins for `attic.arsfeld.dev`
-specifically — an exact hostname beats a wildcard in Caddy — and it is still the better
-answer, because 410 Gone says *deliberately retired* where 404 says *never heard of it*.
-Keep it until all nine hosts have deployed past `4d4290b`, then delete it; the wildcard is
-now the backstop underneath it either way.
-
-The measurement that justified it: of 60 paths sampled at random from raider's live
-closure, `cache.arsfeld.dev` held 60 and attic held 2 — **zero** that attic had and R2
-did not. Every narinfo in `nix-cache` is signed `cache.arsfeld.dev-1`, so nothing anywhere
-depended on attic's key. Full workings in
-`docs/superpowers/specs/2026-09-06-attic-retirement-design.md`.
-
-**There is no fallback binary cache any more.** A path missing from `cache.arsfeld.dev`
+**There is no fallback binary cache.** A path missing from `cache.arsfeld.dev`
 falls through to `cache.nixos.org` and then to a local rebuild. CI's `niks3 push --pin <host>`
 ensures closures for current master revisions are always cached. Treat the pins as
 load-bearing, not as an optimization.
+
+attic, the previous cache, is retired; the record is
+`docs/superpowers/specs/2026-09-06-attic-retirement-design.md`. What still matters:
+
+- Hosts not deployed past `4d4290b` still list it as a substituter, so
+  `modules/hosts/basestar/services/attic-tombstone.nix` answers `attic.arsfeld.dev` with
+  **410**. **A non-200 is what makes a retired cache fail safe:** Nix accepts an empty 200 as
+  a valid `nix-cache-info`, never disables the substituter, and then fails lookups with `NAR
+  info file '<hash>.narinfo' is corrupt: StorePath missing` instead of building locally.
+- Keep the tombstone until all nine hosts have deployed past `4d4290b`, then delete it. The
+  `*.arsfeld.dev` wildcard vhost, where traefik answers 404, is the backstop underneath it.
+- `attic.arsfeld.dev` still *resolves*, through the zone's proxied `*.arsfeld.dev` wildcard
+  CNAME. A `dig` that answers is not evidence that a record survived; count records in the zone.
 
 ### Kubernetes (k3s on basestar)
 
@@ -196,15 +171,13 @@ basestar runs a single-node k3s server. No other host does, and galactica's 37
 `media.services` declarations are not going anywhere. The cluster exists as a second,
 cheaper way onto one host: an image that never entered this flake, running at a hostname,
 in seconds rather than the commit plus nine-host CI build plus deploy that `media.services`
-costs. Note that `9e4c0c8` scrubbed k3s out of these docs on the grounds that "k3s is not
-implemented in this flake and never was" — that statement is now false, and this section
-supersedes it.
+costs.
 
-**It is deliberately not wired into `media.services`.** `b540e25` added a Kubernetes
-backend to `media.containers` on 2026-02-14; `0f23f9d` deleted it 23 days later, and the
-coupling was the reason. `media.services.<name>` remains the only way to declare a service;
-putting something in the cluster is a separate act with its own lane. Do not build a bridge
-between them again. The module is `modules/hosts/basestar/k3s.nix`, configured from
+**It is deliberately not wired into `media.services`.** A Kubernetes backend for
+`media.containers` was tried and removed because of the coupling (`0f23f9d`), so do not
+build a bridge between them. `media.services.<name>` is the only way to declare a service;
+putting something in the cluster is a separate act with its own lane.
+The module is `modules/hosts/basestar/k3s.nix`, configured from
 `modules/hosts/basestar/configuration.nix` under `constellation.k3s`.
 
 Caddy keeps `:80` and `:443`. traefik is the in-cluster ingress controller, reached at a
@@ -243,7 +216,7 @@ anywhere. The isolation is a property of the address rather than of a firewall r
 is what lets it hold without one.
 
 **Pinning the address is only half of it — the Service must also be `type: ClusterIP`.**
-It was not until 2026-09-07: the chart's default is `LoadBalancer`, and pinning
+The chart's default is `LoadBalancer`, and pinning
 `service.spec.clusterIP` does nothing to stop that type from *also* allocating NodePorts
 (80:31575, 443:31396 on the node address). The host firewall does not gate those. kube-proxy
 DNATs a NodePort at prerouting, so the packet is forwarded and never enters `inet nixos-fw
@@ -1033,8 +1006,8 @@ Things worth knowing before touching it:
   breaks CI's cache push, the seed node and mail routing for both domains at
   once.
 
-  Two things about that are easy to get backwards, and were, in this file,
-  until they were checked against Oracle's documentation:
+  Two things about that are easy to get backwards (both checked against
+  Oracle's documentation):
 
   - **Stop/start does not change it.** Oracle: "When you stop an instance, its
     ephemeral public IPs remain assigned to the instance." The address is lost
@@ -1125,7 +1098,8 @@ basestar is possible but was abandoned after 86 minutes without finishing the
 toolchain. The device itself has `max-jobs = 0`. Evaluating its toplevel builds that
 cross toolchain (import-from-derivation), so even `nix eval` on it is a long build, and
 `nix flake check`, which evaluates every host plus the `cylon-link-config` check, should
-not be run locally; CI's `checks.yml` runs it.
+not be run locally. CI's `checks.yml` builds the `cylon-link-config` check, but skips
+evaluating this host because it is not x86_64.
 
 **Its kernel is `multi_v7_defconfig` plus an explicit list, and nothing else
 exists.** `autoModules = false` keeps the build short, so an option the
@@ -1297,6 +1271,7 @@ Opt-in modules that hosts compose by importing them; `nix eval --json .#nixosMod
 | `backup-summary` | `modules/backup/backup-summary.nix` | Weekly fleet backup summary |
 | `netdata-client` | `modules/netdata-client.nix` | Netdata agent |
 | `forgejo-runner` | `modules/forgejo-runner.nix` | Forgejo Actions runner |
+| `gradient-worker` | `modules/gradient-worker.nix` | Gradient CI worker; the server is galactica's `services/gradient.nix` (gradient.arsfeld.one), remote workers are listed in `modules/_gradient.nix` |
 | `virtualization` | `modules/virtualization.nix` | KVM/libvirt |
 | `development` | `modules/development.nix` | Dev tools (Docker, Node, Python, Go, Rust, …) |
 | `desktop` | `modules/desktop/desktop.nix` | Desktop environment (`variant` selects GNOME etc.); imports `pantheon-dock` (the dock with folder stacks, zoom and sharp icons, from the `extras` branch of the arsfeld/elementary-dock fork, pinned as `packages/elementary-dock-extras`; plus an AppCenter patch), `pantheon-gamemode`, `pantheon-terminal` (elementary Terminal on libghostty-vt via libghostty-gtk; arsfeld/libghostty-gtk and the `libghostty-gtk` branch of the arsfeld/elementary-terminal fork live in their own repos and are pinned in `packages/`; both forks also publish `.deb`s to the arsfeld/pantheon-extras repo (arsfeld.github.io/pantheon-extras) for elementary OS), `pantheon-tailscale` (Wingpanel Tailscale indicator; grants `--operator=arosenfeld`), `pantheon-greeter` (LightDM's greeter, which is both login and lock screen, as a Wayland session that turns the monitor off after 60 s idle; changes show only after a reboot) and `pantheon-paper` (PaperWM-style scrolling tiling, a Gala plugin from arsfeld/pantheon-paper, with a Wingpanel indicator and a Tiling page in System Settings; see "Pantheon tiling") |
@@ -1394,7 +1369,7 @@ Caddy reverse proxy consuming service definitions. Generates TLS configs, error 
 - `packages/` - Custom Nix derivations, one `<name>/package.nix` each (auto-loaded)
 - `home/` - Home Manager config (`home.nix` for user `arosenfeld`)
 - `secrets/` - Encrypted secrets (`sops/*.yaml` managed by sops-nix)
-- `just/` - Justfile submodules (blog, secrets, docs, k8s, board)
+- `just/` - Justfile submodules (blog, secrets, docs, k8s, eufy, pantheon, board, plab)
 
 ## Host & Container Conventions
 
@@ -1440,5 +1415,6 @@ Never mention Claude in commit messages or author.
 ## CI/CD (.github/workflows/)
 
 - **build.yml** - Builds every host in `ciMatrix` (all nine) and pushes each closure to niks3 with `--pin <host>` on push to master
-- **checks.yml** - Runs `nix flake check` (x86_64-linux, including the VM tests) on every push and PR; it gates nothing downstream
+- **checks.yml** - Evaluates every x86_64-linux host and builds `checks.x86_64-linux` (including the VM tests) on every push to master and PR; it does not run `nix flake check`, and it gates nothing downstream
 - **format.yml** - Checks formatting with alejandra (fails if unformatted, run `just fmt` locally)
+- **installer-iso.yml** - Builds the installer ISO, on manual dispatch only
