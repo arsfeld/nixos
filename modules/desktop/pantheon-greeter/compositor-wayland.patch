@@ -1,0 +1,93 @@
+diff --git a/compositor/PointerLocator.vala b/compositor/PointerLocator.vala
+index 9516315..dc025f0 100644
+--- a/compositor/PointerLocator.vala
++++ b/compositor/PointerLocator.vala
+@@ -125,7 +125,9 @@ public class GreeterCompositor.PointerLocator : Clutter.Actor, Clutter.Animatabl
+         transition.started.connect (() => { visible = true; });
+         add_transition ("circle", transition);
+ 
+-        var rgba = Utils.get_theme_accent_color ();
++        // Not Utils.get_theme_accent_color (): it uses GTK, which is not initialised
++        // on Wayland, and aborts the compositor (elementary/gala#2987).
++        Gdk.RGBA rgba = { 0.21, 0.54, 0.90, 1.0 };
+ 
+         /* Don't use alpha from the stylesheet to ensure contrast */
+         stroke_color = new Cairo.Pattern.rgb (rgba.red, rgba.green, rgba.blue);
+diff --git a/compositor/ShellClients/PositionedWindow.vala b/compositor/ShellClients/PositionedWindow.vala
+index 645d211..81785fd 100644
+--- a/compositor/ShellClients/PositionedWindow.vala
++++ b/compositor/ShellClients/PositionedWindow.vala
+@@ -49,6 +49,10 @@ public class GreeterCompositor.PositionedWindow : Object {
+ 
+         notify["position"].connect (position_window);
+         notify["position-data"].connect (position_window);
++
++        // On Wayland the client may ask for its role after the window was shown,
++        // and then none of the signals above fires.
++        Utils.wait_for_window_actor_visible (window, (actor) => position_window ());
+     }
+ 
+     private void position_window () {
+diff --git a/compositor/ShellClients/ShellClientsManager.vala b/compositor/ShellClients/ShellClientsManager.vala
+index fe8ce2c..50b10bc 100644
+--- a/compositor/ShellClients/ShellClientsManager.vala
++++ b/compositor/ShellClients/ShellClientsManager.vala
+@@ -28,6 +28,7 @@ public class GreeterCompositor.ShellClientsManager : Object {
+     private ManagedClient[] protocol_clients = {};
+ 
+     private GLib.HashTable<Meta.Window, PanelWindow> panel_windows = new GLib.HashTable<Meta.Window, PanelWindow> (null, null);
++    private unowned Meta.Window? greeter_window = null;
+     private GLib.HashTable<Meta.Window, ShellWindow> positioned_windows = new GLib.HashTable<Meta.Window, ShellWindow> (null, null);
+ 
+     private ShellClientsManager (WindowManager wm) {
+@@ -151,6 +152,10 @@ public class GreeterCompositor.ShellClientsManager : Object {
+ 
+         // connect_after so we make sure the PanelWindow can destroy its barriers and struts
+         window.unmanaging.connect_after ((_window) => panel_windows.remove (_window));
++
++        // The panel is an ordinary window until here, so mapping it took the
++        // keyboard from the password entry. Give it back.
++        focus_greeter ();
+     }
+ 
+     /**
+@@ -179,7 +184,24 @@ public class GreeterCompositor.ShellClientsManager : Object {
+         positioned_windows[window] = new ShellWindow (window, FULLSCREEN);
+ 
+         // connect_after so we make sure that any queued move is unqueued
+-        window.unmanaging.connect_after ((_window) => positioned_windows.remove (_window));
++        window.unmanaging.connect_after ((_window) => {
++            positioned_windows.remove (_window);
++            greeter_window = null;
++        });
++
++        greeter_window = window;
++        focus_greeter ();
++    }
++
++    private void focus_greeter () {
++        if (greeter_window == null) {
++            return;
++        }
++
++        Utils.wait_for_window_actor_visible (greeter_window, (actor) => {
++            unowned var window = actor.get_meta_window ();
++            window.focus (window.display.get_current_time ());
++        });
+     }
+ 
+     public void make_centered (Meta.Window window) requires (!is_itself_shell_window (window)) {
+diff --git a/compositor/main.vala b/compositor/main.vala
+index 75e88b3..6f77ada 100644
+--- a/compositor/main.vala
++++ b/compositor/main.vala
+@@ -55,6 +55,9 @@ namespace GreeterCompositor {
+         typeof (GreeterCompositor.Utils).class_ref ();
+         try {
+             ctx.start ();
++            // How the panel and the greeter say what they are. Without it both
++            // are ordinary windows. Does nothing under X.
++            init_pantheon_shell (ctx);
+         } catch (Error e) {
+             stderr.printf ("Failed to start: %s\n", e.message);
+             return Posix.EXIT_FAILURE;
