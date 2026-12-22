@@ -59,7 +59,7 @@ just deploy @tier1     # deploy all tier-1 hosts
 - **Infrastructure as Code** - Oracle Cloud tenancy and Cloudflare DNS zones managed via OpenTofu, written in Nix with terranix (see [CLAUDE.md](CLAUDE.md))
 - **Remote Builders** - aarch64 builds via basestar host
 - **Declarative Everything** - Including disk partitioning (disko)
-- **CI/CD** - GitHub Actions builds all hosts, pushes to niks3, weekly flake updates
+- **CI/CD** - GitHub Actions builds all hosts and pushes to niks3
 
 ## Cylon Bot
 
