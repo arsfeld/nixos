@@ -72,6 +72,12 @@
   # cpu.weight, and nice does not cross cgroups, so without this an agent's
   # rustc/beam builds compete with the desktop and games as an equal.
   agentsSlice = "agents.slice";
+  # Per claude-rc server and per interactive session. The slice's MemoryHigh
+  # only throttles: on 2026-12-22 one 8-way flutter test run held the whole
+  # slice at it, every agent spent half an hour evicting and re-reading its own
+  # files (load 89), and earlyoom saw 5 GB free and did nothing. Past this the
+  # kernel kills the biggest process in that one cgroup instead.
+  agentMemoryMax = "12G";
 
   llmAgentScripts = let
     pkgs' = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system} or {};
@@ -94,11 +100,21 @@
       pkgs.writeShellScriptBin binName (
         if binName == "claude" && hostname == "raider"
         then ''
+          # Claude's scratch (task output, scratchpads) goes to disk: /tmp is a
+          # tmpfs, its pages are charged to ${agentsSlice}, and 12 GB of them
+          # had filled the slice's swap allowance. Not TMPDIR: flutter's
+          # compiler writes ~65 MB/s there, which is why /tmp is in RAM
+          # (modules/tmpfs.nix). Aged out by systemd.user.tmpfiles below.
+          export CLAUDE_CODE_TMPDIR="$HOME/.cache/claude-tmp"
+          ${pkgs.coreutils}/bin/mkdir -p -m 0700 "$CLAUDE_CODE_TMPDIR"
+          # mydia's player tests default to 8 shards here, up to 16 GB.
+          export MYDIA_PLAYER_TEST_SHARDS="''${MYDIA_PLAYER_TEST_SHARDS:-4}"
+
           # Enter ${agentsSlice} unless already inside it (claude-rc units are),
           # and only when the user manager is reachable.
           if ! ${pkgs.gnugrep}/bin/grep -q '/${agentsSlice}/' /proc/self/cgroup &&
             [ -S "''${XDG_RUNTIME_DIR:-/nonexistent}/bus" ]; then
-            exec ${pkgs.systemd}/bin/systemd-run --user --scope --slice=${agentsSlice} --collect --quiet -- ${run}
+            exec ${pkgs.systemd}/bin/systemd-run --user --scope --slice=${agentsSlice} -p MemoryMax=${agentMemoryMax} -p OOMPolicy=continue --collect --quiet -- ${run}
           fi
           exec ${run}
         ''
@@ -233,6 +249,9 @@
             Restart = "always";
             RestartSec = 30;
             Slice = agentsSlice;
+            # Kill the runaway process, not the server and all its sessions.
+            MemoryMax = agentMemoryMax;
+            OOMPolicy = "continue";
           };
           Install.WantedBy = ["default.target"];
         })
@@ -879,6 +898,11 @@ in {
   #
   # `seaf-cli init` creates it and is idempotent (re-running prints "already
   # exists" and exits 0), so it is safe as an unconditional ExecStartPre.
+
+  systemd.user.tmpfiles.rules = lib.optionals (hostname == "raider") [
+    "d %h/.cache/claude-tmp 0700 - - 7d"
+  ];
+
   systemd.user.slices = lib.optionalAttrs (hostname == "raider") {
     agents = {
       Unit.Description = "Claude Code agents, yielding to the desktop";

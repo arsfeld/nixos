@@ -13,7 +13,9 @@
 # turned into "-">/*.jsonl) has been written for `idleMinutes`. Liveness has to
 # come from the transcript: remote-control sessions run inside the long-lived
 # claude-rc-* process, whose cwd is the main checkout, so there is no
-# per-worktree process to look for. Only processes under a .claude/worktrees/
+# per-worktree process to look for. A session in the main checkout can also work
+# in a worktree, which then has no transcripts of its own, so a recently written
+# transcript of the main checkout that names the worktree keeps it too. Only processes under a .claude/worktrees/
 # path are touched, never a main checkout's.
 {
   configurations.nixos.raider.module = {pkgs, ...}: let
@@ -21,7 +23,7 @@
 
     reaper = pkgs.writeShellApplication {
       name = "devenv-reaper";
-      runtimeInputs = [pkgs.procps pkgs.coreutils pkgs.findutils];
+      runtimeInputs = [pkgs.procps pkgs.coreutils pkgs.findutils pkgs.gnugrep];
       text = ''
         now=$(date +%s)
         idle=$((${toString idleMinutes} * 60))
@@ -47,12 +49,18 @@
         for wt in "''${!wt_roots[@]}"; do
           if [ -d "$wt" ]; then
             transcripts="$HOME/.claude/projects/''${wt//[^A-Za-z0-9]/-}"
-            last=$(find "$transcripts" -maxdepth 1 -name '*.jsonl' -printf '%T@\n' 2>/dev/null \
+            # `|| true`: the directory may not exist, and errexit would end the
+            # whole run there, silently.
+            last=$({ find "$transcripts" -maxdepth 1 -name '*.jsonl' -printf '%T@\n' 2>/dev/null || true; } \
               | sort -n | tail -n1)
             last=''${last%.*}
             # No transcript at all: fall back to how long the devenv has run.
             [ -n "$last" ] || last=$((now - wt_age[$wt]))
             [ $((now - last)) -ge "$idle" ] || continue
+            main="''${wt%/.claude/worktrees/*}"
+            user=$(find "$HOME/.claude/projects/''${main//[^A-Za-z0-9]/-}" -name '*.jsonl' \
+              -mmin -${toString idleMinutes} -exec grep -qF -- "$wt" {} \; -print -quit 2>/dev/null || true)
+            [ -z "$user" ] || continue
             why="idle $(((now - last) / 60))m"
           else
             why="worktree deleted"
