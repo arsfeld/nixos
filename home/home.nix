@@ -158,11 +158,18 @@
           ${lib.getExe pkgs.gawk} ${lib.escapeShellArg dedupeFrames}
       '';
     projects = {
+      code = "--spawn same-dir";
       nixos = "--spawn same-dir";
       mydia = "--spawn worktree";
       mydia-rs = "--spawn worktree";
       job-hunting = "--spawn same-dir";
     };
+    # `code` is ~/Code itself, for work across projects or in one without a
+    # server. It is not a git repository, so it cannot spawn worktrees.
+    projectDir = project:
+      if project == "code"
+      then "Code"
+      else "Code/${project}";
     # The llm-agents attribute the claude wrapper runs, for the upgrader.
     claudeAttr = let
       pkgs' = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system} or {};
@@ -200,7 +207,7 @@
       // lib.mapAttrs' (project: extraArgs:
         lib.nameValuePair "claude-rc-${project}" {
           Unit = {
-            Description = "Claude Code remote-control for ~/Code/${project}";
+            Description = "Claude Code remote-control for ~/${projectDir project}";
             # A deploy must not restart a server: that interrupts every session
             # it hosts, including the one running the deploy. A changed unit
             # takes effect on the next restart; do that by hand when no session
@@ -208,7 +215,7 @@
             X-SwitchMethod = "keep-old";
           };
           Service = {
-            WorkingDirectory = "%h/Code/${project}";
+            WorkingDirectory = "%h/${projectDir project}";
             # Session children run as CLAUDE_CODE_ENTRYPOINT=sdk-cli, and the
             # server's environment passes through to every one of them.
             # - Artifacts are withheld from SDK entrypoints ("sdk_default_off")
