@@ -129,7 +129,7 @@
   # opened from claude.ai/code or the mobile app. A server is bound to the
   # directory it starts in, hence one unit per project. It runs headless fine,
   # but the folder must already be trusted (run `claude` there once by hand).
-  # nixos never uses worktrees; mydia and mydia-rs only ever do.
+  # nixos never uses worktrees; mydia only ever does.
   #
   # Keep the session pre-created in the directory (no
   # --no-create-session-in-dir): it is what writes bridge-pointer.json, and
@@ -177,7 +177,6 @@
       code = "--spawn same-dir";
       nixos = "--spawn same-dir";
       mydia = "--spawn worktree";
-      mydia-rs = "--spawn worktree";
       job-hunting = "--spawn same-dir";
     };
     # `code` is ~/Code itself, for work across projects or in one without a
