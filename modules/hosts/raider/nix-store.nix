@@ -5,6 +5,9 @@
       keep-outputs = lib.mkDefault true;
     };
 
-    nix.gc.options = lib.mkForce "--max-free 75G --min-free 25G";
+    # Longer than the fleet's 7 days, for more generations to roll back to. It has
+    # to be --delete-older-than: without it the GC never drops a generation, and
+    # 123 of them had piled up by 2026-12-24.
+    nix.gc.options = lib.mkForce "--delete-older-than 14d";
   };
 }
