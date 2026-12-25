@@ -201,7 +201,7 @@ The bootstrap has **chicken-and-egg dependencies** (Forgejo must be running befo
     ssh storage 'sudo -u forgejo \
       GITEA_WORK_DIR=/var/lib/forgejo GITEA_CUSTOM=/var/lib/forgejo/custom \
       forgejo admin user create \
-        --admin --username arosenfeld --email alexandrer@accessnewswire.com \
+        --admin --username arosenfeld --email <email> \
         --random-password'
     # Save the printed password in your password manager.
     ```

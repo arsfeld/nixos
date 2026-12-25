@@ -11,7 +11,7 @@ I'm a Senior Software Architect based in Montreal, Canada, with a passion for bu
 
 ## Professional Journey
 
-Currently serving as Senior Software Architect at ACCESS Newswire, I specialize in re-architecting products using microservices and modern cloud architectures. Previously, I led the Programming & DevOps team at Ubisoft, where I implemented DevOps practices and observability systems that transformed how teams deliver software.
+I specialize in re-architecting products using microservices and modern cloud architectures. Previously, I led a programming and DevOps team, where I implemented DevOps practices and observability systems that transformed how teams deliver software.
 
 My technical expertise spans multiple languages and frameworks - from C# and Python to Laravel and React - but my true passion lies in solving complex problems and helping teams grow.
 
