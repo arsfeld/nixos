@@ -53,6 +53,9 @@
         pantheon-terminal-test = inputs.nixpkgs.legacyPackages.${system}.testers.nixosTest (
           import ../../tests/pantheon-terminal-test.nix {inherit self;}
         );
+        postgresql-recollate-test = inputs.nixpkgs.legacyPackages.${system}.testers.nixosTest (
+          import ../../tests/postgresql-recollate-test.nix
+        );
         # cylon-link is cross-compiled from x86_64; its checks are too.
         cylon-link-boot = import ../hosts/cylon-link/boot/_test.nix {
           pkgs = inputs.nixpkgs.legacyPackages.${system};

@@ -5,6 +5,8 @@
     config,
     ...
   }: {
+    imports = [./_postgresql-recollate.nix];
+
     systemd.services =
       {
         mysql-backup.after = ["mysql.service"];
