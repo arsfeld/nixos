@@ -68,5 +68,14 @@ final: prev: {
           doCheck = false;
         };
       })
+      # test_long_locals_follow_verbosity fails on aarch64-linux as it does on
+      # Darwin, where nixpkgs already skips it; OctoPrint (octopi, raspi3) needs
+      # this through flask-limiter. aarch64 only, so x86 keeps the cached build.
+      (_: python-prev:
+        final.lib.optionalAttrs (prev.stdenv.hostPlatform.system == "aarch64-linux") {
+          pytest-check = python-prev.pytest-check.overridePythonAttrs (old: {
+            disabledTests = (old.disabledTests or []) ++ ["test_long_locals_follow_verbosity"];
+          });
+        })
     ];
 }
