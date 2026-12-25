@@ -96,9 +96,14 @@
     ).strip()
 
     with subtest("Locking brings up a Wayland lock screen"):
-        machine.succeed(f"loginctl lock-session {session}")
-        # Gala first covers the session in black; input then brings up the greeter.
-        machine.sleep(2)
+        # Gala drops lock requests, without a word, until it has connected to the
+        # session's services, which on a busy CI runner takes a while after login.
+        machine.wait_until_succeeds(
+            f"loginctl lock-session {session}; sleep 1;"
+            f" loginctl show-session {session} -p LockedHint | grep yes",
+            timeout=120,
+        )
+        # The session is now covered in black; input brings up the greeter.
         machine.send_key("shift")
         check_wayland_greeter()
         wait_for_greeter_text()
