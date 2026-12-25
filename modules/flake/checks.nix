@@ -20,6 +20,14 @@
             python3 -m unittest discover -v -s . -p 'test_*.py'
             touch $out
           '';
+        immich-screenshots-test =
+          inputs.nixpkgs.legacyPackages.${system}.runCommand "immich-screenshots-test" {
+            nativeBuildInputs = [inputs.nixpkgs.legacyPackages.${system}.python3];
+          } ''
+            cp ${../hosts/galactica/services/immich-screenshots}/*.py .
+            python3 -m unittest discover -v -s . -p 'test_*.py'
+            touch $out
+          '';
         raider-fan-control-test =
           inputs.nixpkgs.legacyPackages.${system}.runCommand "raider-fan-control-test" {
             nativeBuildInputs = [inputs.nixpkgs.legacyPackages.${system}.python3];

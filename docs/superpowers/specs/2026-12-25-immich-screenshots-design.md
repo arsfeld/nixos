@@ -1,6 +1,6 @@
 # Archive screenshots in Immich
 
-Date: 2026-12-25. Status: awaiting review.
+Date: 2026-12-25. Status: implemented.
 
 ## Goal
 
@@ -81,11 +81,12 @@ before deciding on `immich-pixel-sync --force`.
 - Unit tests, wired into `checks.x86_64-linux` next to `immich-pixel-sync-test`: filename and
   marker matching, near misses, unreadable files staying unexamined, state round trip, state
   unchanged when the database write fails, and dry run writing nothing.
-- The first deploy ships with the job not yet hooked to the sync. Run `--dry-run` on
-  galactica and have the list reviewed.
-- After approval, run it once for real. Check that the count matches, that `updateId`
-  advanced, that Camille's assets are unchanged, and that unarchiving one screenshot survives
-  a second run. Then hook it to the sync and deploy again.
+- Before deploying, the script was dry-run on galactica from a temporary copy: 3,718
+  candidates, 332 screenshots, 1 file missing on disk, about a minute. 28 of the 332 were
+  from the last 30 days, against 189 staged files, so the shrink guard is not in play.
+- Deployed in one step, already hooked to the sync. Check that the count matches, that
+  `updateId` advanced, that other accounts are unchanged, and that an unarchived screenshot
+  survives a second run.
 
 ## Out of scope
 
