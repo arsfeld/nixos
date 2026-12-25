@@ -50,6 +50,17 @@
         assert "Type=wayland" in info and "Class=greeter" in info, info
         machine.fail("pgrep -x 'X|Xorg'")
 
+    def wait_for_greeter_text():
+        # Not wait_for_text: the greeter turns the monitor off after 60 s without
+        # input, and on a busy CI runner one OCR pass takes longer than that, so
+        # every later pass would read a black screen. A key press first lights it.
+        for _ in range(20):
+            machine.send_key("shift")
+            machine.sleep(2)
+            if any("${user.description}" in text for text in machine.get_screen_text_variants()):
+                return
+        raise Exception("the greeter never showed ${user.description}")
+
     def type_password():
         # The password entry may not be focused yet
         # (https://github.com/NixOS/nixpkgs/issues/211366).
@@ -59,8 +70,8 @@
     machine.wait_for_unit("display-manager.service")
 
     with subtest("The login screen is a Wayland session"):
-        machine.wait_for_text("${user.description}", timeout=90)
         check_wayland_greeter()
+        wait_for_greeter_text()
         machine.screenshot("login")
 
     with subtest("The pointer locator does not take the greeter down"):
@@ -89,8 +100,8 @@
         # Gala first covers the session in black; input then brings up the greeter.
         machine.sleep(2)
         machine.send_key("shift")
-        machine.wait_for_text("${user.description}", timeout=90)
         check_wayland_greeter()
+        wait_for_greeter_text()
         machine.screenshot("locked")
 
     with subtest("The monitor goes off when idle and stays off"):
@@ -105,7 +116,7 @@
     with subtest("A key turns it on again"):
         machine.send_key("shift")
         machine.wait_until_succeeds(POWER + " | grep '<0>'", timeout=10)
-        machine.wait_for_text("${user.description}", timeout=90)
+        wait_for_greeter_text()
 
     with subtest("Unlock returns to the same session"):
         type_password()
