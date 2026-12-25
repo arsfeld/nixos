@@ -1,6 +1,7 @@
-# Immich screenshots → Archive
+# Immich screenshots and note photos → Archive
 #
-# Archives alex's screenshots so they leave the timeline; see archive.py for how one is
+# Archives alex's screenshots, and camera photos taken as notes (labels, documents,
+# whiteboards, error screens), so they leave the timeline; see archive.py for how each is
 # recognised. Immich's own workflows cannot do it: they can only filter on fields Immich
 # extracts, and the iOS screenshot marker is no longer one of them.
 #
@@ -23,7 +24,7 @@
       runtimeInputs = [pkgs.exiftool config.services.postgresql.package];
       text = ''
         export OWNER_ID=${config.constellation.immichPixelSync.ownerId}
-        export STATE_FILE=/var/lib/${stateDir}/checked
+        export STATE_DIR=/var/lib/${stateDir}
         exec ${pkgs.python3}/bin/python3 ${./archive.py} "$@"
       '';
     };
@@ -31,8 +32,8 @@
     environment.systemPackages = [immichScreenshots];
 
     systemd.services.immich-screenshots = {
-      description = "Archive screenshots in Immich";
-      after = ["postgresql.service" "mnt-storage.mount"];
+      description = "Archive screenshots and note photos in Immich";
+      after = ["postgresql.service" "mnt-storage.mount" "immich-machine-learning.service"];
       requires = ["postgresql.service" "mnt-storage.mount"];
       serviceConfig = {
         Type = "oneshot";

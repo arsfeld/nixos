@@ -88,6 +88,29 @@ before deciding on `immich-pixel-sync --force`.
   `updateId` advanced, that other accounts are unchanged, and that an unarchived screenshot
   survives a second run.
 
+## Addition: photos taken as notes
+
+Added the same day. Camera photos of labels, documents, receipts, price tags, whiteboards and
+error screens are archived too. They carry a camera make and no marker, so the first pass
+never sees them; a second pass, `run_notes` in `archive.py`, tells them by content.
+
+- **Score.** Immich's stored CLIP embedding is compared with 16 descriptions of notes and 22 of
+  real photos, embedded by Immich's own machine learning service on port 3003. The score is the
+  best note similarity minus the best photo similarity; 0.06 and up is a note.
+- **Measured on 2026-12-25.** The three photos that prompted this score 0.089 to 0.108, and
+  older photos with the same filenames -0.074 to -0.038. Of 40 random faceless photos per band,
+  about 3 were wrong at 0.06 and up, and about 1 in 5 debatable from 0.04 to 0.06.
+- **Never notes.** Photos with a detected face, favourites, and photos in an album. "Recents"
+  and "Live Photos" do not count as albums: the iPhone app fills them on its own, and "Recents"
+  held one of the three examples. Without the face rule, family and event photos were caught.
+- **Waiting.** A photo is judged only once it has an embedding and `facesRecognizedAt` is set,
+  so a new one can reach the Pixel before it is archived.
+- **State.** `/var/lib/immich-screenshots/notes-checked`, separate from the first pass's
+  `checked`. Each photo is judged once, so one unarchived by hand stays on the timeline.
+- **Failures.** The passes are independent: with the CLIP service down, screenshots are still
+  archived, the unit fails visibly, and the notes wait for the next run.
+- **Backlog.** The dry run found 409 of 43,870 photos in 4 seconds.
+
 ## Out of scope
 
 Screen recordings, Camille's account, a separate screenshots album, and guessing from image

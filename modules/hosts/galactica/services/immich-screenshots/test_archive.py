@@ -4,6 +4,7 @@ Hermetic: no database, no exiftool, no Immich library, so it runs in a Nix build
 """
 
 import io
+import json
 import subprocess
 import tempfile
 import unittest
@@ -122,7 +123,119 @@ class RunTest(unittest.TestCase):
         self.assertEqual(self.state, {C})
 
 
+class NotesTest(unittest.TestCase):
+    ROWS = [
+        {"id": A, "originalFileName": "label.heic", "keep": False},
+        {"id": B, "originalFileName": "beach.heic", "keep": False},
+        {"id": C, "originalFileName": "family.heic", "keep": True},
+    ]
+    SCORES = {A: archive.NOTE_CUTOFF, B: archive.NOTE_CUTOFF - 0.001}
+
+    def go(self, dry_run=False, checked=(), scores=None, update=None):
+        self.update = update or mock.Mock(side_effect=lambda ids: ids)
+        self.score = scores or mock.Mock(side_effect=lambda ids: {i: self.SCORES[i] for i in ids})
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "notes-checked"
+            if checked:
+                archive.save_state(state, set(checked))
+            with (
+                mock.patch.object(archive, "query_note_candidates", return_value=self.ROWS),
+                mock.patch.object(archive, "note_scores", self.score),
+                mock.patch.object(archive, "archive_assets", self.update),
+                redirect_stdout(io.StringIO()) as out,
+            ):
+                try:
+                    archive.run_notes(state, dry_run)
+                finally:
+                    self.state = archive.load_state(state)
+                    self.out = out.getvalue()
+
+    def test_archives_from_the_cutoff_up(self):
+        self.go()
+        self.update.assert_called_once_with([A])
+        self.assertEqual(self.state, {A, B, C})
+        self.assertIn(A, self.out)
+
+    def test_kept_photos_are_not_even_scored(self):
+        self.go()
+        self.score.assert_called_once_with([A, B])
+
+    def test_checked_photos_are_left_alone(self):
+        self.go(checked=[A, B])
+        self.score.assert_not_called()
+        self.update.assert_not_called()
+        self.assertEqual(self.state, {A, B, C})
+
+    def test_a_photo_without_a_score_is_retried(self):
+        self.go(scores=mock.Mock(return_value={A: 0.1}))
+        self.assertEqual(self.state, {A, C})
+
+    def test_dry_run_writes_nothing(self):
+        self.go(dry_run=True)
+        self.update.assert_not_called()
+        self.assertEqual(self.state, set())
+        self.assertIn(A, self.out)
+
+    def test_failures_keep_the_state(self):
+        with self.assertRaises(OSError):
+            self.go(checked=[B], scores=mock.Mock(side_effect=OSError("refused")))
+        self.assertEqual(self.state, {B})
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.go(checked=[B], update=mock.Mock(side_effect=subprocess.CalledProcessError(3, "psql")))
+        self.assertEqual(self.state, {B})
+
+
+class EmbedTest(unittest.TestCase):
+    def embed(self, answer):
+        with mock.patch.object(archive.urllib.request, "urlopen", return_value=io.BytesIO(answer)) as urlopen:
+            result = archive.embed("a photo of a receipt")
+        self.request = urlopen.call_args.args[0]
+        return result
+
+    def test_asks_for_the_model_and_returns_a_vector(self):
+        self.assertEqual(self.embed(b'{"clip": "[0.5,-1]"}'), "[0.5, -1.0]")
+        self.assertIn(archive.CLIP_MODEL.encode(), self.request.data)
+        self.assertIn(b"a photo of a receipt", self.request.data)
+
+    def test_an_answer_that_is_not_a_vector_is_refused(self):
+        with self.assertRaises(ValueError):
+            self.embed(json.dumps({"clip": "['x'); drop table asset"}).encode())
+
+
+class MainTest(unittest.TestCase):
+    def test_a_failing_model_does_not_stop_the_screenshots(self):
+        with (
+            mock.patch.dict(archive.os.environ, {"STATE_DIR": "/state"}),
+            mock.patch.object(archive.sys, "argv", ["archive.py"]),
+            mock.patch.object(archive, "run") as run,
+            mock.patch.object(archive, "run_notes", side_effect=OSError("refused")),
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(archive.main(), 1)
+        run.assert_called_once_with(Path("/state/checked"), False)
+
+    def test_a_failing_screenshot_pass_does_not_stop_the_notes(self):
+        with (
+            mock.patch.dict(archive.os.environ, {"STATE_DIR": "/state"}),
+            mock.patch.object(archive.sys, "argv", ["archive.py", "--dry-run"]),
+            mock.patch.object(archive, "run", side_effect=subprocess.CalledProcessError(3, ["psql"])),
+            mock.patch.object(archive, "run_notes") as notes,
+            redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(archive.main(), 1)
+        notes.assert_called_once_with(Path("/state/notes-checked"), True)
+
+
 class SqlTest(unittest.TestCase):
+    def test_a_bad_id_is_never_scored(self):
+        with (
+            mock.patch.object(archive, "psql") as psql,
+            mock.patch.object(archive, "embed", return_value="[1.0]"),
+            self.assertRaises(ValueError),
+        ):
+            archive.note_scores(["x'; drop table asset; --"])
+        psql.assert_not_called()
+
     def test_a_bad_id_never_reaches_the_database(self):
         with mock.patch.object(archive, "psql") as psql, self.assertRaises(ValueError):
             archive.archive_assets(["x'; drop table asset; --"])
