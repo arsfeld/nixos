@@ -893,6 +893,16 @@ Cloudflare -> galactica cloudflared -> Caddy + Authelia (one_factor)
   `tmux -L codeman ls`, `tailscale serve status`; on galactica the vhost is
   `codeman.arsfeld.one` in Caddy.
 
+### T3 Code (agent sessions on raider and galactica)
+
+One T3 Code server per host, each covering every project folder on it. raider's
+(`modules/hosts/raider/t3code.nix`) is on the tailnet and public behind Authelia at
+`t3code.arsfeld.one`. galactica's (`modules/hosts/galactica/services/t3code-server.nix`) is
+**tailnet only**, `https://galactica.bat-boa.ts.net:3773`; keep it that way, since a session
+there is a shell with passwordless sudo. It is a system unit (`systemctl status t3code`)
+capped at 8 GB for the server and all its agents, so restarting it ends running agents. Pair a
+device with `t3code-pair --label <name>` on the host. Agents use the login in `~/.claude`.
+
 ### Testing Changes
 ```bash
 nix build .#nixosConfigurations.<hostname>.config.system.build.toplevel
