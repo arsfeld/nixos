@@ -177,7 +177,6 @@
       code = "--spawn same-dir";
       nixos = "--spawn same-dir";
       mydia = "--spawn worktree";
-      job-hunting = "--spawn same-dir";
     };
     # `code` is ~/Code itself, for work across projects or in one without a
     # server. It is not a git repository, so it cannot spawn worktrees.
