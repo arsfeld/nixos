@@ -1,0 +1,19 @@
+UUID:             x
+Scrub started:    Tue Dec  1 00:00:00 2026
+Status:           finished
+Duration:         23:43:51
+	data_extents_scrubbed: 434446576
+	tree_extents_scrubbed: 2304580
+	data_bytes_scrubbed: 27625586556928
+	tree_bytes_scrubbed: 37758238720
+	read_errors: 0
+	csum_errors: 0
+	verify_errors: 0
+	no_csum: 76226218
+	csum_discards: 0
+	super_errors: 0
+	malloc_errors: 0
+	uncorrectable_errors: 0
+	unverified_errors: 0
+	corrected_errors: 0
+	last_physical: 10687679758336

@@ -845,6 +845,26 @@ plan `docs/superpowers/plans/2026-11-16-pia-exit-nodes.md`.
   `tailscale --socket=/run/tailscale-piax<n>/tailscaled.sock status`;
   `journalctl -u pia-exits -u pia-connect-x<n> -u tailscale-piax<n>-up`.
 
+### Galactica dashboard (dradis)
+
+`https://galactica.bat-boa.ts.net/` (tailnet only, no login) shows problems first, then pools
+and disks, system load, every service, activity, backups and jobs. Rust and Svelte in
+`packages/dradis`, module `modules/hosts/galactica/services/dradis.nix`. Glance at
+`home.arsfeld.one` stays; both take titles, categories and icons from `_service-catalog.nix`.
+
+- **Services appear by themselves**, generated from the gateway and container options. A
+  service whose unit has another name needs an entry in `unitNames`.
+- **The rules for a problem** are `packages/dradis/src/problems.rs`; a source that cannot be
+  read is itself a problem, so "All clear" is never a blind spot. Services on raider only
+  show as offline.
+- **Root readings** (podman, btrfs, `backup-status`, the VPN counters) come from the
+  `dradis-collect-fast` and `dradis-collect-backups` timers through `/run/dradis`; the web
+  daemon is unprivileged.
+- **The vhost refuses non-tailnet addresses**, because galactica's firewall is off and Caddy
+  listens on the LAN.
+- `cd packages/dradis/ui && VITE_MOCK=1 npm run dev` shows it with sample data;
+  `curl 127.0.0.1:8593/api/snapshot | jq .problems` on galactica shows what it sees.
+
 ### Codeman (agent dashboard on raider)
 
 `https://codeman.arsfeld.one` starts and shows agent sessions (Claude Code, Antigravity
@@ -1289,7 +1309,7 @@ Opt-in modules that hosts compose by importing them; `nix eval --json .#nixosMod
 Host-local modules (see the rule above), under `modules/hosts/`: galactica —
 `backup/rustic.nix`, and under `services/` `pia`, `opencloud`, `home-assistant`,
 `tablet-sync`, `vpn-exit-nodes`, `immich-pixel-sync/`, `immich-screenshots/` (archives alex's screenshots, and photos taken as notes, such as labels, documents and whiteboards, told by their CLIP embedding, in Immich; runs before each hourly `immich-pixel-sync`), `plab/` (plab is a Rust daemon in `packages/plab`, with its Svelte app in `packages/plab/ui`; daily auto-tagging embeds scene sprites on a Modal endpoint, `just plab::embed-deploy` deploys it, `plab autotag --dry-run` previews a run, and removing a scene's `auto-tagged` tag re-queues it), `media-apps`, `media-automation`,
-`media-streaming`, `home-apps`, `network-tools`, `cylon-bot-voice`, `pia-exits`, `mailflow` (+ `_mailflow/setup.py`, which configures MailFlow through its API: webmail.arsfeld.one; mail.arsfeld.one is basestar's mail record), `mailflow-ui` (our own Svelte UI over MailFlow's API, `packages/mailflow-ui`, served by Caddy at webmail.arsfeld.one/next/ on MailFlow's origin so it shares its session; `VITE_MOCK=1 npm run dev` previews it on sample data, `scripts/shots.mjs` screenshots it); basestar — `k3s.nix`, `sites/`, `tailscale-exit-node.nix`;
+`media-streaming`, `home-apps`, `network-tools`, `cylon-bot-voice`, `pia-exits`, `mailflow` (+ `_mailflow/setup.py`, which configures MailFlow through its API: webmail.arsfeld.one; mail.arsfeld.one is basestar's mail record), `dradis` (the host dashboard, see above), `mailflow-ui` (our own Svelte UI over MailFlow's API, `packages/mailflow-ui`, served by Caddy at webmail.arsfeld.one/next/ on MailFlow's origin so it shares its session; `VITE_MOCK=1 npm run dev` previews it on sample data, `scripts/shots.mjs` screenshots it); basestar — `k3s.nix`, `sites/`, `tailscale-exit-node.nix`;
 raider — `docker.nix`, `project-vms.nix`, `codeman.nix`; pegasus — `media-sync.nix`.
 
 ### Media Configuration Variables (`modules/media/config.nix`)

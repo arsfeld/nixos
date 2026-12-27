@@ -1,0 +1,16 @@
+/dev/sdb3, ID: 3
+   Device size:          493855514112
+   Device slack:               3584
+   Data,RAID1:           453119049728
+   Metadata,RAID1:       15032385536
+   System,RAID1:           33554432
+   Unallocated:          25670520832
+
+/dev/sda3, ID: 4
+   Device size:          493855514112
+   Device slack:               3584
+   Data,RAID1:           453119049728
+   Metadata,RAID1:       15032385536
+   System,RAID1:           33554432
+   Unallocated:          25670520832
+
