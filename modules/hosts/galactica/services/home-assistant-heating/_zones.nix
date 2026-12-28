@@ -7,6 +7,8 @@
 #                reached *by* `from`: zones with a `rate` pre-heat toward the
 #                next warmer window.
 #   boost        a one-click input_boolean (cleared at midnight) and its °C
+#   away         °C while input_boolean.heating_away is on, whatever the
+#                schedule or boost say; 15 unless set here
 #   rate         warm-up rate in °C/h: the input_number `helper` (learned by
 #                the zone of that name), a `seed` until one is learned, and
 #                `maxLead`, the most minutes a pre-heat may start early
@@ -77,11 +79,12 @@
   };
   # Its door to the office stays open, so at the office's own temperature its
   # baseboard heated the office too and never stopped (2026-11-26). It is held
-  # 2 below the office at every step: window, base and boost.
+  # 2 below the office at every step: window, base, boost and away.
   # test_heating.py checks that across the week.
   bathroom_downstairs = {
     temperature = "sensor.bathroom_downstairs_temperature";
     base = 14;
+    away = 13;
     weekday = [["08:30" "24:00" 18]];
     weekend = [["08:00" "22:00" 18]];
     boost = {
