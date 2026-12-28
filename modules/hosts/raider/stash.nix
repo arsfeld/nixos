@@ -52,8 +52,8 @@
       communityScripts = pkgs.fetchFromGitHub {
         owner = "stashapp";
         repo = "CommunityScripts";
-        rev = "eff9999aa884f030701f70dee36711603bab8b6d";
-        hash = "sha256-Bx4C1Ms5ziQAQTvdhgvIM4ZlBS3IqWNiJK0VEypKxEA=";
+        rev = "730e7f0bb63dbe54967ca964c6f8a0c4248bf444";
+        hash = "sha256-KbcGg+nxotM0Z5wK0eThijEcoASF97uYNphYNNKNPr8=";
         sparseCheckout = ["plugins"];
       };
 
