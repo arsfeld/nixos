@@ -1,3 +1,4 @@
+import { HttpError } from './api';
 import type { Route } from './route';
 import type { Conversation, ConversationSummary, PickData, PickedTopic, SceneCardData } from './types';
 
@@ -44,3 +45,17 @@ export function openTarget(currentId: number | null, routeId: number | null): 'c
   if (routeId === null) return 'clear';
   return currentId === routeId ? 'keep' : 'fetch';
 }
+
+/**
+ * A gateway gave up waiting while the turn runs on in the server: Cloudflare answers 524
+ * after about 100 s, and a turn that searches a lot takes longer.
+ */
+export const wasCut = (e: unknown): boolean => e instanceof HttpError && (e.status === 524 || e.status === 504);
+
+/** The conversation a cut request belongs to: the one it was sent to, else the new one. */
+export function cutTarget(sentTo: number | null, known: number[], now: ConversationSummary[]): number | null {
+  return sentTo ?? now.find((c) => c.kind === 'chat' && !known.includes(c.id))?.id ?? null;
+}
+
+/** The running turn has stored its reply or its error. */
+export const turnEnded = (c: Conversation): boolean => c.turns.at(-1)?.role === 'assistant';

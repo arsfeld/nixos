@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Latest } from './latest';
-import { resolvePick, lastFailed, upsertSummary, shouldNavigate, openTarget, pickNote } from './assistant';
+import { resolvePick, lastFailed, upsertSummary, shouldNavigate, openTarget, pickNote, wasCut, cutTarget, turnEnded } from './assistant';
+import { HttpError } from './api';
 import type { Conversation, PickedTopic } from './types';
 
 const topic = { id: 5, title: 'Alpha One', section: 'video' } as PickedTopic;
@@ -79,5 +80,25 @@ describe('pickNote', () => {
     expect(pickNote({ ...topic, expired: true })).toBe('Search result expired, search again');
     expect(pickNote({ ...topic, expired: false })).toBeNull();
     expect(pickNote(topic)).toBeNull();
+  });
+});
+
+describe('a request a gateway cut', () => {
+  const chat = (id: number) => ({ id, title: 't', kind: 'chat' as const, updatedAt: 1 });
+  it('is told from plab\'s own errors', () => {
+    expect(wasCut(new HttpError('HTTP 524', 524))).toBe(true);
+    expect(wasCut(new HttpError('a reply is already being written', 409))).toBe(false);
+    expect(wasCut(new Error('plab not reachable'))).toBe(false);
+  });
+  it('belongs to the conversation it was sent to, else to the new chat', () => {
+    expect(cutTarget(3, [3], [])).toBe(3);
+    expect(cutTarget(null, [1, 2], [{ ...chat(5), kind: 'recommend' }, chat(4), chat(2)])).toBe(4);
+    expect(cutTarget(null, [1, 2], [chat(2), chat(1)])).toBeNull();
+  });
+  it('is over once the last turn is a reply or an error', () => {
+    const user = { seq: 9, role: 'user' as const, text: 'x', picks: [], error: null };
+    expect(turnEnded({ ...conv, turns: [user] })).toBe(false);
+    expect(turnEnded({ ...conv, turns: [user, { ...user, role: 'assistant' }] })).toBe(true);
+    expect(turnEnded({ ...conv, turns: [user, { ...user, role: 'assistant', error: 'boom' }] })).toBe(true);
   });
 });

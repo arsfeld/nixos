@@ -6,13 +6,17 @@ import {
   postMessage,
   postRetry,
 } from './api';
-import { openTarget, shouldNavigate, upsertSummary } from './assistant';
+import { cutTarget, openTarget, shouldNavigate, turnEnded, upsertSummary, wasCut } from './assistant';
 import { Latest } from './latest';
 import { applyTopic } from './reducer';
 import { router } from './router.svelte';
 import type { Conversation, ConversationSummary, ServerEvent } from './types';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** How often, and for how long, to look for the reply of a request a gateway cut. */
+const POLL_MS = 5_000;
+const POLL_FOR_MS = 15 * 60_000;
 
 class AssistantStore {
   list = $state<ConversationSummary[]>([]);
@@ -21,13 +25,33 @@ class AssistantStore {
   private latest = new Latest<'open'>();
   error = $state<string | null>(null);
 
-  /** Whether the request succeeded. */
-  private async run(f: () => Promise<Conversation>): Promise<boolean> {
+  /** Wait for the reply the server is still writing; `cut` is thrown if none comes. */
+  private async awaitReply(sentTo: number | null, known: number[], cut: unknown): Promise<Conversation> {
+    const until = Date.now() + POLL_FOR_MS;
+    while (Date.now() < until) {
+      try {
+        const id = cutTarget(sentTo, known, sentTo === null ? await fetchConversations() : []);
+        const c = id === null ? null : await fetchConversation(id);
+        if (c && turnEnded(c)) return c;
+      } catch {
+        // One failed look is not the end of the turn.
+      }
+      await new Promise((done) => setTimeout(done, POLL_MS));
+    }
+    throw cut;
+  }
+
+  /** Send a turn to conversation `sentTo` (null: a new one). Whether it succeeded. */
+  private async run(sentTo: number | null, f: () => Promise<Conversation>): Promise<boolean> {
     this.busy = true;
     this.error = null;
     const start = $state.snapshot(router.route);
+    const known = this.list.map((c) => c.id);
     try {
-      const c = await f();
+      const c = await f().catch((e) => {
+        if (wasCut(e)) return this.awaitReply(sentTo, known, e);
+        throw e;
+      });
       this.list = upsertSummary(this.list, c);
       // The user may have opened something else while this ran: do not yank them back.
       if (shouldNavigate(start, router.route)) {
@@ -82,14 +106,14 @@ class AssistantStore {
     }
   }
 
-  newChat = (text: string) => this.run(() => postChat(text));
+  newChat = (text: string) => this.run(null, () => postChat(text));
   send = (text: string) => {
     const c = this.current;
-    return c ? this.run(() => postMessage(c.id, text)) : this.newChat(text);
+    return c ? this.run(c.id, () => postMessage(c.id, text)) : this.newChat(text);
   };
   retry = () => {
     const c = this.current;
-    return c ? this.run(() => postRetry(c.id)) : Promise.resolve(false);
+    return c ? this.run(c.id, () => postRetry(c.id)) : Promise.resolve(false);
   };
 
   async remove(id: number) {
