@@ -2,3 +2,4 @@
 - When blocked on the user or waiting on input, state it up front and repeat the full, self-contained instructions in the message — never assume the user can read the assistant's transcript or remembers earlier context. Confidence: 0.9
 - Prefers Rust as the implementation language for new code. Confidence: 0.85
 - On NixOS, prefers tools and binaries to be installed declaratively through Nix/home-manager modules rather than running upstream install scripts (e.g. `curl ... | sh`), which they consider unreliable on NixOS; expects other apps to be pointed at the Nix-profile binaries rather than stray manually-installed copies. Confidence: 0.9
+- On NixOS, dislikes package overrides/patches that force local builds from source when the upstream nixpkgs package would substitute from the binary cache — expects obsolete overrides to be dropped so deployments pull cached binaries instead of recompiling "for no reason". Confidence: 0.75
