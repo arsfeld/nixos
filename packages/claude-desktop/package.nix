@@ -17,11 +17,11 @@
 in
   stdenv.mkDerivation rec {
     pname = "claude-desktop";
-    version = "18.35363.2";
+    version = "20.3155.2";
 
     src = fetchurl {
       url = "https://downloads.claude.ai/claude-desktop/apt/stable/pool/main/c/claude-desktop/claude-desktop_${version}_amd64.deb";
-      sha256 = "sha256-Uk8SNfPVtJvNc1FWne91xXRBVdgdtPHC0FxC6U9A6kA=";
+      sha256 = "sha256-6ZmRvvOIW1AjfAq9ZSWdLFAfHU+GY478cIMg8OnbzdA=";
     };
 
     nativeBuildInputs = with pkgs; [
