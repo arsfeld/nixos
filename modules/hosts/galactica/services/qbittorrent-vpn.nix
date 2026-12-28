@@ -105,14 +105,23 @@
         # while tailscaled is still bootstrapping. wg-up's own retries (~77s) ran
         # out that way on 2026-10-02. So retry the whole unit; wg-down
         # (ExecStopPost) tears down any half-built state, so a retry starts clean.
-        # qbittorrent-nox BindsTo wg, but its start job has already failed with
-        # "dependency" by then, so wg pulls it back in when it comes up.
+        #
+        # RestartMode=direct keeps qbittorrent-nox waiting through the retries.
+        # Without it qBittorrent's start failed with "dependency", and because wg
+        # pulls qbittorrent-nox in, which requires wg, each retry ran at once
+        # instead of after RestartSec: five tries were gone in a second
+        # (2026-12-28). The limits stop the retries after about 10 minutes when
+        # the name does not resolve, so a deploy cannot hang on them.
         systemd.services.wg = {
-          after = ["nss-lookup.target"];
-          wants = ["nss-lookup.target" "qbittorrent-nox.service"];
+          after = ["nss-lookup.target" "network-online.target"];
+          wants = ["nss-lookup.target" "network-online.target" "qbittorrent-nox.service"];
+          startLimitIntervalSec = 3600;
+          startLimitBurst = 20;
           serviceConfig = {
             Restart = "on-failure";
+            RestartMode = "direct";
             RestartSec = "30s";
+            TimeoutStartSec = "120s";
           };
         };
 

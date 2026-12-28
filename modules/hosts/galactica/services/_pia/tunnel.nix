@@ -58,9 +58,20 @@ in {
         # back up against the server cached in wg0.conf, which PIA may have retired
         # since: pia-up then dies with "failed to reach '<ip>' after 5 attempts".
         partOf = [nsUnit] ++ targetPartOf;
+        # Retry a failed connect (no network yet at boot, PIA briefly down) for
+        # about 5 minutes. RestartMode=direct keeps the namespace waiting through
+        # the retries; without it the first failure fails the namespace and
+        # everything confined in it, and only pia-watchdog brings them back. The
+        # limits bound the wait, so a deploy cannot hang while PIA is down.
+        startLimitIntervalSec = 1800;
+        startLimitBurst = 20;
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
+          Restart = "on-failure";
+          RestartMode = "direct";
+          RestartSec = "15s";
+          TimeoutStartSec = "60s";
           ExecStart = "${pia} connect";
           StateDirectory = stateDirectory;
         };

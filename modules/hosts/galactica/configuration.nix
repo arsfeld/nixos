@@ -108,6 +108,10 @@
     services.earlyoom.enable = true;
 
     systemd.services.NetworkManager-wait-online.enable = false;
+    # Online means br0 has its IPv4 address. By default an IPv6 address was
+    # enough, so network-online.target was reached half a second before DHCP
+    # finished and the VPN units failed with "Network is unreachable" (2026-12-28).
+    systemd.network.wait-online.extraArgs = ["--interface=br0:routable" "--ipv4"];
 
     #boot.kernelParams = ["i915.enable_guc=3"];
 
