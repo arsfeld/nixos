@@ -3,11 +3,11 @@
 in
   stdenv.mkDerivation rec {
     pname = "anycubic-slicer-next";
-    version = "1.3.7171";
+    version = "2.0.0.7";
 
     src = fetchurl {
-      url = "https://cdn-universe-slicer.anycubic.com/prod/dists/noble/main/binary-amd64/AnycubicSlicerNext-${version}_20250928_162543-Ubuntu_24_04_2_LTS.deb";
-      sha256 = "a01fe863cc4efe8f943974782bfcb2d1d008ae3077ced065f63db893d71e1f92";
+      url = "https://cdn-universe-slicer.anycubic.com/prod/pool/main/a/anycubicslicernext/AnycubicSlicerNext_linux-v${version}-20261126040754.deb";
+      sha256 = "fd6c63718b6dc8aee080562f5697e47570fb6b36db1bd703620a7ddae69713a2";
     };
 
     nativeBuildInputs = with pkgs; [
@@ -76,8 +76,8 @@ in
             # Fix paths in desktop file if it exists
             if [ -f $out/share/applications/AnycubicSlicer.desktop ]; then
               substituteInPlace $out/share/applications/AnycubicSlicer.desktop \
-                --replace /usr/bin/AnycubicSlicerNext $out/bin/anycubic-slicer \
-                --replace /usr $out
+                --replace-fail "Exec=AnycubicSlicerNext" "Exec=$out/bin/anycubic-slicer" \
+                --replace-fail /usr $out
             fi
 
             # The binary uses /proc/self/exe to find resources relative to itself.

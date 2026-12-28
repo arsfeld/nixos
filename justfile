@@ -13,8 +13,9 @@ fmt:
 # Bump packages/ to their latest upstream release with nix-update and build
 # each one; a package that fails to update or build is reverted. With no
 # arguments, runs over every package that can be bumped unattended. Not in the
-# default list: anycubic-slicer (its .deb URL embeds a build timestamp and the
-# CDN has no apt index), home-assistant-eufy-sdk (bumped together with the
+# default list: anycubic-slicer (its .deb URL embeds a build timestamp; take it
+# from the CDN's apt index, prod/dists/noble/main/binary-amd64/Packages),
+# home-assistant-eufy-sdk (bumped together with the
 # bridge image in modules/hosts/galactica/services/eufy.nix), and
 # libfprint-goodix-521d (pinned to a commit on our own fork).
 update-packages *PKGS:
