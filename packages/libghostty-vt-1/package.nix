@@ -13,16 +13,16 @@
 in
   stdenv.mkDerivation (finalAttrs: {
     pname = "libghostty-vt";
-    version = "1.0.2";
+    version = "1.1.0";
 
     srcs = [
       (fetchurl {
         url = "https://release.files.ghostty.org/libghostty-vt/${finalAttrs.version}/libghostty-vt-${finalAttrs.version}.tar.gz";
-        hash = "sha256-Hcr6ijNX86a79PJpbmHeYRQAxUaVGHFnk9//018Aiz4=";
+        hash = "sha256-5rx/Epm1fHTGH7+NigXMECl00KhIcx2uVou3o2Lu5XA=";
       })
       (fetchurl {
         url = "https://release.files.ghostty.org/libghostty-vt/${finalAttrs.version}/libghostty-vt-${finalAttrs.version}-deps.tar.gz";
-        hash = "sha256-xWFW2+qC/fcfE78NcEzfQ5O2oEII1/lpHg1/YMf5yk0=";
+        hash = "sha256-pBZaOtFhk6B0Drd9GxN51Dz9kPQtQqib90ziF5TrWsg=";
       })
     ];
     sourceRoot = "libghostty-vt-${finalAttrs.version}";
