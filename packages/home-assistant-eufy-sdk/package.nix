@@ -8,13 +8,13 @@
 pkgs.buildHomeAssistantComponent rec {
   owner = "mega-yfue";
   domain = "eufy_sdk";
-  version = "0.8.0";
+  version = "0.9.1";
 
   src = pkgs.fetchFromGitHub {
     owner = "mega-yfue";
     repo = "ha-eufy-sdk";
     tag = version;
-    hash = "sha256-bAu5xmoK7DZIwetvJlplXlxuznxZxJyRdM6k6uIGEog=";
+    hash = "sha256-VPRN2yQDx8MK1DFT++S7xDaribPUnqGgeOY9li3gfsw=";
   };
 
   meta = {
