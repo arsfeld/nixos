@@ -5,7 +5,6 @@ import type {
   ConversationSummary,
   Daily,
   DiscoverRow,
-  Grab,
   GrabLogReply,
   Job,
   List,
@@ -62,7 +61,6 @@ async function sendJson<T>(url: string, method: string, body?: unknown): Promise
 
 export const fetchList = (section: Section) => getJson<List>(`/api/list?section=${section}`);
 export const fetchSearch = (q: string) => getJson<List>(`/api/search?q=${encodeURIComponent(q)}`);
-export const fetchGrabs = () => getJson<{ now: number; grabs: Grab[] }>('/api/grabs');
 export const fetchGrabLog = () => getJson<GrabLogReply>('/api/grabs/all');
 export const fetchJobs = () => getJson<{ now: number; jobs: Job[] }>('/api/jobs');
 export const fetchImages = (id: number) => getJson<{ images: string[] }>(`/api/images/${id}`);
@@ -121,9 +119,16 @@ export async function streamCall<T>(path: string, method = 'GET'): Promise<T> {
 const A = '/api/assistant';
 export const fetchConversations = () => getJson<ConversationSummary[]>(`${A}/conversations`);
 export const fetchConversation = (id: number) => getJson<Conversation>(`${A}/conversations/${id}`);
-export const postChat = (text: string) => sendJson<Conversation>(`${A}/conversations`, 'POST', { text });
-export const postMessage = (id: number, text: string) =>
-  sendJson<Conversation>(`${A}/conversations/${id}/messages`, 'POST', { text });
+/** A message: its words, the cards it is about, and the page it was written on. */
+export interface Message {
+  text: string;
+  refs: string[];
+  page: string | null;
+}
+/** These answer as soon as the message is stored, with `running` set: the reply follows. */
+export const postChat = (m: Message) => sendJson<Conversation>(`${A}/conversations`, 'POST', m);
+export const postMessage = (id: number, m: Message) =>
+  sendJson<Conversation>(`${A}/conversations/${id}/messages`, 'POST', m);
 export const postRetry = (id: number) => sendJson<Conversation>(`${A}/conversations/${id}/retry`, 'POST');
 export const deleteConversation = (id: number) => sendJson<void>(`${A}/conversations/${id}`, 'DELETE');
 export const fetchDaily = () => getJson<Daily>(`${A}/daily`);

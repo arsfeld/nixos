@@ -73,13 +73,6 @@ export interface List {
   error?: string | null;
 }
 
-export interface Grab {
-  studio: string | null;
-  title: string;
-  addedAt: number | null;
-  status: Status;
-}
-
 /** Why the grab job took a release (absent for grabs older than the record). */
 export interface GrabReason {
   query: string;
@@ -152,6 +145,7 @@ export type ServerEvent =
   | { type: 'listing'; section: Section }
   | { type: 'resync' }
   | { type: 'assistantDaily' }
+  | { type: 'assistantTurn'; id: number; running: boolean; steps: Step[] }
   | { type: 'watchlist'; ids: string[] }
   | { type: 'votes'; votes: Votes }
   | { type: 'deleted'; ids: string[] };
@@ -207,12 +201,37 @@ export interface PickData {
   reason: string;
 }
 
+export interface Source {
+  title: string;
+  url: string;
+}
+
+/** A tool call behind a reply. */
+export interface Step {
+  tool: string;
+  query: string | null;
+  done: boolean;
+  /** Results returned; null while it runs, and for a web search. */
+  count: number | null;
+  error: string | null;
+  /** The pages a web search read. */
+  sources: Source[];
+}
+
+/** A card a message is about: `s:<scene>` or `t:<release>`. */
+export interface Attached {
+  ref: string;
+  title: string;
+}
+
 export interface TurnData {
   seq: number;
   role: 'user' | 'assistant';
   text: string;
   picks: PickData[];
   error: string | null;
+  steps: Step[];
+  attached: Attached[];
 }
 
 export interface ConversationSummary {
@@ -233,6 +252,9 @@ export interface Conversation extends ConversationSummary {
   degraded: string[];
   /** Stash did not answer this read: watch picks could not be resolved. */
   scenesUnavailable: boolean;
+  /** A reply is being written; `steps` is what it has done so far. */
+  running: boolean;
+  steps: Step[];
   turns: TurnData[];
   topics: PickedTopic[];
   scenes: SceneCardData[];

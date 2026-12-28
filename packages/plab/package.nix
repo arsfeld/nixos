@@ -22,7 +22,7 @@
         ./ui/src
       ];
     };
-    npmDepsHash = "sha256-T294U8tSMP74/egPh2bDbenNPpipO3CER7AsyNLxkOE=";
+    npmDepsHash = "sha256-8gZh/Z6CLp/giz+vg+yUk/KySryenyo2ZhviSoJ0RNE=";
     # svelte-check and vitest gate the build, as cargo test gates plab's.
     doCheck = true;
     checkPhase = ''

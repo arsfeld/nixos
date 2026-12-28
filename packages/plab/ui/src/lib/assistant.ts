@@ -1,6 +1,5 @@
-import { HttpError } from './api';
-import type { Route } from './route';
-import type { Conversation, ConversationSummary, PickData, PickedTopic, SceneCardData } from './types';
+import type { Filters } from './filters';
+import type { Attached, Conversation, ConversationSummary, PickData, PickedTopic, SceneCardData } from './types';
 
 export type Resolved =
   | { kind: 'topic'; topic: PickedTopic; pick: PickData }
@@ -24,6 +23,7 @@ export function pickNote(t: PickedTopic): string | null {
 
 /** The last turn needs a Retry: it is an error, or a user turn that never got a reply. */
 export function lastFailed(c: Conversation): boolean {
+  if (c.running) return false;
   const last = c.turns.at(-1);
   return last != null && (last.error != null || last.role === 'user');
 }
@@ -33,29 +33,21 @@ export function upsertSummary(list: ConversationSummary[], c: Conversation): Con
   return [s, ...list.filter((x) => x.id !== c.id)];
 }
 
-const sameRoute = (a: Route, b: Route) => a.view === b.view && (a.view !== 'assistant' || (b.view === 'assistant' && a.id === b.id));
-
-/** A finished request may navigate or show its result only if the user is still where it started. */
-export function shouldNavigate(start: Route, now: Route): boolean {
-  return sameRoute(start, now);
+/** What `open(id)` must do given the conversation on screen. */
+export function openTarget(currentId: number | null, id: number | null): 'clear' | 'keep' | 'fetch' {
+  if (id === null) return 'clear';
+  return currentId === id ? 'keep' : 'fetch';
 }
 
-/** What `open(routeId)` must do given the conversation on screen. */
-export function openTarget(currentId: number | null, routeId: number | null): 'clear' | 'keep' | 'fetch' {
-  if (routeId === null) return 'clear';
-  return currentId === routeId ? 'keep' : 'fetch';
+/** Attach a card once, up to what the server takes; a full list keeps what it has. */
+export const MAX_ATTACHED = 8;
+export function attach(list: Attached[], a: Attached): Attached[] {
+  return list.length >= MAX_ATTACHED || list.some((x) => x.ref === a.ref) ? list : [...list, a];
 }
 
-/**
- * A gateway gave up waiting while the turn runs on in the server: Cloudflare answers 524
- * after about 100 s, and a turn that searches a lot takes longer.
- */
-export const wasCut = (e: unknown): boolean => e instanceof HttpError && (e.status === 524 || e.status === 504);
-
-/** The conversation a cut request belongs to: the one it was sent to, else the new one. */
-export function cutTarget(sentTo: number | null, known: number[], now: ConversationSummary[]): number | null {
-  return sentTo ?? now.find((c) => c.kind === 'chat' && !known.includes(c.id))?.id ?? null;
+/** The page and the filters on it, as the assistant is told them. */
+export function pageContext(page: string, f: Filters | null): string {
+  if (!f) return page;
+  const on = [f.f, f.cat, f.studio, f.q, f.prod, ...f.tags].filter(Boolean);
+  return on.length ? `${page}, filtered by ${on.join(', ')}` : page;
 }
-
-/** The running turn has stored its reply or its error. */
-export const turnEnded = (c: Conversation): boolean => c.turns.at(-1)?.role === 'assistant';

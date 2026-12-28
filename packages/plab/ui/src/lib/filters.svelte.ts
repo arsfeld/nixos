@@ -46,6 +46,11 @@ export class FilterState {
     if (t && !this.st.tags.includes(t)) this.st.tags.push(t);
   }
 
+  /** Turn everything off, the view's defaults included. */
+  showAll() {
+    this.st = empty();
+  }
+
   clear() {
     this.st = this.defaults();
   }

@@ -1146,6 +1146,19 @@ async fn daily_done(fx: &Fx) -> Value {
     j
 }
 
+/// Post a chat message and wait for its reply: the conversation once its turn has ended.
+async fn say(fx: &Fx, path: &str, body: Value) -> Value {
+    let mut rx = fx.state.events.subscribe();
+    let r = fx.post_json(path, body).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let j = r.json();
+    while !matches!(
+        rx.recv().await.unwrap(),
+        Event::AssistantTurn { running: false, .. }
+    ) {}
+    conversation(fx, j["id"].as_i64().unwrap()).await
+}
+
 #[tokio::test]
 async fn assistant_off_without_a_key() {
     let fx = Fx::new();
@@ -1206,7 +1219,8 @@ async fn the_daily_resolves_picks_and_drops_unknown_refs() {
     let list = fx.get("/api/assistant/conversations").await.json();
     assert_eq!(list.as_array().unwrap().len(), 0);
     let id = j["id"].as_i64().unwrap();
-    fx.post_json(
+    say(
+        &fx,
         &format!("/api/assistant/conversations/{id}/messages"),
         json!({"text": "why?"}),
     )
@@ -1351,22 +1365,22 @@ async fn chat_messages_get_and_delete() {
         .mount(&server)
         .await;
     let fx = assistant_fx(&server).await;
-    let r = fx
-        .post_json(
-            "/api/assistant/conversations",
-            json!({"text": "something short"}),
-        )
-        .await;
-    assert_eq!(r.status, 200, "{}", r.text());
-    let id = r.json()["id"].as_i64().unwrap();
-    assert_eq!(r.json()["title"], "something short");
-    let r = fx
-        .post_json(
-            &format!("/api/assistant/conversations/{id}/messages"),
-            json!({"text": "more"}),
-        )
-        .await;
-    assert_eq!(r.json()["turns"].as_array().unwrap().len(), 4);
+    let j = say(
+        &fx,
+        "/api/assistant/conversations",
+        json!({"text": "something short"}),
+    )
+    .await;
+    let id = j["id"].as_i64().unwrap();
+    assert_eq!(j["title"], "something short");
+    assert_eq!(j["running"], false);
+    let j = say(
+        &fx,
+        &format!("/api/assistant/conversations/{id}/messages"),
+        json!({"text": "more"}),
+    )
+    .await;
+    assert_eq!(j["turns"].as_array().unwrap().len(), 4);
     assert_eq!(
         fx.get(&format!("/api/assistant/conversations/{id}"))
             .await
@@ -1385,6 +1399,73 @@ async fn chat_messages_get_and_delete() {
             .status,
         404
     );
+}
+
+#[tokio::test]
+async fn a_message_answers_before_its_reply_is_written() {
+    let server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::path(crate::llm::CHAT_PATH))
+        .respond_with(answer(json!([])).set_delay(std::time::Duration::from_secs(30)))
+        .mount(&server)
+        .await;
+    let fx = assistant_fx(&server).await;
+    let r = fx
+        .post_json("/api/assistant/conversations", json!({"text": "hi"}))
+        .await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let j = r.json();
+    assert_eq!(j["running"], true);
+    assert_eq!(j["turns"].as_array().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn attached_cards_are_looked_up_and_can_be_picked() {
+    let server = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::path(crate::llm::CHAT_PATH))
+        .respond_with(answer(
+            json!([{"ref": "t:5", "action": "download", "reason": "r"}]),
+        ))
+        .mount(&server)
+        .await;
+    let fx = assistant_fx(&server).await;
+    // On a list the assistant does not advise from: only the attachment makes it pickable.
+    fx.state
+        .db
+        .save_listing(
+            Section::Games,
+            &[listed(row(5, "Alpha One"), &[COVER])],
+            &[],
+            now(),
+        )
+        .unwrap();
+    let j = say(
+        &fx,
+        "/api/assistant/conversations",
+        json!({"text": "worth it?", "refs": ["t:5", "s:4"], "page": "Browse"}),
+    )
+    .await;
+    assert_eq!(
+        j["turns"][0]["attached"],
+        json!([{"ref": "t:5", "title": "Alpha One"}, {"ref": "s:4", "title": "Alpha"}])
+    );
+    assert_eq!(j["turns"][0]["text"], "worth it?");
+    assert_eq!(j["turns"][1]["picks"][0]["ref"], "t:5");
+    assert_eq!(j["topics"][0]["title"], "Alpha One");
+
+    let gone = json!({"text": "x", "refs": ["t:999"]});
+    let r = fx.post_json("/api/assistant/conversations", gone).await;
+    assert_eq!(r.status, 422);
+    let many: Vec<String> = (0..9).map(|i| format!("t:{i}")).collect();
+    let r = fx
+        .post_json(
+            "/api/assistant/conversations",
+            json!({"text": "x", "refs": many}),
+        )
+        .await;
+    assert_eq!(r.status, 400);
+    // Neither refusal left a conversation behind.
+    let list = fx.get("/api/assistant/conversations").await.json();
+    assert_eq!(list.as_array().unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -1459,14 +1540,19 @@ async fn chat_search_pick_renders_card() {
         json!([{"ref": "t:5", "action": "download", "reason": "r"}]),
     )
     .await;
-    let r = fx
-        .post_json(
-            "/api/assistant/conversations",
-            json!({"text": "find alpha"}),
-        )
-        .await;
-    assert_eq!(r.status, 200, "{}", r.text());
-    let j = r.json();
+    let j = say(
+        &fx,
+        "/api/assistant/conversations",
+        json!({"text": "find alpha"}),
+    )
+    .await;
+    // What the reply did comes with it, read back from the stored round.
+    let step = &j["turns"][1]["steps"][0];
+    assert_eq!(step["tool"], "search_releases");
+    assert_eq!(
+        (&step["query"], &step["done"]),
+        (&json!("alpha"), &json!(true))
+    );
     assert_eq!(fx.state.tracker.searches.lock().unwrap()[0].0, "alpha");
     assert_eq!(j["topics"][0]["id"], 5, "{j}");
     assert_eq!(j["topics"][0]["expired"], false);

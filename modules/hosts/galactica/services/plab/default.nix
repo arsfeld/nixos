@@ -8,7 +8,10 @@
 # Provenance (which download a scene came from, its status on the page, tracker covers):
 # docs/superpowers/specs/2026-11-02-plab-provenance-identify-design.md
 # The page is a Svelte app (packages/plab/ui, built as plab.ui) over plab's JSON API and
-# its SSE stream (/api/events); the jobs monitor is its Jobs tab.
+# its SSE stream (/api/events). Its pages: For you, Browse (Tracker, Indexers, Albums, Games,
+# search), Library (watchlist, played, liked, disliked), Activity (Jobs, Grabs, Auto-tag) and
+# Assistant; the older one-word URLs still lead there. `npm run mock` in ui/ shows it on
+# made-up data, no backend needed.
 # Design: docs/superpowers/specs/2026-11-02-plab-svelte-app-design.md
 # Earlier designs: 2026-10-09-plab-design.md, 2026-09-27-stash-llm-identify-design.md,
 # 2026-10-24-vault-grab-design.md (behaviour unchanged by the port).
@@ -34,12 +37,15 @@
 # Assistant: For you (`/`, the landing page) shows today's picks, made lazily: the first
 # visit of a local day starts one generation on the server (deduped across tabs; an
 # assistantDaily SSE event swaps it in) while the last good picks stay on screen. A failed
-# day is not retried until tomorrow or Refresh. Nothing is scheduled. The Assistant tab is
-# chat and history; a daily joins the history once followed up, and unread dailies are
+# day is not retried until tomorrow or Refresh. Nothing is scheduled. The assistant is a
+# page (chat and history) and a panel beside every other page, where a card can be attached
+# to a question. A question is answered on a background task: the POST returns at once, the
+# steps and the end arrive as assistantTurn events, and a reload finds the turn still running.
+# A daily joins the history once followed up, and unread dailies are
 # pruned after 30 days. Picks come from a profile of recent Stash plays plus plab's stream
 # log (stream_view), with read-only tools over OpenRouter, a web search (Exa, about 2c each) among them. Its system prompt is
 # `prompts.assistant` in plab-site (For you shows why without it), and
-# PLAB_ASSISTANT_MODEL defaults to the parse model. The Tracker list is at /tracker.
+# PLAB_ASSISTANT_MODEL defaults to the parse model.
 # Design: docs/superpowers/specs/2026-11-03-plab-assistant-design.md and
 # docs/superpowers/specs/2026-11-03-plab-daily-picks-design.md
 #

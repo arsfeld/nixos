@@ -40,6 +40,13 @@ pub enum Event {
     },
     /// A daily picks generation ended (picks or an error): refetch /api/assistant/daily.
     AssistantDaily,
+    /// A chat turn's progress: every step so far. `running` false: it has stored its reply
+    /// or its error, so refetch the conversation.
+    AssistantTurn {
+        id: i64,
+        running: bool,
+        steps: Vec<crate::assistant::steps::Step>,
+    },
     /// The client fell behind: refetch.
     Resync,
     /// The watchlist changed: every queued Stash scene id.

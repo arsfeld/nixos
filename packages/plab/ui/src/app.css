@@ -12,6 +12,60 @@
 /* Round frosted icon buttons laid over a picture (the scene card's actions). In the
    components layer so a utility on the button (its on-state tint) wins. */
 @layer components {
+  /* Every page's grid of cards. */
+  .card-grid {
+    @apply grid grid-cols-[repeat(auto-fill,minmax(min(17.5rem,100%),1fr))] gap-4;
+  }
+  /* A small label over a picture. */
+  .pic-chip {
+    @apply rounded-full bg-black/55 px-2 py-0.5 text-[0.68rem] font-medium text-white ring-1 ring-white/10 backdrop-blur-md;
+  }
+  .chip {
+    @apply inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium;
+  }
+  .chip-x {
+    @apply -mr-1 grid size-5 shrink-0 cursor-pointer place-items-center rounded-full opacity-60 hover:bg-white/10 hover:opacity-100;
+  }
+  /* The assistant's Markdown. */
+  .answer {
+    @apply flex min-w-0 flex-col gap-3 text-sm leading-6 break-words;
+  }
+  .answer :is(h4) {
+    @apply mt-1 font-semibold;
+  }
+  .answer a {
+    @apply text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary;
+  }
+  .answer :is(ul, ol) {
+    @apply flex flex-col gap-1.5 pl-5;
+  }
+  .answer ul {
+    @apply list-disc;
+  }
+  .answer ol {
+    @apply list-decimal;
+  }
+  .answer li::marker {
+    @apply text-base-content/40;
+  }
+  .answer code {
+    @apply rounded bg-base-300 px-1 py-0.5 text-[0.85em];
+  }
+  .answer pre {
+    @apply overflow-x-auto rounded-xl bg-base-300 p-3;
+  }
+  .answer pre code {
+    @apply bg-transparent p-0;
+  }
+  .answer blockquote {
+    @apply border-l-2 border-white/15 pl-3 text-base-content/70;
+  }
+  .answer hr {
+    @apply border-white/10;
+  }
+  .answer :is(th, td) {
+    @apply border-b border-white/10 py-1.5 pr-4 text-left align-top;
+  }
   .glass-btn {
     @apply grid size-8 cursor-pointer place-items-center rounded-full bg-black/45 text-white shadow-md ring-1 ring-white/15 backdrop-blur-md transition duration-200;
   }
@@ -37,4 +91,8 @@
 }
 .scene-actions.previewing:not(:hover) .glass-btn {
   @apply opacity-0;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
 }

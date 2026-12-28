@@ -4,16 +4,16 @@ import type { Conversation, Daily, DiscoverRow, PickedTopic, SceneCardData } fro
 
 const topic = { id: 5, title: 'Alpha One', section: 'video' } as PickedTopic;
 const conv: Conversation = {
-  id: 1, title: 't', kind: 'recommend', updatedAt: 2, now: 3, topicUrl: 'u', degraded: [], scenesUnavailable: false,
+  id: 1, title: 't', kind: 'recommend', updatedAt: 2, now: 3, topicUrl: 'u', degraded: [], scenesUnavailable: false, running: false, steps: [],
   turns: [
-    { seq: 1, role: 'user', text: 'ask', picks: [], error: null },
+    { seq: 1, role: 'user', text: 'ask', picks: [], error: null, steps: [], attached: [] },
     { seq: 2, role: 'assistant', text: 'Here.', picks: [
       { ref: 't:5', action: 'download', reason: 'r' },
       { ref: 's:4', action: 'watch', reason: 'w' },
       { ref: 't:9', action: 'stream', reason: 'gone' },
-    ], error: null },
-    { seq: 3, role: 'user', text: 'why?', picks: [], error: null },
-    { seq: 4, role: 'assistant', text: 'Because.', picks: [], error: null },
+    ], error: null, steps: [], attached: [] },
+    { seq: 3, role: 'user', text: 'why?', picks: [], error: null, steps: [], attached: [] },
+    { seq: 4, role: 'assistant', text: 'Because.', picks: [], error: null, steps: [], attached: [] },
   ],
   topics: [topic],
   scenes: [{ ref: 's:4', id: '4', title: 'S', studio: null, performers: [], screenshot: null, preview: null, date: null, duration: null, link: null, oCounter: 0, rating100: null, stream: null, transcode: null, directOk: false }],

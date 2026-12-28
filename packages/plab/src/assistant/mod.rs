@@ -5,10 +5,11 @@
 pub mod context;
 pub mod daily;
 pub mod search;
+pub mod steps;
 pub mod tools;
 pub mod websearch;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
@@ -17,6 +18,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use crate::db::Db;
+use crate::events::{Event, Events};
 use crate::llm::OpenRouter;
 use crate::stash::Stash;
 
@@ -139,8 +141,21 @@ fn title(kind: Kind, text: Option<&str>, now: i64) -> String {
     }
 }
 
-/// The stored message with plab's own keys removed: what the model is sent.
+/// What the user attached to a message, and the page they sent it from (`plab_context`).
+pub fn context_of(msg: &Value) -> Option<&Value> {
+    msg.get("plab_context").filter(|c| c.is_object())
+}
+
+/// The stored message as the model is sent it: plab's own keys removed, and a user
+/// message's context written after its text.
 fn wire(mut msg: Value) -> Value {
+    if let Some(c) = context_of(&msg) {
+        let text = msg.get("content").and_then(Value::as_str).unwrap_or("");
+        let content = format!(
+            "{text}\n\nCONTEXT (added by plab, not typed by the user: the page they are on, and the items \"this\" or \"these\" refer to, whose refs you may pick): {c}"
+        );
+        msg["content"] = json!(content);
+    }
     if let Some(o) = msg.as_object_mut() {
         o.retain(|k, _| !k.starts_with("plab_"));
     }
@@ -197,17 +212,50 @@ fn complete_rounds(msgs: Vec<Value>) -> Vec<Value> {
     out
 }
 
-pub struct TurnGuard<'a> {
-    busy: &'a Mutex<HashSet<i64>>,
+/// The conversations being answered, each with the steps its turn has taken so far.
+type Live = Arc<Mutex<HashMap<i64, Vec<steps::Step>>>>;
+
+/// Holds a conversation while a turn runs on it. Dropping it, however the turn ended (a
+/// panic included), frees the conversation and then says so, in that order, so a client
+/// refetching on the event sees the turn done.
+pub struct TurnGuard {
+    live: Live,
     id: i64,
+    /// Where progress is published; None holds the conversation silently.
+    events: Option<Events>,
 }
 
-impl Drop for TurnGuard<'_> {
+impl TurnGuard {
+    /// Change the turn's steps and publish them all: a client that missed an event is
+    /// right again at the next one.
+    fn steps<R>(&self, f: impl FnOnce(&mut Vec<steps::Step>) -> R) -> R {
+        let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        let v = live.entry(self.id).or_default();
+        let r = f(v);
+        if let Some(e) = &self.events {
+            e.publish(Event::AssistantTurn {
+                id: self.id,
+                running: true,
+                steps: v.clone(),
+            });
+        }
+        r
+    }
+}
+
+impl Drop for TurnGuard {
     fn drop(&mut self) {
-        self.busy
+        self.live
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(&self.id);
+        if let Some(e) = &self.events {
+            e.publish(Event::AssistantTurn {
+                id: self.id,
+                running: false,
+                steps: vec![],
+            });
+        }
     }
 }
 
@@ -230,7 +278,7 @@ pub struct Assistant {
     stash: Stash,
     model: String,
     prompt: String,
-    busy: Mutex<HashSet<i64>>,
+    live: Live,
     daily_running: AtomicBool,
     /// The local day a daily generation was last started: a backstop for when its failure
     /// could not be stored either, which would otherwise read as "not attempted today".
@@ -249,7 +297,7 @@ impl Assistant {
             stash,
             model,
             prompt,
-            busy: Mutex::new(HashSet::new()),
+            live: Live::default(),
             daily_running: AtomicBool::new(false),
             last_attempt: Mutex::new(None),
             hide: crate::filters::HideRule::default(),
@@ -289,15 +337,26 @@ impl Assistant {
         Ok(())
     }
 
-    pub fn lock(&self, conversation: i64) -> Result<TurnGuard<'_>, TurnError> {
-        let mut busy = self.busy.lock().unwrap_or_else(|e| e.into_inner());
-        if !busy.insert(conversation) {
+    pub fn lock(&self, conversation: i64) -> Result<TurnGuard, TurnError> {
+        let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        if live.contains_key(&conversation) {
             return Err(TurnError::Busy);
         }
+        live.insert(conversation, vec![]);
         Ok(TurnGuard {
-            busy: &self.busy,
+            live: Arc::clone(&self.live),
             id: conversation,
+            events: None,
         })
+    }
+
+    /// The steps of the turn running on a conversation; None when none is.
+    pub fn running(&self, conversation: i64) -> Option<Vec<steps::Step>> {
+        self.live
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&conversation)
+            .cloned()
     }
 
     /// A daily picks generation is running.
@@ -386,7 +445,22 @@ impl Assistant {
             .unwrap_or_default()
     }
 
+    /// Create a conversation and run its first turn to the end.
     pub async fn start(
+        &self,
+        db: &Db,
+        kind: Kind,
+        text: Option<&str>,
+        now: i64,
+    ) -> Result<i64, TurnError> {
+        let id = self.create(db, kind, text, now).await?;
+        self.turn(db, id, Some(text.unwrap_or(RECOMMEND_ASK)), now)
+            .await?;
+        Ok(id)
+    }
+
+    /// Create a conversation with its system message and no turn yet.
+    pub async fn create(
         &self,
         db: &Db,
         kind: Kind,
@@ -412,8 +486,6 @@ impl Assistant {
         let id = db.create_conversation(&title(kind, text, now), kind.as_str(), now)?;
         let system = json!({"role": "system", "content": content, "plab_degraded": ctx.degraded});
         db.append_message(id, "system", &system.to_string(), now)?;
-        self.turn(db, id, Some(text.unwrap_or(RECOMMEND_ASK)), now)
-            .await?;
         Ok(id)
     }
 
@@ -450,6 +522,7 @@ impl Assistant {
         Ok(complete_rounds(out))
     }
 
+    /// Run a turn to the end; `text` None retries the last one.
     pub async fn turn(
         &self,
         db: &Db,
@@ -457,15 +530,59 @@ impl Assistant {
         text: Option<&str>,
         now: i64,
     ) -> Result<(), TurnError> {
+        let guard = self.open(db, id, text, None, now)?;
+        self.answer(db, &guard, now).await
+    }
+
+    /// Store the user's message and answer it on a task of its own, publishing each step:
+    /// a turn takes from seconds to minutes, longer than Cloudflare holds a request.
+    pub fn launch(
+        self: &Arc<Self>,
+        db: &Db,
+        events: &Events,
+        id: i64,
+        text: Option<&str>,
+        context: Option<Value>,
+        now: i64,
+    ) -> Result<(), TurnError> {
+        let mut guard = self.open(db, id, text, context, now)?;
+        guard.events = Some(events.clone());
+        let (a, db) = (Arc::clone(self), db.clone());
+        tokio::spawn(async move {
+            if let Err(e) = a.answer(&db, &guard, now).await {
+                // Best effort: without it the app offers Retry, for want of any reply.
+                if let Err(e) = a.fail(&db, id, &e.to_string(), now) {
+                    tracing::warn!(job = "assistant", "conversation {id}: {e}");
+                }
+            }
+        });
+        Ok(())
+    }
+
+    /// Take the conversation and store the turn's user message, or for a retry (`text`
+    /// None) drop what the last turn left after its own.
+    fn open(
+        &self,
+        db: &Db,
+        id: i64,
+        text: Option<&str>,
+        context: Option<Value>,
+        now: i64,
+    ) -> Result<TurnGuard, TurnError> {
         self.ready()?;
-        let _guard = self.lock(id)?;
+        let guard = self.lock(id)?;
         if db.conversation(id)?.is_none() {
             return Err(TurnError::NotFound);
         }
         match text {
-            Some(t) => self.store(db, id, &json!({"role": "user", "content": t}), now)?,
+            Some(t) => {
+                let mut msg = json!({"role": "user", "content": t});
+                if let Some(c) = context {
+                    msg["plab_context"] = c;
+                }
+                self.store(db, id, &msg, now)?;
+            }
             None => {
-                // Retry: drop what the failed turn left after its user message.
                 let msgs = db.messages(id)?;
                 let Some(user) = msgs.iter().rev().find(|m| {
                     m.role == "user"
@@ -476,6 +593,12 @@ impl Assistant {
                 db.delete_messages_from(id, user.seq + 1)?;
             }
         }
+        Ok(guard)
+    }
+
+    /// The model's rounds, from the stored user message to a stored answer or error.
+    async fn answer(&self, db: &Db, guard: &TurnGuard, now: i64) -> Result<(), TurnError> {
+        let id = guard.id;
         let noise = self.noise();
         let mut reasked = false;
         let mut rounds = 0;
@@ -516,10 +639,18 @@ impl Assistant {
                 // stored half-way is a history the provider rejects from then on.
                 let mut round = vec![("assistant", msg.to_string())];
                 // Together, not in turn: a release or web search takes many seconds.
-                let results = futures::future::join_all(
-                    calls.iter().map(|c| self.run_tool(db, &noise, c, now)),
-                )
-                .await;
+                let first = guard.steps(|v| {
+                    v.extend(calls.iter().map(steps::Step::started));
+                    v.len() - calls.len()
+                });
+                let noise = &noise;
+                let results =
+                    futures::future::join_all(calls.iter().enumerate().map(|(i, c)| async move {
+                        let result = self.run_tool(db, noise, c, now).await;
+                        guard.steps(|v| v[first + i].finish(&result));
+                        result
+                    }))
+                    .await;
                 for (c, result) in calls.iter().zip(results) {
                     let call_id = c.get("id").cloned().unwrap_or(Value::Null);
                     round.push((
@@ -1016,6 +1147,50 @@ mod tests {
             .unwrap();
         let result = serde_json::from_str(&tool_result(&db, id)).unwrap();
         (server, result, last(&db, id))
+    }
+
+    #[tokio::test]
+    async fn a_launched_turn_publishes_its_steps_then_its_end() {
+        let (server, a, db) = fixture().await;
+        Mock::given(path(crate::llm::CHAT_PATH))
+            .respond_with(tool_call("search_lists", r#"{"q":"alpha"}"#))
+            .up_to_n_times(1)
+            .mount(&server)
+            .await;
+        Mock::given(path(crate::llm::CHAT_PATH))
+            .respond_with(final_reply("ok", json!([])))
+            .mount(&server)
+            .await;
+        let a = Arc::new(a);
+        let events = Events::default();
+        let mut rx = events.subscribe();
+        let id = a.create(&db, Kind::Chat, Some("hi"), 0).await.unwrap();
+        let context = json!({"page": "Library", "attached": [{"ref": "s:4", "title": "Alpha"}]});
+        a.launch(&db, &events, id, Some("hi"), Some(context), 0)
+            .unwrap();
+        // It is held at once, before the task has run.
+        assert!(a.running(id).is_some());
+        assert!(matches!(a.lock(id), Err(TurnError::Busy)));
+        let mut seen = vec![];
+        loop {
+            let Event::AssistantTurn { running, steps, .. } = rx.recv().await.unwrap() else {
+                continue;
+            };
+            if !running {
+                break;
+            }
+            seen.push(steps);
+        }
+        assert_eq!(seen.len(), 2);
+        assert_eq!((seen[0][0].done, seen[1][0].done), (false, true));
+        assert_eq!(seen[1][0].query.as_deref(), Some("alpha"));
+        assert_eq!(seen[1][0].count, Some(0));
+        assert!(a.running(id).is_none());
+        assert_eq!(error_of(&last(&db, id)), None);
+        // The model reads the context after the user's words; plab's key never leaves.
+        let bodies = sent(&server).await;
+        assert!(bodies[0].contains("CONTEXT (added by plab") && bodies[0].contains("s:4"));
+        assert!(!bodies[0].contains("plab_context"));
     }
 
     #[tokio::test]
