@@ -58,9 +58,19 @@ in {
         # back up against the server cached in wg0.conf, which PIA may have retired
         # since: pia-up then dies with "failed to reach '<ip>' after 5 attempts".
         partOf = [nsUnit] ++ targetPartOf;
+        # network-online.target is reached before the network is usable (galactica
+        # disables NetworkManager-wait-online), so at boot the first try can fail
+        # with "Network is unreachable" (2026-12-28). Retry for about 5 minutes.
+        # RestartMode=direct keeps the namespace waiting through the retries
+        # instead of failing it, and everything confined in it, on the first one.
+        startLimitIntervalSec = 900;
+        startLimitBurst = 20;
         serviceConfig = {
           Type = "oneshot";
           RemainAfterExit = true;
+          Restart = "on-failure";
+          RestartMode = "direct";
+          RestartSec = "15s";
           ExecStart = "${pia} connect";
           StateDirectory = stateDirectory;
         };
