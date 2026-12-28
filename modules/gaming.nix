@@ -251,7 +251,19 @@
               # `linuxPackages_cachyos` (cachyos-lto) is EEVDF. BORE is compiled on
               # and enabled by default; verify after deploy with
               # `cat /proc/sys/kernel/sched_bore`.
-              kernelPackages = lib.mkOverride 990 pkgs.linuxPackages_cachyos-bore;
+              kernelPackages = lib.mkOverride 990 (pkgs.linuxPackages_cachyos-bore.extend (_: prev: {
+                # nixpkgs' xone 0.5.8 does not build on Linux 7.4 (it calls
+                # snd_card_free_on_error, now gone). Remove once nixpkgs has 0.6.2 or later.
+                xone = prev.xone.overrideAttrs (finalAttrs: _: {
+                  version = "0.6.2";
+                  src = pkgs.fetchFromGitHub {
+                    owner = "dlundqvist";
+                    repo = "xone";
+                    tag = "v${finalAttrs.version}";
+                    hash = "sha256-rBGXDXx3PkuN+qSsl/oWJrqsdaUtoxowxe4OB6w3hFw=";
+                  };
+                });
+              }));
 
               kernelParams =
                 [
