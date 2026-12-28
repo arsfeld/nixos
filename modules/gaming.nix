@@ -611,6 +611,26 @@
               # (blackbird) and skips Intel hosts (raider) automatically.
               ++ lib.optional (config.constellation.gaming.cpuVendor == "amd") pkgs.ryzenadj;
 
+            # solaar's hid-parser caps flit_core below 4, which nixpkgs-unstable now ships. This
+            # is nixpkgs' own fix (#607160), so once the channel has it the derivation is the
+            # cached one again: delete the overlay then.
+            nixpkgs.overlays = [
+              (_: prev: {
+                pythonPackagesExtensions =
+                  prev.pythonPackagesExtensions
+                  ++ [
+                    (_: python-prev: {
+                      hid-parser = python-prev.hid-parser.overridePythonAttrs {
+                        postPatch = ''
+                          substituteInPlace pyproject.toml \
+                            --replace-fail "'flit_core >=3.2,<4'" "'flit_core'"
+                        '';
+                      };
+                    })
+                  ];
+              })
+            ];
+
             # Hardware support
             hardware = {
               # Controller support
