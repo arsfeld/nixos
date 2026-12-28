@@ -449,10 +449,14 @@
                   for_each = "{{ pairs }}";
                   sequence = [
                     {
+                      # A changed target is always sent. Hilo reports a new
+                      # setpoint seconds after the command, so comparing against
+                      # it skipped the last of a quick on/off/on of away mode and
+                      # left the house on its schedule (2026-12-28).
                       "if" = [
                         {
                           condition = "template";
-                          value_template = "{{ states(repeat.item[0]) not in ['unavailable', 'unknown'] and repeat.item[1] is is_number and state_attr(repeat.item[0], 'temperature') | float(0) != repeat.item[1] | float }}";
+                          value_template = "{{ states(repeat.item[0]) not in ['unavailable', 'unknown'] and repeat.item[1] is is_number and (trigger.id == 'change' or state_attr(repeat.item[0], 'temperature') | float(0) != repeat.item[1] | float) }}";
                         }
                       ];
                       "then" = [
@@ -485,6 +489,7 @@
                 trigger = "state";
                 entity_id = tpl.awayEntity;
                 to = ["on" "off"];
+                id = "away";
               }
               {
                 trigger = "state";
@@ -512,11 +517,13 @@
             variables.want = "{{ 'off' if ${tpl.awayOn} else 'on' }}";
             actions = [
               {
+                # Away mode changing always sends once: the heater's reported
+                # state lags a command, as the baseboards' setpoints do.
                 repeat = {
                   while = [
                     {
                       condition = "template";
-                      value_template = "{{ repeat.index <= 5 and states('${waterHeater}') in ['on', 'off'] and states('${waterHeater}') != want }}";
+                      value_template = "{{ repeat.index <= 5 and states('${waterHeater}') in ['on', 'off'] and (states('${waterHeater}') != want or (trigger.id == 'away' and repeat.index == 1)) }}";
                     }
                   ];
                   sequence = [

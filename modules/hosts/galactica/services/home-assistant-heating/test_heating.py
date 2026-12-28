@@ -343,10 +343,10 @@ class WaterHeater(unittest.TestCase):
         hass = Hass(at(MONDAY, "12:00"), {"input_boolean.heating_away": away})
         return render_variables(hass, self.ALIAS, {})["want"]
 
-    def sends(self, heater, want, index=1):
+    def sends(self, heater, want, index=1, trigger_id="0"):
         loop = automation(self.ALIAS)["actions"][0]["repeat"]
         hass = Hass(at(MONDAY, "12:00"), {"switch.water_heater": heater})
-        return hass.render(loop["while"][0]["value_template"], repeat=SimpleNamespace(index=index), want=want)
+        return hass.render(loop["while"][0]["value_template"], repeat=SimpleNamespace(index=index), want=want, trigger={"id": trigger_id})
 
     def test_off_only_while_away(self):
         self.assertEqual([self.want(s) for s in ("on", "off", "unknown")], ["off", "on", "on"])
@@ -357,6 +357,13 @@ class WaterHeater(unittest.TestCase):
         self.assertFalse(self.sends("off", "on", index=6))
         self.assertFalse(self.sends("off", "off"))
         self.assertFalse(self.sends("unavailable", "on"))
+
+    def test_away_change_sends_whatever_the_heater_reports(self):
+        self.assertTrue(self.sends("off", "off", trigger_id="away"))
+        self.assertFalse(self.sends("off", "off", index=2, trigger_id="away"))
+        self.assertFalse(self.sends("unavailable", "off", trigger_id="away"))
+        away = [t for t in automation(self.ALIAS)["triggers"] if t.get("id") == "away"]
+        self.assertEqual([t["entity_id"] for t in away], ["input_boolean.heating_away"])
 
     def test_action_follows_want(self):
         step = automation(self.ALIAS)["actions"][0]["repeat"]["sequence"][0]
@@ -438,6 +445,25 @@ class Baseboards(unittest.TestCase):
         devices = [d for d, _ in pairs]
         self.assertEqual(len(devices), len(set(devices)))
         self.assertEqual(set(devices), ALL_BASEBOARDS)
+
+    def sends(self, trigger_id, wanted, reported, state="heat"):
+        step = automation(self.ALIAS)["actions"][0]["repeat"]["sequence"][0]
+        hass = Hass(at(MONDAY, "15:04"), {"climate.office": (state, {"temperature": reported})})
+        # `repeat` is a dict in HA; Jinja's `.item` reads either.
+        repeat = SimpleNamespace(item=["climate.office", wanted])
+        return hass.render(step["if"][0]["value_template"], repeat=repeat, trigger={"id": trigger_id})
+
+    def test_a_changed_target_is_sent_whatever_the_baseboard_reports(self):
+        # 2026-12-28: away on, off, on within 30 s. Hilo still reported the
+        # first 15 when the last one came, so nothing was sent.
+        self.assertTrue(self.sends("change", "15", 15.0))
+        self.assertFalse(self.sends("change", "15", 15.0, state="unavailable"))
+        self.assertFalse(self.sends("change", "unknown", 15.0))
+
+    def test_reasserting_skips_a_baseboard_already_there(self):
+        for trigger_id in ("all", "back"):
+            self.assertFalse(self.sends(trigger_id, "15", 15.0))
+            self.assertTrue(self.sends(trigger_id, "15", 20.0))
 
     def test_ignores_attribute_only_changes(self):
         condition = automation(self.ALIAS)["conditions"][1]["value_template"]
