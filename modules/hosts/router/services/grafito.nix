@@ -7,11 +7,11 @@
   }: let
     grafito = pkgs.stdenv.mkDerivation rec {
       pname = "grafito";
-      version = "0.10.2";
+      version = "1.7.0";
 
       src = pkgs.fetchurl {
         url = "https://github.com/ralsina/grafito/releases/download/v${version}/grafito-static-linux-amd64";
-        sha256 = "0pgaw472471pyw9cgxapbcz4vjgs1i7ns4rifmxsrrs9fcj5dw24";
+        hash = "sha256-ryXVr9hmhRZ9Kz2cwEkRygLFTTOtcKxzeNjwTidFTF4=";
       };
 
       dontUnpack = true;
