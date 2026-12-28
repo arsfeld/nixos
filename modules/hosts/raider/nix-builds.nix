@@ -1,9 +1,18 @@
 # Nix builds: aarch64 binfmt emulation kept off the builder list, cores per job, memory reservations.
-{
-  configurations.nixos.raider.module = {lib, ...}: {
+{inputs, ...}: {
+  configurations.nixos.raider.module = {
+    lib,
+    pkgs,
+    ...
+  }: {
     boot = {
       binfmt.emulatedSystems = ["aarch64-linux"];
       binfmt.preferStaticEmulators = true;
+      # The static emulator from stable nixpkgs, which is the same QEMU version
+      # and in cache.nixos.org. The unstable one does not build: its static
+      # GnuTLS refers to leancrypto, which the package forbids. Drop this once
+      # nixpkgs-unstable has fb1f6e382 ("gnutls: fix static build").
+      binfmt.registrations.aarch64-linux.interpreter = "${inputs.nixpkgs.legacyPackages.${pkgs.stdenv.hostPlatform.system}.pkgsStatic.qemu-user}/bin/qemu-aarch64";
     };
 
     # binfmt lets raider *run* aarch64 binaries, but NixOS also derives
