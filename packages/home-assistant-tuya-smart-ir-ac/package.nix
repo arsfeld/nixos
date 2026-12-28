@@ -6,13 +6,13 @@
 pkgs.buildHomeAssistantComponent rec {
   owner = "EnzoD86";
   domain = "tuya_smart_ir_ac";
-  version = "2026.9.0";
+  version = "2026.12.0";
 
   src = pkgs.fetchFromGitHub {
     owner = "EnzoD86";
     repo = "tuya-smart-ir-ac";
     tag = version;
-    hash = "sha256-vmlGWgWSv/lJm88uP0YMFUjx9Umm+XytkABqD4RirvY=";
+    hash = "sha256-mTtKJ8fiTHxjEQN0Hzw/OJlRYyXGC70hArZaCC5bXdA=";
   };
 
   # The vendored tuya_connector imports Crypto.Cipher, which the manifest
