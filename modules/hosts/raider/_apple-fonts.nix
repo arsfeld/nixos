@@ -53,12 +53,12 @@
 in {
   sf-pro = extract {
     name = "sf-pro";
-    src = dmg "SF-Pro" "sha256-CtitFyghLPSBIGyYseX4r+bo2XPhTRw30SXW5Uma1u0=";
+    src = dmg "SF-Pro" "sha256-W5FliCV8KIw7PISpE96NUmipbppqCYofjZFgQodGBcY=";
     pkgName = "SFProFontsPackage.pkg";
   };
   sf-compact = extract {
     name = "sf-compact";
-    src = dmg "SF-Compact" "sha256-vdUBRbrITmSDsmYSctPF5bSn6Yf8F9LK6kDxsVIXr3A=";
+    src = dmg "SF-Compact" "sha256-R2AE8EJpRIDKRlar5JNrJ1mOPVhCYViiCWGSeiIRutI=";
     pkgName = "SFCompactFontsPackage.pkg";
   };
   sf-mono-nerd = extract {
