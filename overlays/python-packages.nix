@@ -5,12 +5,12 @@ final: prev: {
       (python-final: python-prev: {
         mrml = python-final.buildPythonPackage rec {
           pname = "mrml";
-          version = "0.1.15";
+          version = "0.2.5";
           format = "pyproject";
 
           src = python-final.fetchPypi {
             inherit pname version;
-            sha256 = "sha256-XbYRkJ6tptG0LUYZQAF5UsHjpm9ys2graxDmn1BUz6A=";
+            sha256 = "sha256-iLbtSLUrLhnjwwZFL+D6OOf/Z8KvdYvolWyV/julqiA=";
           };
 
           nativeBuildInputs = with final; [
@@ -26,7 +26,7 @@ final: prev: {
           cargoDeps = final.rustPlatform.fetchCargoVendor {
             inherit src;
             name = "${pname}-${version}";
-            hash = "sha256-g2d6NRGrjNIdG5KLSeGUaZU8JsevxJo98i+pGU/HU0E=";
+            hash = "sha256-bvrdLooMabjwydYeEc11yN2dZvJsSCxtTPkAk3eRfuw=";
           };
 
           useFetchCargoVendor = true;

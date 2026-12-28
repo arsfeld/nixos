@@ -81,7 +81,7 @@ def send_notification_email(url, title):
         mjml_content = mjml_content.replace("{{title}}", title)
 
         # Render MJML to HTML
-        html_output = to_html(mjml_content)
+        html_output = to_html(mjml_content).content
 
         email_content = f"""Subject: {title} is Available!
 To: alex@rosenfeld.one
