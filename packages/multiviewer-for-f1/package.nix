@@ -33,15 +33,15 @@
   libxcb,
 }: let
   # Per-release download token from the release API; not derivable from the version.
-  token = "MT9RJ4UDEUWKClJTpoCwJiLc5qN5kisi";
+  token = "v9wKxr7E6vmh0_cGfWRCDT-Z0zO0G-yo";
 in
   stdenvNoCC.mkDerivation (finalAttrs: {
     pname = "multiviewer-for-f1";
-    version = "2.18.0";
+    version = "2.18.1";
 
     src = fetchurl {
       url = "https://releases.multiviewer.app/v/${finalAttrs.version}/1/${token}/multiviewer_${finalAttrs.version}_amd64.deb";
-      hash = "sha256-E8taLBIANpi7oVKBvpV84UQgw81/44LtgYTVIzCsjc8=";
+      hash = "sha256-G4hnjWO82ByI3hHQZ0zliHKNeAQsMrjYNe+FN1EFliY=";
     };
 
     nativeBuildInputs = [
