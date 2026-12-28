@@ -1,11 +1,12 @@
 //! The plab assistant: the daily picks on For you (made lazily, once per local day) and
-//! chat over OpenRouter, with read-only tools. Every conversation is stored (`conversation`/`message` in state.db).
+//! chat over OpenRouter, with read-only tools (a web search among them). Every conversation is stored (`conversation`/`message` in state.db).
 //! Design: docs/superpowers/specs/2026-11-03-plab-assistant-design.md
 
 pub mod context;
 pub mod daily;
 pub mod search;
 pub mod tools;
+pub mod websearch;
 
 use std::collections::HashSet;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -19,7 +20,10 @@ use crate::db::Db;
 use crate::llm::OpenRouter;
 use crate::stash::Stash;
 
-pub const MAX_ROUNDS: usize = 6;
+/// Rounds of tool calls in one turn. The request after the last one refuses tools and asks
+/// for the answer, so a model that keeps searching still replies with what it found.
+pub const MAX_ROUNDS: usize = 8;
+const CLOSING: &str = "You cannot call any more tools. Answer now from what you already have, in the JSON format the instructions describe, and say plainly what you could not find.";
 pub const RECOMMEND_ASK: &str = "Based on my recent views, recommend up to 5 scenes to watch and up to 5 releases to stream or download.";
 const REASK: &str = "Reply with only the JSON object the instructions describe.";
 const TITLE_CHARS: usize = 60;
@@ -474,8 +478,18 @@ impl Assistant {
         }
         let noise = self.noise();
         let mut reasked = false;
-        for _ in 0..MAX_ROUNDS {
-            let body = json!({"model": self.model, "messages": self.history(db, id)?, "tools": tools::definitions(self.search.get().is_some())});
+        let mut rounds = 0;
+        loop {
+            let closing = rounds == MAX_ROUNDS;
+            let mut messages = self.history(db, id)?;
+            if closing {
+                // Sent, never stored: a later question may use tools again.
+                messages.push(json!({"role": "user", "content": CLOSING}));
+            }
+            let mut body = json!({"model": self.model, "messages": messages, "tools": tools::definitions(self.search.get().is_some())});
+            if closing {
+                body["tool_choice"] = json!("none");
+            }
             let reply = match self.llm.chat(&body).await {
                 Ok(r) => r,
                 Err(e) => return self.fail(db, id, &format!("OpenRouter: {e:#}"), now),
@@ -488,30 +502,25 @@ impl Assistant {
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default();
+            if closing && !calls.is_empty() {
+                return self.fail(
+                    db,
+                    id,
+                    &format!("the assistant used its {MAX_ROUNDS} rounds without answering"),
+                    now,
+                );
+            }
             if !calls.is_empty() {
+                rounds += 1;
                 // The call and its results are stored together or not at all: a round
                 // stored half-way is a history the provider rejects from then on.
                 let mut round = vec![("assistant", msg.to_string())];
-                for c in calls {
-                    let name = c
-                        .pointer("/function/name")
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    let args = c
-                        .pointer("/function/arguments")
-                        .and_then(Value::as_str)
-                        .unwrap_or("{}");
-                    let result = tools::run(
-                        &self.stash,
-                        db,
-                        &self.hide,
-                        &noise,
-                        self.search.get().map(|s| &**s),
-                        name,
-                        args,
-                        now,
-                    )
-                    .await;
+                // Together, not in turn: a release or web search takes many seconds.
+                let results = futures::future::join_all(
+                    calls.iter().map(|c| self.run_tool(db, &noise, c, now)),
+                )
+                .await;
+                for (c, result) in calls.iter().zip(results) {
                     let call_id = c.get("id").cloned().unwrap_or(Value::Null);
                     round.push((
                         "tool",
@@ -549,12 +558,25 @@ impl Assistant {
                 now,
             )?;
         }
-        self.fail(
-            db,
-            id,
-            &format!("the assistant used its {MAX_ROUNDS} rounds without answering"),
+    }
+
+    async fn run_tool(&self, db: &Db, noise: &[String], call: &Value, now: i64) -> String {
+        let field = |p: &str| call.pointer(p).and_then(Value::as_str);
+        tools::run(
+            &tools::Tools {
+                stash: &self.stash,
+                db,
+                hide: &self.hide,
+                noise,
+                search: self.search.get().map(|s| &**s),
+                llm: &self.llm,
+                model: &self.model,
+            },
+            field("/function/name").unwrap_or(""),
+            field("/function/arguments").unwrap_or("{}"),
             now,
         )
+        .await
     }
 }
 
@@ -922,15 +944,119 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_round_cap_stores_an_error() {
+    async fn the_last_request_refuses_tools_and_gets_the_answer() {
         let (server, a, db) = fixture().await;
+        Mock::given(path(crate::llm::CHAT_PATH))
+            .and(body_string_contains(r#""tool_choice":"none""#))
+            .and(body_string_contains(CLOSING))
+            .respond_with(final_reply("Only part one.", json!([])))
+            .expect(1)
+            .with_priority(1)
+            .mount(&server)
+            .await;
         Mock::given(path(crate::llm::CHAT_PATH))
             .respond_with(tool_call("recent_views", "{}"))
             .expect(MAX_ROUNDS as u64)
             .mount(&server)
             .await;
         let id = a.start(&db, Kind::Chat, Some("hello"), 0).await.unwrap();
+        let answer = last(&db, id);
+        assert_eq!(error_of(&answer), None);
+        assert!(
+            answer["content"]
+                .as_str()
+                .unwrap()
+                .contains("Only part one.")
+        );
+        // The closing instruction is not part of the conversation.
+        assert!(
+            db.messages(id)
+                .unwrap()
+                .iter()
+                .all(|m| !m.content.contains(CLOSING))
+        );
+    }
+
+    #[tokio::test]
+    async fn tool_calls_past_the_cap_store_an_error() {
+        let (server, a, db) = fixture().await;
+        Mock::given(path(crate::llm::CHAT_PATH))
+            .respond_with(tool_call("recent_views", "{}"))
+            .expect(MAX_ROUNDS as u64 + 1)
+            .mount(&server)
+            .await;
+        let id = a.start(&db, Kind::Chat, Some("hello"), 0).await.unwrap();
         assert!(error_of(&last(&db, id)).unwrap().contains("rounds"));
+    }
+
+    /// The web search's own completion, answered with `r`; the conversation's go on as
+    /// `search_then_answer` has them, but for the tool called.
+    async fn web_search_turn(r: ResponseTemplate) -> (MockServer, Value, Value) {
+        let (server, a, db) = fixture().await;
+        Mock::given(path(crate::llm::CHAT_PATH))
+            .and(body_string_contains("openrouter:web_search"))
+            .respond_with(r)
+            .expect(1)
+            .with_priority(1)
+            .mount(&server)
+            .await;
+        Mock::given(path(crate::llm::CHAT_PATH))
+            .respond_with(tool_call("web_search", r#"{"q":"alpha part 2"}"#))
+            .up_to_n_times(1)
+            .with_priority(2)
+            .mount(&server)
+            .await;
+        Mock::given(path(crate::llm::CHAT_PATH))
+            .respond_with(final_reply("ok", json!([])))
+            .mount(&server)
+            .await;
+        let id = a
+            .start(&db, Kind::Chat, Some("find alpha"), 0)
+            .await
+            .unwrap();
+        let result = serde_json::from_str(&tool_result(&db, id)).unwrap();
+        (server, result, last(&db, id))
+    }
+
+    #[tokio::test]
+    async fn web_search_returns_findings_and_sources() {
+        let cite = |u: &str| json!({"type": "url_citation", "url_citation": {"url": u, "title": "T", "content": "long excerpt"}});
+        let (server, result, _) = web_search_turn(reply(json!({
+            "role": "assistant", "content": "Part 2 is Beta.",
+            "annotations": [cite("https://a.example"), cite("https://a.example"), cite("https://b.example")],
+        })))
+        .await;
+        assert!(offered(&server).await.contains(&"web_search".to_string()));
+        assert_eq!(
+            result,
+            json!({"findings": "Part 2 is Beta.", "sources": [
+                {"title": "T", "url": "https://a.example"},
+                {"title": "T", "url": "https://b.example"},
+            ]})
+        );
+        let bodies = sent(&server).await;
+        let search = bodies
+            .iter()
+            .find(|b| b.contains("openrouter:web_search"))
+            .unwrap();
+        assert!(search.contains("alpha part 2"));
+        // Only the query leaves for the search, not the profile.
+        assert!(!search.contains("PROFILE"));
+    }
+
+    #[tokio::test]
+    async fn a_failed_web_search_is_told_to_the_model() {
+        let (_server, result, answer) = web_search_turn(ResponseTemplate::new(500)).await;
+        assert!(result["error"].as_str().unwrap().contains("Web search"));
+        assert_eq!(error_of(&answer), None);
+    }
+
+    #[tokio::test]
+    async fn a_slow_web_search_times_out() {
+        let slow = reply(json!({"role": "assistant", "content": "late"}))
+            .set_delay(std::time::Duration::from_secs(3));
+        let (_server, result, _) = web_search_turn(slow).await;
+        assert!(result["error"].as_str().unwrap().contains("no answer in"));
     }
 
     #[tokio::test]

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use super::context::{Have, advisable, bounded};
 use super::search::ReleaseSearch;
 use crate::db::Db;
+use crate::llm::OpenRouter;
 use crate::stash::Stash;
 
 /// Results per tool call.
@@ -28,7 +29,11 @@ pub fn definitions(search: bool) -> Value {
         {"type": "function", "function": {
             "name": "recent_views",
             "description": "The full list of recent views, newest first.",
-            "parameters": {"type": "object", "properties": {}}}}
+            "parameters": {"type": "object", "properties": {}}}},
+        {"type": "function", "function": {
+            "name": "web_search",
+            "description": "Search the web for facts the other tools lack: a scene's other titles, the other parts of a series, a performer's work, news. Ask one specific question. Returns findings and sources but no refs: before picking something it names, find it with another tool.",
+            "parameters": q}}
     ]);
     if search {
         tools.as_array_mut().expect("an array").push(json!({"type": "function", "function": {
@@ -90,17 +95,27 @@ fn drop_owned(mut found: Value, have: &Have) -> Value {
     found
 }
 
-#[allow(clippy::too_many_arguments)]
-pub async fn run(
-    stash: &Stash,
-    db: &Db,
-    hide: &crate::filters::HideRule,
-    noise: &[String],
-    search: Option<&dyn ReleaseSearch>,
-    name: &str,
-    arguments: &str,
-    now: i64,
-) -> String {
+/// What the tools read.
+pub struct Tools<'a> {
+    pub stash: &'a Stash,
+    pub db: &'a Db,
+    pub hide: &'a crate::filters::HideRule,
+    pub noise: &'a [String],
+    pub search: Option<&'a dyn ReleaseSearch>,
+    pub llm: &'a OpenRouter,
+    pub model: &'a str,
+}
+
+pub async fn run(tools: &Tools<'_>, name: &str, arguments: &str, now: i64) -> String {
+    let &Tools {
+        stash,
+        db,
+        hide,
+        noise,
+        search,
+        llm,
+        model,
+    } = tools;
     let have = || Have::new(db, noise).map_err(|e| format!("{e:#}"));
     let r: Result<Value, String> = match name {
         "search_lists" => match query(arguments) {
@@ -139,6 +154,12 @@ pub async fn run(
                 Ok(found) => have().map(|h| drop_owned(found, &h)),
                 Err(e) => Err(format!("{e:#}")),
             },
+        },
+        "web_search" => match query(arguments) {
+            Ok(q) => super::websearch::run(llm, model, &q)
+                .await
+                .map_err(|e| format!("Web search: {e:#}")),
+            Err(e) => Err(e),
         },
         "recent_views" => {
             let (views, _) = super::context::views(db, stash, now).await;

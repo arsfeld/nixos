@@ -37,7 +37,7 @@
 # day is not retried until tomorrow or Refresh. Nothing is scheduled. The Assistant tab is
 # chat and history; a daily joins the history once followed up, and unread dailies are
 # pruned after 30 days. Picks come from a profile of recent Stash plays plus plab's stream
-# log (stream_view), with read-only tools over OpenRouter. Its system prompt is
+# log (stream_view), with read-only tools over OpenRouter, a web search (Exa, about 2c each) among them. Its system prompt is
 # `prompts.assistant` in plab-site (For you shows why without it), and
 # PLAB_ASSISTANT_MODEL defaults to the parse model. The Tracker list is at /tracker.
 # Design: docs/superpowers/specs/2026-11-03-plab-assistant-design.md and
