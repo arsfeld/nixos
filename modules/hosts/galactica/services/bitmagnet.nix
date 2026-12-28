@@ -41,7 +41,9 @@
           "run"
           "--keys=http_server"
           "--keys=queue_server"
-          "--keys=dht_crawler"
+          # "--keys=dht_crawler" is off: the crawl made 93% of PostgreSQL's row
+          # changes, and the root SSDs are at 90% and 101% of their rated
+          # writes (2026-12-28). What is indexed stays searchable.
         ];
         environmentFiles = [
           config.sops.secrets."bitmagnet-env".path
