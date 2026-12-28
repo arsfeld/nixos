@@ -35,7 +35,8 @@
 # survives restarts, and no automation clears it). The schedule, pre-heat and
 # boosts stop; the heat pump drops to `awaySetpoint` and every baseboard to its
 # zone's `away`, 3 lower, so the heat pump carries the rooms it reaches and
-# the baseboards there are only the backup.
+# the baseboards there are only the backup. The water heater goes off, and
+# back on when away mode ends; nothing else here controls it.
 #
 # Hilo challenges: Hilo lowers the baseboards itself, so the baseboard
 # automation stands down from pre_heat through recovery and re-asserts every
@@ -71,6 +72,8 @@
     # The heat pump's setpoint in away mode. Its own sensor reads warm, so the
     # rooms settle below this; keep it above the zones' `away`.
     awaySetpoint = 18;
+
+    waterHeater = "switch.water_heater";
 
     # Last-resort floor for the living/dining baseboards: 17 at night, 18 by day.
     backupFloor = "(17 if state_attr('${living}', 'reason') == 'base' else 18)";
@@ -465,6 +468,70 @@
               }
             ];
             mode = "queued";
+          }
+          {
+            # Off in away mode, on otherwise. Leaving it off by mistake means no
+            # hot water, so it is re-asserted like the baseboards (switched off
+            # by hand, it is back on by 06:00) and a command that did not take
+            # is retried.
+            alias = "Heating - Water heater";
+            description = "Turn the water heater off in away mode and back on after it, unless a Hilo challenge is running";
+            triggers = [
+              {
+                trigger = "homeassistant";
+                event = "start";
+              }
+              {
+                trigger = "state";
+                entity_id = tpl.awayEntity;
+                to = ["on" "off"];
+              }
+              {
+                trigger = "state";
+                entity_id = waterHeater;
+                from = ["unavailable" "unknown"];
+                to = ["on" "off"];
+              }
+              {
+                trigger = "time";
+                at = "06:00:00";
+              }
+              {
+                trigger = "state";
+                entity_id = "sensor.defi_hilo";
+                not_from = ["unknown" "unavailable"];
+                to = "off";
+              }
+            ];
+            conditions = [
+              {
+                condition = "template";
+                value_template = "{{ not (${tpl.hiloActive}) }}";
+              }
+            ];
+            variables.want = "{{ 'off' if ${tpl.awayOn} else 'on' }}";
+            actions = [
+              {
+                repeat = {
+                  while = [
+                    {
+                      condition = "template";
+                      value_template = "{{ repeat.index <= 5 and states('${waterHeater}') in ['on', 'off'] and states('${waterHeater}') != want }}";
+                    }
+                  ];
+                  sequence = [
+                    {
+                      action = "switch.turn_{{ want }}";
+                      target.entity_id = waterHeater;
+                      continue_on_error = true;
+                    }
+                    {delay.minutes = 1;}
+                  ];
+                };
+              }
+            ];
+            # Away mode flipping again replaces a retry loop still running.
+            mode = "restart";
           }
           {
             # The IR hub once sat unreachable for six days with nothing but a
