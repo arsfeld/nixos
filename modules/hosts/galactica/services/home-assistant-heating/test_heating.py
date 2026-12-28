@@ -286,6 +286,56 @@ class HeatPump(unittest.TestCase):
         self.assertEqual([t.get("not_to") for t in state], [["unknown", "unavailable"]] * 2)
 
 
+AWAY = {"input_boolean.heating_away": "on"}
+
+
+class Away(unittest.TestCase):
+    def test_every_zone_holds_its_away_target_all_week(self):
+        want = {"living_area": 15, "bedrooms": 15, "bathroom": 15, "office": 15,
+                "bathroom_downstairs": 13, "family_room": 15, "garage": 15}
+        boosts = {f"input_boolean.heating_boost_{h}": "on" for h in ("living_area", "bedrooms", "office")}
+        for zone, value in want.items():
+            for day in (MONDAY, SATURDAY):
+                for hour in range(24):
+                    for extra in ({}, boosts):
+                        with self.subTest(zone=zone, day=day, hour=hour, boosted=bool(extra)):
+                            r = target(zone, at(day, f"{hour:02d}:00"), {**AWAY, **extra})
+                            self.assertEqual((r.value, r.attributes["reason"]), (value, "away"))
+
+    def test_ends_a_running_preheat(self):
+        running = office(at(MONDAY, "07:30"))
+        self.assertEqual(running.attributes["reason"], "preheat")
+        r = office(at(MONDAY, "07:31"), extra=AWAY, this=running)
+        self.assertEqual((r.value, r.attributes["reason"], r.attributes["since"]), (15, "away", None))
+
+    def test_turning_it_off_resumes_the_schedule(self):
+        away = office(at(MONDAY, "09:59"), extra=AWAY)
+        r = office(at(MONDAY, "10:00"), extra={"input_boolean.heating_away": "off"}, this=away)
+        self.assertEqual((r.value, r.attributes["reason"]), (20, "schedule"))
+
+    def test_heat_pump_is_lowered_but_stays_above_the_baseboards(self):
+        hass = Hass(at(MONDAY, "18:00"), {**AWAY, "sensor.defi_hilo": "off", "climate.living_room_heat_pump": "heat"})
+        v = render_variables(hass, "Heating - Heat pump", {"id": "1"})
+        self.assertEqual((v["want"], v["setpoint"]), ("heat", 18))
+
+    def test_living_baseboards_back_it_up_at_the_away_target(self):
+        for backup in ("on", "off"):
+            hass = Hass(at(MONDAY, "18:00"), {
+                **AWAY, LIVING: ("15", {"reason": "away"}),
+                "binary_sensor.living_area_shortfall": "off",
+                "binary_sensor.living_area_needs_backup": backup,
+            })
+            self.assertEqual(render_entity(hass, "sensor", "heating_living_baseboards_target").value, 15)
+
+    def test_no_shortfall_while_away(self):
+        self.assertEqual(living_binary("living_area_shortfall", "14.0", "15", "away", this="on", extra=AWAY), False)
+
+    def test_nothing_turns_it_off(self):
+        from harness import CONFIG
+        for a in CONFIG["automation"]:
+            self.assertNotIn("heating_away", str(a["actions"]))
+
+
 class IrHubAlert(unittest.TestCase):
     def test_lost_after_15_minutes_and_back(self):
         triggers = {t["id"]: t for t in automation("Heating - IR hub alert")["triggers"]}

@@ -5,7 +5,7 @@
 #              warm-up rate. Change a schedule there.
 #   sensors    sensor.heating_<zone>_target is what each zone wants now (see
 #              _templates.nix `plan`); its `reason` attribute says why (base,
-#              schedule, preheat, boost) and `start` when the next
+#              schedule, preheat, boost, away) and `start` when the next
 #              pre-heat begins. sensor.living_area_temperature is the median
 #              of the IR hub and the two Hilo thermostats under the heat pump;
 #              the hub alone reads 1-1.5°C warm. binary_sensor.living_area_
@@ -24,12 +24,18 @@
 # (Kanion, IR-only) heats the living and dining rooms and, through them, the
 # bedrooms, so it stays on all the time (2026-11-07: every rule that let it
 # switch off left the house cold), except during a Hilo reduction.
-# Its setpoint is always 21: it never gets the room to 21, and 21 is how
-# it pushes heat through the house (at 19 its own sensor, which reads warm
-# near the unit, idles it). On frosty
+# Its setpoint is 21 except in away mode: it never gets the room to 21, and
+# 21 is how it pushes heat through the house (at 19 its own sensor, which
+# reads warm near the unit, idles it). On frosty
 # mornings it shows "dF" and stops blowing for 5-10 minutes while it
 # defrosts; the room drops ~1°C and recovers, which is why the backup waits
 # 30 minutes.
+#
+# Away mode: input_boolean.heating_away, on until someone turns it off (it
+# survives restarts, and no automation clears it). The schedule, pre-heat and
+# boosts stop; the heat pump drops to `awaySetpoint` and every baseboard to its
+# zone's `away`, 3 lower, so the heat pump carries the rooms it reaches and
+# the baseboards there are only the backup.
 #
 # Hilo challenges: Hilo lowers the baseboards itself, so the baseboard
 # automation stands down from pre_heat through recovery and re-asserts every
@@ -42,6 +48,7 @@
 
     zoneDefaults = {
       temperature = null;
+      away = 15;
       weekday = [];
       weekend = [];
       boost = null;
@@ -60,6 +67,10 @@
     phone = "notify.mobile_app_alexandres_iphone";
     livingBaseboards = tpl.targetEntity "living_baseboards";
     targetAttributes = ["reason" "window" "minutes" "start" "since" "from_temp" "assisted" "reached"];
+
+    # The heat pump's setpoint in away mode. Its own sensor reads warm, so the
+    # rooms settle below this; keep it above the zones' `away`.
+    awaySetpoint = 18;
 
     # Last-resort floor for the living/dining baseboards: 17 at night, 18 by day.
     backupFloor = "(17 if state_attr('${living}', 'reason') == 'base' else 18)";
@@ -155,12 +166,19 @@
     zones);
 
     services.home-assistant.config = {
-      input_boolean = lib.listToAttrs (map (h:
-        lib.nameValuePair "heating_boost_${h}" {
-          name = "Boost ${pretty h}";
-          icon = "mdi:fire";
-        })
-      boostHelpers);
+      input_boolean =
+        {
+          heating_away = {
+            name = "Heating away mode";
+            icon = "mdi:home-export-outline";
+          };
+        }
+        // lib.listToAttrs (map (h:
+          lib.nameValuePair "heating_boost_${h}" {
+            name = "Boost ${pretty h}";
+            icon = "mdi:fire";
+          })
+        boostHelpers);
 
       input_number = lib.mapAttrs' (name: _:
         lib.nameValuePair "heating_rate_${name}" {
@@ -198,15 +216,16 @@
             zones
             ++ [
               {
-                # The living/dining baseboards: off, unless the heat pump is
-                # about to miss a comfort window (shortfall) or cannot hold the
-                # floor at all (backup).
+                # The living/dining baseboards: the away target in away mode,
+                # so they back the heat pump up there; otherwise off, unless
+                # the heat pump is about to miss a comfort window (shortfall)
+                # or cannot hold the floor at all (backup).
                 name = "Heating living baseboards target";
                 unique_id = "heating_living_baseboards_target";
                 unit_of_measurement = "°C";
                 device_class = "temperature";
                 state = ''
-                  {%- if is_state('binary_sensor.living_area_shortfall', 'on') %}{{ states('${living}') }}
+                  {%- if ${tpl.awayOn} or is_state('binary_sensor.living_area_shortfall', 'on') %}{{ states('${living}') }}
                   {%- elif is_state('binary_sensor.living_area_needs_backup', 'on') %}{{ ${backupFloor} + 1 }}
                   {%- else %}5
                   {%- endif %}
@@ -255,7 +274,7 @@
         [
           {
             alias = "Heating - Heat pump";
-            description = "Keep the heat pump on, except during a Hilo reduction, at setpoint 21";
+            description = "Keep the heat pump on, except during a Hilo reduction, at setpoint 21 (${toString awaySetpoint} in away mode)";
             triggers = [
               {
                 trigger = "homeassistant";
@@ -293,7 +312,7 @@
               # restored or assumed; on start, and when the IR hub comes back,
               # send the wanted state even if HA thinks the unit is already there.
               resend = "{{ trigger.id in ['start', 'ir_back'] }}";
-              setpoint = "{{ 21 }}";
+              setpoint = "{{ ${toString awaySetpoint} if ${tpl.awayOn} else 21 }}";
               want = ''
                 {%- if ${tpl.hiloReduction} %}off{% else %}heat{% endif %}
               '';

@@ -18,6 +18,9 @@ in rec {
   hiloActive = "states('sensor.defi_hilo') in ['pre_heat', 'reduction', 'on', 'recovery']";
   hiloReduction = "states('sensor.defi_hilo') in ['reduction', 'on']";
 
+  awayEntity = "input_boolean.heating_away";
+  awayOn = "is_state('${awayEntity}', 'on')";
+
   targetEntity = zone: "sensor.heating_${zone}_target";
   boostEntity = helper: "input_boolean.heating_boost_${helper}";
   rateEntity = helper: "input_number.heating_rate_${helper}";
@@ -66,8 +69,8 @@ in rec {
     {%- endif %}
   '';
 
-  # Sets namespace `p` to what the zone wants now: boost if on, else the
-  # schedule (with pre-heat), else base.
+  # Sets namespace `p` to what the zone wants now: away if on, else boost if
+  # on, else the schedule (with pre-heat), else base.
   plan = zone: let
     boostOn =
       if zone.boost == null
@@ -78,7 +81,10 @@ in rec {
     {%- set m = n.hour * 60 + n.minute %}
     {%- set prev = this.attributes %}
     {%- set p = namespace(target=${num zone.base}, reason='base', window=none, minutes=none, start=none, since=none, from_temp=none, assisted=false, reached=false) %}
-    {%- if ${boostOn} %}
+    {%- if ${awayOn} %}
+      {%- set p.target = ${num zone.away} %}
+      {%- set p.reason = 'away' %}
+    {%- elif ${boostOn} %}
       {%- set p.target = ${
       if zone.boost == null
       then "none"
