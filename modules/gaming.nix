@@ -573,7 +573,9 @@
 
                 # Input management
                 antimicrox
-                sc-controller
+                # Its Python project is called sccontroller, which fails nixpkgs' new
+                # metadata check. Remove once nixpkgs sets this itself.
+                (sc-controller.overridePythonAttrs {dontCheckPythonMetadata = true;})
                 jstest-gtk
                 game-devices-udev-rules
 
