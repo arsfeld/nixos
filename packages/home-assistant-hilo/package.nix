@@ -8,13 +8,13 @@
 pkgs.buildHomeAssistantComponent rec {
   owner = "dvd-dev";
   domain = "hilo";
-  version = "2026.12.1";
+  version = "2026.12.2";
 
   src = pkgs.fetchFromGitHub {
     owner = "dvd-dev";
     repo = "hilo";
     tag = "v${version}";
-    hash = "sha256-72eZksP4EP7ju0oXZyYwWQo6jvSfcEv11SiFGgOsnh8=";
+    hash = "sha256-zppjY2jbeWezC3tAHn9CeY/VwGg2qb5xEzniqxyQvhc=";
   };
 
   dependencies = [pkgs.home-assistant.python3Packages.python-hilo];
