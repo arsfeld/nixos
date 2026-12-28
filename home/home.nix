@@ -323,7 +323,16 @@ in {
         czkawka
         deno
         devbox
-        devenv
+        # On unstable, devenv's Nix 2.35 fork is built with the packaging of a newer
+        # Nix and fails against its libgit2 2.0. Remove once nixpkgs has #607650.
+        (
+          if lib.versionAtLeast lib.trivial.release "27.05"
+          then
+            devenv.override {
+              nixVersions = nixVersions // {nixComponents_git = nixVersions.nixComponents_2_35;};
+            }
+          else devenv
+        )
         direnv
         doggo
         dust
