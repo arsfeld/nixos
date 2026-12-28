@@ -289,7 +289,9 @@ in {
                 corefonts
                 vista-fonts
                 cascadia-code
-                iosevka
+                # Prebuilt: `iosevka` compiles the family locally when uncached, and
+                # 34.9.2 does not build (npm rejects its --targets flag).
+                iosevka-bin
                 fira-code
               ];
             };
