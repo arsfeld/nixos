@@ -95,6 +95,19 @@
       progress: (s) => { const n = Object.values(s.done || {}).filter((d) => d.s).length; return n && [`${n} of 42 events`, n / 42]; },
       home: 'body[data-s=title]',
     },
+    tilewright: {
+      key: 'tilewright.v1',
+      merge: (a, b) => {
+        const join = (x = {}, y = {}) => ({ t: Math.min(x.t || 1e9, y.t || 1e9), ...((x.clean || y.clean) && { clean: 1 }) });
+        const done = union(a.done, b.done, join), daily = union(a.daily, b.daily, join), cur = { ...b.cur, ...a.cur };
+        // A picture finished on one side is not still half done on the other, unless it is being played again.
+        const over = (k, all, mine) => all[k.slice(1)] && !(mine?.[k.slice(1)] && a.cur?.[k]);
+        for (const k in cur) if ((k[0] === 'r' && over(k, done, a.done)) || (k[0] === 'd' && over(k, daily, a.daily))) delete cur[k];
+        return { ...b, ...a, done, daily, cur, made: max(a.made, b.made), seen: { ...b.seen, ...a.seen } };
+      },
+      progress: (s) => count(s.done) + count(s.daily) + (s.made || 0) > 0 && [`${count(s.done)} of 60 pictures`, count(s.done) / 60],
+      home: 'body:has(#home:not([hidden]))',
+    },
   };
 
   // Both sides are save strings. An unreadable one loses to the other. With `guest`, `mine` was

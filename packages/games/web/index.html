@@ -18,6 +18,7 @@
 @font-face{font-family:Kavoon;src:url(/tidebloom/fonts/kavoon.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Figtree;src:url(/wishfall/fonts/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
 @font-face{font-family:Bagel;src:url(/catchwork/fonts/bagel.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Bungee;src:url(/tilewright/fonts/bungee.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Shrikhand;src:url(/sunholm/fonts/shrikhand.woff2) format("woff2");font-display:swap}
 @font-face{font-family:"IM Fell DW Pica";src:url(/rillwork/fonts/fell.woff2) format("woff2");font-display:swap}
 *{box-sizing:border-box;margin:0}
@@ -53,6 +54,8 @@ h2{font:400 clamp(34px,4.6vw,88px)/1 var(--face);letter-spacing:var(--ls,0)}
 #hairpin h2{text-shadow:.04em .04em 0 #ee5a44,.075em .075em 0 #3d1c3b}
 #hairpin .t{background:linear-gradient(90deg,#2b2238b0,#2b223800 62%)}
 #hairpin .p{text-shadow:0 1px 8px #2b2238,0 0 3px #2b2238}
+#tilewright{--ink:#12274f;--bg:#f3c13c;--face:Bungee,system-ui,sans-serif;--ls:-.02em}
+#tilewright h2{font-size:clamp(28px,3.7vw,72px)}
 #huefall .t{text-shadow:0 2px 10px #1b183699}
 #wishfall h2{font-weight:700;font-variation-settings:"SOFT" 100}
 @media(hover:hover){a:hover{flex-grow:1.18}}
@@ -63,6 +66,7 @@ a:focus-visible{outline:4px solid var(--ink);outline-offset:-10px}
   a{flex:1 0 auto;min-height:190px}
   a:first-child .t{padding-top:env(safe-area-inset-top,0px)}
   h2{font-size:clamp(34px,10.6vw,92px)}
+  #tilewright h2{font-size:clamp(25px,7.8vw,72px)}
   .p{font-size:clamp(17px,2.6vw,26px)}
 }
 @media(prefers-reduced-motion:reduce){a,img{transition:none}}
@@ -79,6 +83,7 @@ a:focus-visible{outline:4px solid var(--ink);outline-offset:-10px}
 <a id="catchwork" href="/catchwork/"><img src="/art/catchwork-wide.webp" alt=""><div class="t"><h2>Catchwork</h2><p class="p">Find the sleeping cats</p><div class="m" hidden><i></i></div></div></a>
 <a id="sunholm" href="/sunholm/"><img src="/art/sunholm-wide.webp" alt=""><div class="t"><h2>Sunholm</h2><p class="p">Island town building</p><div class="m" hidden><i></i></div></div></a>
 <a id="hairpin" href="/hairpin/"><img src="/art/hairpin-wide.webp" alt=""><div class="t"><h2>Hairpin</h2><p class="p">Postcard road races</p><div class="m" hidden><i></i></div></div></a>
+<a id="tilewright" href="/tilewright/"><img src="/art/tilewright-wide.webp" alt=""><div class="t"><h2>Tilewright</h2><p class="p">Number pictures</p><div class="m" hidden><i></i></div></div></a>
 </main>
 <script src="/games.js"></script>
 <script>

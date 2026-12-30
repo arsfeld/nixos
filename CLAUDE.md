@@ -876,7 +876,7 @@ and disks, system load, every service, activity, backups and jobs. Rust and Svel
 ### Games (galactica)
 
 `https://games.arsfeld.one` is an installable homepage for browser games made as Claude
-artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Catchwork, a cat logic puzzle; Sunholm, an island town builder; Hairpin, grip racing).
+artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Catchwork, a cat logic puzzle; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles).
 **Anyone can play**; signing in (Authelia, through `/login`) is optional and keeps progress on
 the server. Package `packages/games`, module
 `modules/hosts/galactica/services/games.nix`. Games are copied in unchanged under `library/`;
@@ -895,6 +895,9 @@ from Node; an island's shape comes from its seed, so changing `world.js` breaks 
 Hairpin's circuits (`library/hairpin/js/tracks.js`) are rings of corners from which the road, scenery,
 rivals' line and star times are all worked out; saves are keyed by event number, so never reorder them.
 How fast its rivals are, and what a result pays, is `js/rules.js`; with `js/sim.js` it runs from Node, so balance can be measured.
+
+Tilewright's pictures (`library/tilewright/js/pictures.js`) are text, one letter a square, where a capital is
+a square to fill. `test_tilewright.mjs` fails if one needs guessing; saves go by position, so never reorder them.
 
 ### Codeman (agent dashboard on raider)
 

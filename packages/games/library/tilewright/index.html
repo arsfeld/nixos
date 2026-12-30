@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tilewright</title>
+<meta name="description" content="Number clues tell you which tiles to lay. Lay them all and a picture appears.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#6db3d8">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-hidden="true"></canvas>
+<div id="board" class="away"><div id="rows"></div><div id="cols"></div><div id="grid" role="grid" tabindex="0"><div id="glow"></div><i id="focus" hidden></i></div></div>
+<div id="lens" hidden></div><div id="slide" hidden></div><i id="finger" hidden></i>
+<b id="count" hidden></b>
+
+<section id="home" class="scr">
+  <h1 aria-label="Tilewright"></h1>
+  <nav>
+    <button id="bPlay" class="big"><b>Play</b><span></span></button>
+    <button id="bDay" class="tag"><b>Today’s pattern</b><span></span></button>
+    <button id="bWall" class="tag"><b>Pictures</b><span></span></button>
+    <button id="bMore" class="tag"><b>More patterns</b><span></span></button>
+    <button id="bHow" class="tag"><b>How to play</b><span>In one minute</span></button>
+  </nav>
+  <button id="bSet" class="rnd" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+</section>
+
+<section id="game" class="scr" hidden>
+  <header><button id="bBack" class="rnd" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <div class="ttl"><h2></h2><p></p></div>
+  <button id="bOpt" class="rnd" aria-label="Options"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></header>
+  <div class="tools">
+    <button id="bUndo" class="tool"><i class="rnd"><svg viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4.5 9H14a5.500 5.500 0 010 11h-3"/></svg></i>Undo</button>
+    <div id="mode" role="group" aria-label="What a touch does"><button data-m="1" aria-pressed="true"><i class="tile"></i>Fill</button><button data-m="2" aria-pressed="false"><i class="ex"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></i>Empty</button></div>
+    <button id="bHint" class="tool"><i class="rnd"><svg viewBox="0 0 24 24"><path d="M9.500 17.500c0-2.200-3-3.700-3-7.300a5.500 5.500 0 0111 0c0 3.600-3 5.100-3 7.300zM10 21h4"/></svg></i>Hint</button>
+  </div>
+  <div id="card" role="status" hidden></div>
+</section>
+
+<section id="list" class="scr" hidden><header><button class="rnd" data-a="home" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2>Pictures</h2><p id="tally"></p></header><div id="walls"></div></section>
+
+<div id="toast" role="status"></div><div id="say" aria-live="polite"></div>
+<div id="veil" hidden><div class="panel" role="dialog" aria-modal="true"></div></div>
+<script src="js/logic.js"></script>
+<script src="js/pictures.js"></script>
+<script src="js/scene.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

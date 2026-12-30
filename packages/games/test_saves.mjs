@@ -76,5 +76,8 @@ test('signing in never lowers an account, in any game', () => {
   // Parts and prize money come from both, and a part is never paid for twice.
   const car = join('hairpin', { won: 300, parts: { pip: [1, 0, 0, 0] }, done: { 2: { s: 3, w: 1 } } }, { won: 900, parts: { pip: [0, 2, 0, 0], kite: [1, 1, 0, 0] }, done: { 2: { s: 2, w: 2 } } });
   assert.deepEqual([car.won, car.parts.pip, car.parts.kite, car.done[2]], [900, [1, 2, 0, 0], [1, 1, 0, 0], { s: 3, w: 2 }]);
+  // A picture finished on either side is finished, with the better time, and not still half done.
+  const tiles = join('tilewright', { done: { 0: { t: 40 } }, daily: {}, made: 1, cur: { r3: { s: '1' }, r5: { s: '1' } } }, { done: { 0: { t: 60, clean: 1 }, 3: { t: 90 } }, daily: {}, made: 4, cur: {} });
+  assert.deepEqual([tiles.done[0], tiles.done[3].t, tiles.made, Object.keys(tiles.cur)], [{ t: 40, clean: 1 }, 90, 4, ['r5']]);
   assert.equal(join('wishfall', { done: { 1: { score: 5 } } }, { done: { 1: { score: 9, moons: 3 } } }).done[1].score, 9);
 });
