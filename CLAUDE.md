@@ -876,7 +876,7 @@ and disks, system load, every service, activity, backups and jobs. Rust and Svel
 ### Games (galactica)
 
 `https://games.arsfeld.one` is an installable homepage for browser games made as Claude
-artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Catchwork, a cat logic puzzle; Sunholm, an island town builder), behind Authelia. Package `packages/games`, module
+artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Catchwork, a cat logic puzzle; Sunholm, an island town builder; Hairpin, grip racing), behind Authelia. Package `packages/games`, module
 `modules/hosts/galactica/services/games.nix`. Games are copied in unchanged under `library/`;
 `web/sync.js`, injected into each page, mirrors the game's one localStorage key to
 `/var/lib/games/<login>/<game>.json`, so progress follows the login across browsers. Writes
@@ -886,6 +886,8 @@ Catchwork's quilts (`library/catchwork/js/quilts.js`) are generated and each has
 answer; `js/logic.js` holds the solver, so check any new quilt with `Logic` before adding it.
 Sunholm's rules (`library/sunholm/js/sim.js`) run without a page, so balance changes can be tried
 from Node; an island's shape comes from its seed, so changing `world.js` breaks towns already built.
+Hairpin's circuits (`library/hairpin/js/tracks.js`) are rings of corners from which the road, scenery,
+rivals' line and star times are all worked out; saves are keyed by event number, so never reorder them.
 
 ### Codeman (agent dashboard on raider)
 
