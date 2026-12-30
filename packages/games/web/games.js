@@ -56,6 +56,17 @@
       progress: (s) => count(s.guide) && [`${count(s.guide)} of 34 species`, count(s.guide) / 34],
       home: 'body:has(#title:not([hidden]))',
     },
+    catchwork: {
+      key: 'catchwork.v1',
+      merge: (a, b) => {
+        const ribbon = (x = {}, y = {}) => ({ ...y, ...x, t: Math.min(x.t || 1e9, y.t || 1e9), ...((x.clean || y.clean) && { clean: 1 }) });
+        const done = union(a.done, b.done, ribbon), daily = union(a.daily, b.daily, ribbon), cur = { ...b.cur, ...a.cur };
+        for (const k in cur) if ((k[0] === 'r' && done[k.slice(1)] && !(a.done?.[k.slice(1)] && a.cur?.[k])) || (k[0] === 'd' && daily[k.slice(1)] && !(a.daily?.[k.slice(1)] && a.cur?.[k]))) delete cur[k];
+        return { ...b, ...a, done, daily, cur, scraps: max(a.scraps, b.scraps), seen: { ...b.seen, ...a.seen } };
+      },
+      progress: (s) => count(s.done) + count(s.daily) + (s.scraps || 0) > 0 && [`${count(s.done)} of 60 quilts`, count(s.done) / 60],
+      home: 'body:has(#home:not([hidden]))',
+    },
   };
 
   // Both sides are save strings. An unreadable one loses to the other.

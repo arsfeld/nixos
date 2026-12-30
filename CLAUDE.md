@@ -876,12 +876,14 @@ and disks, system load, every service, activity, backups and jobs. Rust and Svel
 ### Games (galactica)
 
 `https://games.arsfeld.one` is an installable homepage for browser games made as Claude
-artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef), behind Authelia. Package `packages/games`, module
+artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Catchwork, a cat logic puzzle), behind Authelia. Package `packages/games`, module
 `modules/hosts/galactica/services/games.nix`. Games are copied in unchanged under `library/`;
 `web/sync.js`, injected into each page, mirrors the game's one localStorage key to
 `/var/lib/games/<login>/<game>.json`, so progress follows the login across browsers. Writes
 carry a revision, and a save made elsewhere in between is merged by the game's rule in
 `web/games.js`. How to add or update a game is at the top of `packages/games/package.nix`.
+Catchwork's quilts (`library/catchwork/js/quilts.js`) are generated and each has exactly one
+answer; `js/logic.js` holds the solver, so check any new quilt with `Logic` before adding it.
 
 ### Codeman (agent dashboard on raider)
 
