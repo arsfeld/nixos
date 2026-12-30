@@ -7,7 +7,7 @@ set -eux
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get install -y -qq dbus elementary-default-settings elementary-icon-theme fonts-inter imagemagick \
-  io.elementary.stylesheet io.elementary.wingpanel io.elementary.files xvfb ./dist/*.deb >/dev/null
+  io.elementary.stylesheet io.elementary.wingpanel io.elementary.terminal xvfb ./dist/*.deb >/dev/null
 
 libdir=/usr/lib/x86_64-linux-gnu
 service=$(sed -n 's/^ExecStart=//p' /usr/lib/systemd/user/pantheon-search.service)
