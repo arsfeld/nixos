@@ -19,5 +19,4 @@ XDG_RUNTIME_DIR=/tmp/xdg XDG_CURRENT_DESKTOP=Pantheon XDG_SESSION_TYPE=x11 GDK_B
 grep -q 'Control Center: ready' /tmp/panel.log || { cat /tmp/panel.log; exit 1; }
 grep -q 'Control Center: hid Quick Settings' /tmp/panel.log || { cat /tmp/panel.log; exit 1; }
 [ "$rc" = 124 ] || { cat /tmp/panel.log; echo "wingpanel exited with $rc" >&2; exit 1; }
-# Bluetooth's belongs to a daemon that the container does not have.
-if grep 'no setting' /tmp/panel.log | grep -v bluetooth; then exit 1; fi
+if grep 'no setting' /tmp/panel.log; then exit 1; fi

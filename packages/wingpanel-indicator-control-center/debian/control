@@ -22,15 +22,16 @@ Rules-Requires-Root: no
 
 Package: wingpanel-indicator-control-center
 Architecture: any
-Depends: wingpanel,
+Depends: io.elementary.quick-settings,
+         io.elementary.wingpanel,
          ${misc:Depends}, ${shlibs:Depends}
 Recommends: bluez,
-            elementary-settings-daemon,
             gnome-settings-daemon,
+            io.elementary.bluetooth-daemon,
             io.elementary.notifications,
+            io.elementary.settings-daemon,
             network-manager,
-            power-profiles-daemon,
-            wingpanel-quick-settings
+            power-profiles-daemon
 Description: Control Center for Pantheon's top bar
  One Wingpanel popover for the switches and sliders of a Pantheon desktop:
  Wi-Fi, Bluetooth, power mode, Do Not Disturb, dark style, Night Light, keep
