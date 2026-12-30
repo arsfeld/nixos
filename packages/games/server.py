@@ -4,10 +4,14 @@ A save is the exact string a game keeps in localStorage, stored with a revision 
 <saves>/<user>/<game>.json. A write names the revision it was based on; if another browser
 saved since, the answer is 409 with the newer save and web/sync.js merges the two.
 
-The user is Caddy's Remote-User header, set by Authelia. The server binds loopback only and
-trusts it.
+Anyone may play. The user is Caddy's Remote-User header, set by Authelia for whoever is signed
+in; a guest has none, and their save stays in their browser. The server binds loopback only and
+trusts the header, so Caddy must drop one that a visitor sends.
 
-    server.py --web DIR --library DIR --saves DIR [--port N] [--dev-user NAME]
+/login is the one page Authelia guards: getting past it means being signed in.
+
+    server.py --web DIR --library DIR --saves DIR [--port N]
+              [--logout-url URL] [--dev-user NAME]
 """
 
 import argparse
@@ -21,7 +25,7 @@ import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 MAX_BODY = 1 << 20
 USER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}")
@@ -123,9 +127,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def game_page(self, game):
         user = self.user()
-        if not user:
-            return self.reply(403, {"error": "no user"})
-        save = {"game": game, "user": user, **self.server.saves.read(user, game)}
+        save = {"game": game, "user": user, "rev": 0, "data": None}
+        if user:
+            save |= self.server.saves.read(user, game)
         # "<" is escaped so that nothing in a save can close the script element.
         tag = INJECT.replace("{save}", json.dumps(save).replace("<", "\\u003c"))
         page = self.server.files[f"/{game}/index.html"][0].decode("utf-8")
@@ -137,9 +141,15 @@ class Handler(BaseHTTPRequestHandler):
         name = path.strip("/")
         if path == "/api/saves":
             user = self.user()
-            if not user:
-                return self.reply(403, {"error": "no user"})
-            return self.reply(200, {"user": user, "saves": self.saves_of(user)})
+            saves = self.saves_of(user) if user else {}
+            return self.reply(200, {"user": user, "saves": saves})
+        if path == "/login":
+            # Back to the page they came from, and never to another site.
+            to = parse_qs(urlsplit(self.path).query).get("to", ["/"])[0]
+            ours = to in {f"/{game}/" for game in self.server.games}
+            return self.reply(302, Location=to if ours else "/")
+        if path == "/logout":
+            return self.reply(302, Location=self.server.logout_url)
         if name in self.server.games:
             if not path.endswith("/"):
                 return self.reply(308, Location=f"/{name}/")
@@ -161,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
         prefix, _, game = urlsplit(self.path).path.rpartition("/")
         user = self.user()
         if not user:
-            return self.reply(403, {"error": "no user"})
+            return self.reply(401, {"error": "not signed in"})
         if prefix != "/api/saves" or game not in self.server.games:
             return self.reply(404, {"error": "not found"})
         # Another site cannot send JSON here without a preflight, which this never answers.
@@ -181,6 +191,9 @@ class Handler(BaseHTTPRequestHandler):
         if type(base) is not int or not isinstance(data, str):
             return self.reply(400, {"error": "bad save"})
         self.close_connection = False
+        # The page was opened by someone who has since signed out for someone else.
+        if body.get("user", user) != user:
+            return self.reply(401, {"error": "signed in as someone else"})
         ok, save = self.server.saves.write(user, game, base, data)
         self.reply(200, {"rev": save["rev"]}) if ok else self.reply(409, save)
 
@@ -188,7 +201,7 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, web: Path, library: Path, saves: Path, dev_user=None):
+    def __init__(self, address, web: Path, library: Path, saves: Path, dev_user=None, logout_url="/"):
         super().__init__(address, Handler)
         self.files = load_files(web) | load_files(library)
         self.games = sorted(
@@ -196,6 +209,7 @@ class Server(ThreadingHTTPServer):
         )
         self.saves = Saves(saves)
         self.dev_user = dev_user
+        self.logout_url = logout_url
 
     def handle_error(self, request, client_address):
         # A browser closing its connection is not worth a traceback.
@@ -210,8 +224,9 @@ def main():
     parser.add_argument("--saves", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8598)
     parser.add_argument("--dev-user", help="answer as this user when there is no login")
+    parser.add_argument("--logout-url", default="/", help="where /logout leads")
     a = parser.parse_args()
-    server = Server(("127.0.0.1", a.port), a.web, a.library, a.saves, a.dev_user)
+    server = Server(("127.0.0.1", a.port), a.web, a.library, a.saves, a.dev_user, a.logout_url)
     print(f"games: {', '.join(server.games)} on 127.0.0.1:{a.port}", file=sys.stderr)
     server.serve_forever()
 

@@ -34,7 +34,13 @@ h2{font:400 clamp(34px,4.6vw,88px)/1 var(--face);letter-spacing:var(--ls,0)}
 .p{margin-top:7px;font-size:clamp(17px,1.4vw,24px)}
 .m{width:clamp(120px,10vw,200px);height:6px;margin-top:10px;border-radius:3px;background:color-mix(in srgb,var(--ink) 22%,transparent);overflow:hidden}
 .m i{display:block;height:100%;border-radius:3px;background:var(--ink)}
-[hidden]{display:none}
+#who{position:absolute;z-index:2;top:calc(env(safe-area-inset-top,0px) + 14px);right:calc(env(safe-area-inset-right,0px) + 14px);color:#fff}
+#who a,#who summary,#who button{all:unset;box-sizing:border-box;display:block;height:44px;padding:0 18px;border-radius:22px;background:#1b1530d9;font:700 15px/44px Figtree,system-ui,sans-serif;white-space:nowrap;cursor:pointer}
+#who summary{max-width:46vw;overflow:hidden;text-overflow:ellipsis}
+#who summary::-webkit-details-marker{display:none}
+#who button{margin-top:6px}
+#who a:focus-visible,#who summary:focus-visible,#who button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+[hidden]{display:none!important}
 #rillwork{--ink:#33210a;--bg:#f2a62b;--face:Caprasimo,Georgia,serif;--ls:-.02em}
 #huefall{--ink:#fff;--bg:#59586f;--face:"Titan One",Nunito,sans-serif}
 #tidebloom{--ink:#fff3d6;--bg:#1c7a68;--face:Kavoon,Georgia,serif}
@@ -64,6 +70,7 @@ a:focus-visible{outline:4px solid var(--ink);outline-offset:-10px}
 </head>
 <body>
 <h1>Games</h1>
+<div id="who" hidden><a href="/login">Sign in to save progress</a><details hidden><summary></summary><button>Sign out</button></details></div>
 <main>
 <a id="rillwork" href="/rillwork/"><img src="/art/rillwork-wide.webp" alt=""><div class="t"><h2>Rillwork</h2><p class="p">Marble machines</p><div class="m" hidden><i></i></div></div></a>
 <a id="huefall" href="/huefall/"><img src="/art/huefall-wide.webp" alt=""><div class="t"><h2>Huefall</h2><p class="p">Water sorting</p><div class="m" hidden><i></i></div></div></a>
@@ -76,26 +83,43 @@ a:focus-visible{outline:4px solid var(--ink);outline-offset:-10px}
 <script src="/games.js"></script>
 <script>
 {
-  const meta = (g) => { try { return JSON.parse(localStorage.getItem('sync.' + g)); } catch { return null; } };
-  const show = (g, data) => {
-    let p; try { p = data && GAMES[g].progress(JSON.parse(data)); } catch {}
+  const get = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+  const who = document.getElementById('who'), guest = who.querySelector('a'), account = who.querySelector('details');
+  let user = null;
+  const show = (g) => {
+    let p; try { p = GAMES[g].progress(get(GAMES[g].key)); } catch {}
     if (!p) return;
     const el = document.getElementById(g), bar = el.querySelector('.m');
     el.querySelector('.p').textContent = p[0];
     bar.hidden = p[1] === null;
     bar.firstChild.style.width = (p[1] || 0) * 100 + '%';
   };
-  // This browser's copy at once, then the server's where it is newer.
+  // This browser's copy at once, then what the server has for whoever is signed in.
   async function draw() {
-    for (const g in GAMES) try { show(g, localStorage.getItem(GAMES[g].key)); } catch {}
+    for (const g in GAMES) show(g);
     try {
-      const r = await fetch('/api/saves', { redirect: 'manual' });
-      if (r.type === 'opaqueredirect' || r.status === 401) return location.reload();
+      const r = await fetch('/api/saves');
       if (!r.ok) return;
-      const { user, saves } = await r.json();
-      for (const g in saves) { const m = meta(g); if (m?.user !== user || !m.dirty) show(g, saves[g].data); }
+      const now = await r.json();
+      user = now.user;
+      guest.hidden = !!user; account.hidden = !user; who.hidden = false;
+      if (!user) return;
+      account.querySelector('summary').textContent = user;
+      for (const g in now.saves) if (GAMES[g]) { const s = settleSave(g, user, now.saves[g]); show(g); if (s.dirty) send(g, s); }
     } catch {} // offline: what is on screen is this browser's own copy
   }
+  // Progress made as a guest goes up at sign-in, without waiting for its game to be opened. If
+  // another browser gets in first, it stays dirty and the game merges it when it opens.
+  async function send(g, { mine, rev }) {
+    const r = await fetch('/api/saves/' + g, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, rev, data: mine }) });
+    if (r.ok && localStorage.getItem(GAMES[g].key) === mine) localStorage.setItem('sync.' + g, JSON.stringify({ user, rev: (await r.json()).rev, dirty: false }));
+  }
+  // Signing out takes the account's saves off this browser, except one the server still lacks.
+  account.querySelector('button').onclick = async () => {
+    for (const g in GAMES) { const m = get('sync.' + g); if (m?.user === user && !m.dirty) { localStorage.removeItem(GAMES[g].key); localStorage.removeItem('sync.' + g); } }
+    try { const c = await caches.open('games-1'); for (const g in GAMES) await c.delete(`/${g}/`); } catch {}
+    location.href = '/logout';
+  };
   draw();
   addEventListener('pageshow', (e) => e.persisted && draw());
   document.addEventListener('visibilitychange', () => document.hidden || draw());

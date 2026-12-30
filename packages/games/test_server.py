@@ -57,12 +57,29 @@ class ServerTest(unittest.TestCase):
         self.put(0, "ana's")
         self.assertEqual(self.put(0, "bo's", user="bo"), (200, {"rev": 1}))
 
-    def test_no_user_no_saves(self):
+    def test_guests_play_but_store_nothing(self):
         for user in (None, "../x", ".", "a/b"):
-            self.assertEqual(self.ask("GET", "/api/saves", user=user)[0], 403)
-            self.assertEqual(self.ask("GET", "/demo/", user=user)[0], 403)
-            self.assertEqual(self.put(0, "x", user=user)[0], 403)
+            status, _, out = self.ask("GET", "/api/saves", user=user)
+            self.assertEqual((status, json.loads(out)), (200, {"user": None, "saves": {}}))
+            status, _, out = self.ask("GET", "/demo/", user=user)
+            self.assertEqual(status, 200)
+            self.assertIn(b'"user": null, "rev": 0, "data": null', out)
+            self.assertEqual(self.put(0, "x", user=user)[0], 401)
         self.assertFalse(self.saves.exists())
+
+    def test_a_page_opened_by_someone_else_cannot_save(self):
+        body = {"user": "bo", "rev": 0, "data": "bo's"}
+        self.assertEqual(self.ask("PUT", "/api/saves/demo", body)[0], 401)
+        self.assertEqual(self.ask("PUT", "/api/saves/demo", body, user="bo")[0], 200)
+
+    def test_login_returns_only_to_our_pages(self):
+        for to, back in {
+            "": "/", "?to=/demo/": "/demo/", "?to=//evil.example": "/", "?to=/%5Cevil.example": "/",
+            "?to=https://evil.example/": "/", "?to=/demo/%0d%0aX: 1": "/", "?to=/nope/": "/",
+        }.items():
+            status, headers, _ = self.ask("GET", "/login" + to.replace(" ", "%20"))
+            self.assertEqual((status, headers["Location"]), (302, back), to)
+        self.assertEqual(self.ask("GET", "/logout")[1]["Location"], "/")
 
     def test_bad_writes(self):
         self.assertEqual(self.ask("PUT", "/api/saves/nope", {"rev": 0, "data": ""})[0], 404)

@@ -82,11 +82,14 @@
               resources = ["^/fever/.*$" "^/accounts/ClientLogin(\\?.*)?$" "^/reader/api/0/.*$"];
             }
             {
-              # Browsers fetch an installable app's manifest and icons without the
-              # login cookie (games.nix).
+              # Anyone may play; /login is where signing in happens (games.nix).
+              domain = ["games.${domain}"];
+              policy = "one_factor";
+              resources = ["^/login(\\?.*)?$"];
+            }
+            {
               domain = ["games.${domain}"];
               policy = "bypass";
-              resources = ["^/manifest\\.webmanifest$" "^/icons/[a-z0-9.-]+$"];
             }
           ];
         };

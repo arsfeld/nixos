@@ -7,6 +7,7 @@
 #                    every game's page; games.js, what is known about each game
 #   test_tidebloom.mjs  Tidebloom's time and save-joining rules: it earns while closed and may be
 #                    open twice, so a save must never lose hours or be paid for them twice
+#   test_saves.mjs   whose save a browser ends up with as people sign in and out
 #   server.py        serves both and stores saves
 #
 # To add a game: its files in library/, an entry in web/games.js, a panel in web/index.html
@@ -23,7 +24,7 @@
 }: let
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_tidebloom.mjs ./web ./library];
+    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./web ./library];
   };
 in
   runCommand "games" {
@@ -35,7 +36,7 @@ in
   } ''
     cd ${src}
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_server
-    node --test test_tidebloom.mjs
+    node --test test_saves.mjs test_tidebloom.mjs
 
     mkdir -p $out/share/games
     cp -r server.py web library $out/share/games/

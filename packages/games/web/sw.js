@@ -1,6 +1,5 @@
 // Makes the games installable and playable offline. The network always goes first, so a deploy
-// shows on the next visit and an expired login reaches the login page; the cache answers only
-// when galactica cannot.
+// shows on the next visit; the cache answers only when galactica cannot.
 const CACHE = 'games-1';
 const SHELL = ['/', '/games.js', '/sync.js', '/manifest.webmanifest', '/icons/icon.svg',
   ...['caprasimo', 'titan-one'].map((f) => `/fonts/${f}.woff2`), '/wishfall/fonts/fraunces.woff2', '/wishfall/fonts/figtree.woff2', '/tidebloom/fonts/kavoon.woff2', '/catchwork/fonts/bagel.woff2', '/sunholm/fonts/shrikhand.woff2',
@@ -15,7 +14,7 @@ self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
 
 self.addEventListener('fetch', (e) => {
   const { request } = e, url = new URL(request.url);
-  if (request.method !== 'GET' || url.pathname.startsWith('/api/')) return;
+  if (request.method !== 'GET' || /^\/(api|login|logout)\b/.test(url.pathname)) return;
   if (url.origin !== location.origin) {
     if (FONTS.includes(url.origin)) e.respondWith(font(request));
     return;

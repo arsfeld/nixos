@@ -3,48 +3,33 @@
 // The server puts the current save in the page (#cloud-save). This runs before the game's own
 // scripts: it settles which save to start from, then watches the game's writes and sends each
 // one on, naming the revision it was based on. If another browser saved in between, the server
-// refuses (409) and the two are merged. Offline, the game plays on from localStorage and the
-// save goes out when the connection is back.
+// refuses (409) and the two are merged. Offline, the game plays on from localStorage and the save
+// goes out when the connection is back. Nobody has to sign in: a guest's save stays in this
+// browser, and joins the account they later sign in to (settleSave in games.js).
 {
   const cloud = JSON.parse(document.getElementById('cloud-save').textContent);
   const { key } = GAMES[cloud.game], META = 'sync.' + cloud.game, API = '/api/saves/' + cloud.game;
   const write = Storage.prototype.setItem;
   const put = (k, v) => { try { write.call(localStorage, k, v); } catch {} };
-  const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-  const drop = (k) => { try { localStorage.removeItem(k); } catch {} };
 
-  let meta = null;
-  try { meta = JSON.parse(get(META)); } catch {}
-  // Someone else was signed in here: their save is on the server under their name, not ours.
-  if (meta && meta.user !== cloud.user) { drop(key); meta = null; }
-
-  let mine = get(key);
   // `rev` is the server revision this page's save grew from; `dirty`, whether it has changes
   // the server lacks. Kept in memory as well as storage: another tab may overwrite storage.
-  let rev = meta?.rev || 0, dirty = mine !== null && (!meta || meta.dirty);
+  let { mine, owner, rev, dirty } = settleSave(cloud.game, cloud.user, cloud);
   let theirs = null; // A save merged in while the game was running, which the game cannot see.
   // A game that can take a newer save as it runs handles `sync:newer` with preventDefault().
   const taken = () => !dispatchEvent(new Event('sync:newer', { cancelable: true }));
-  const note = () => put(META, JSON.stringify({ user: cloud.user, rev, dirty }));
-
-  // An offline page from the cache carries an old save, so only a newer revision counts.
-  if (cloud.rev > rev) {
-    const next = dirty ? mergeSaves(cloud.game, mine, cloud.data) : cloud.data;
-    rev = cloud.rev; dirty = next !== cloud.data;
-    if (next !== mine) put(key, mine = next);
-  }
-  note();
+  const note = () => put(META, JSON.stringify({ user: owner, rev, dirty }));
 
   let timer = 0, sending = false;
   const later = (ms) => { clearTimeout(timer); timer = setTimeout(send, ms); };
   async function send() {
     clearTimeout(timer);
-    if (!dirty || sending) return;
+    if (!dirty || sending || !cloud.user) return; // a guest's progress stays in this browser
     sending = true;
     const data = mine;
     let wait = 0;
     try {
-      const body = JSON.stringify({ rev, data });
+      const body = JSON.stringify({ user: cloud.user, rev, data });
       const r = await fetch(API, {
         method: 'PUT', body, headers: { 'Content-Type': 'application/json' },
         redirect: 'manual', keepalive: body.length < 60000, // keepalive bodies are capped at 64 KiB
@@ -58,7 +43,7 @@
         if (now.data !== null) { theirs = now.data; const was = mine; put(key, mine = mergeSaves(cloud.game, mine, theirs)); dirty = mine !== now.data; if (mine === was || taken()) theirs = null; }
         wait = 1;
       } else {
-        if (r.type === 'opaqueredirect' || r.status === 401 || r.status === 403) signedOut(true);
+        if (r.status === 401) signedOut(true);
         wait = 30000;
       }
       note();
@@ -77,36 +62,41 @@
     note(); later(1200);
   };
 
-  // Back in front after a while: if another browser moved on, start again from its save.
+  // Back in front after a while: if another browser moved on, start again from its save. If
+  // someone signed in meanwhile, start again as them.
   async function look() {
-    if (dirty) return send();
+    if (dirty && cloud.user) return send();
     try {
-      const r = await fetch('/api/saves', { redirect: 'manual' });
+      const r = await fetch('/api/saves');
       if (!r.ok) return;
       const { user, saves } = await r.json();
+      if (!user) return cloud.user && signedOut(true);
+      if (user !== cloud.user) return location.reload();
       const now = saves[cloud.game];
-      if (dirty || (user === cloud.user && now.rev <= rev)) return;
-      if (user === cloud.user && now.data !== null) { put(key, mine = now.data); rev = now.rev; note(); if (taken()) return; }
+      if (dirty || now.rev <= rev) return;
+      if (now.data !== null) { put(key, mine = now.data); rev = now.rev; note(); if (taken()) return; }
       location.reload();
     } catch {}
   }
   document.addEventListener('visibilitychange', () => (document.hidden ? send() : look()));
   addEventListener('pagehide', send);
-  addEventListener('online', send);
+  addEventListener('online', look);
   // A game that earns by the clock may be open on two screens: `live` ones keep looking.
-  if (GAMES[cloud.game].live) setInterval(() => document.hidden || look(), 20000);
+  if (GAMES[cloud.game].live && cloud.user) setInterval(() => document.hidden || look(), 20000);
   if (dirty) later(500);
 
-  // The login expired. Progress is safe in this browser; reloading goes through the login page.
+  // The login expired. Progress is safe in this browser until the next sign-in.
   let bar = null;
   function signedOut(yes) {
     if (!yes) { bar?.remove(); bar = null; return; }
     if (bar) return;
     bar = document.createElement('button');
     bar.id = 'sync-login'; bar.textContent = 'Sign in again to save your progress';
-    bar.onclick = () => location.reload();
+    bar.onclick = () => { location.href = '/login?to=/' + cloud.game + '/'; };
     document.body.append(bar);
   }
+  // The page was opened after the login expired: the save here is still someone's.
+  if (!cloud.user && owner) addEventListener('DOMContentLoaded', () => signedOut(true));
 
   // The way back to the homepage. Only on the game's title screen, so it never covers play.
   const css = document.createElement('style');
@@ -119,6 +109,7 @@
     #sync-login{z-index:99;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);padding:0 20px;white-space:nowrap;background:#1b1530}
     @media(max-aspect-ratio:21/20){
       [data-game=rillwork] #all-games,[data-game=wishfall] #all-games{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 14px)}
+      [data-game=rillwork] #sync-login,[data-game=wishfall] #sync-login{bottom:calc(env(safe-area-inset-bottom,0px) + 70px)}
       [data-game=huefall] #all-games{left:72px}
     }`;
   document.head.append(css);

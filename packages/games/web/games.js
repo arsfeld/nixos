@@ -74,6 +74,8 @@
         ...b, ...a, cur: (b.ts || 0) > (a.ts || 0) ? b.cur : a.cur, ts: max(a.ts, b.ts), best: max(a.best, b.best), open: max(a.open, b.open),
         towns: union(a.towns, b.towns, (x, y) => ((y?.ts || 0) > (x?.ts || 0) ? y : x)), stars: union(a.stars, b.stars, (x, y) => x | y),
       }),
+      // The account's towns stay, however recently the guest built on the same island.
+      guest: (s, account) => ({ ...s, ts: 0, towns: Object.fromEntries(Object.entries(s.towns || {}).filter(([k]) => !account.towns?.[k])) }),
       progress: (s) => {
         const n = Object.values(s.stars || {}).reduce((t, v) => t + (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1), 0);
         return n ? [`${n} of 24 stars`, n / 24] : s.towns?.[s.cur]?.p && [`${s.towns[s.cur].p} people`, null];
@@ -93,11 +95,50 @@
     },
   };
 
-  // Both sides are save strings. An unreadable one loses to the other.
-  globalThis.mergeSaves = (name, mine, theirs) => {
-    const read = (s) => { try { const v = JSON.parse(s); return v && typeof v === 'object' ? v : null; } catch { return null; } };
-    const a = read(mine), b = read(theirs);
+  // Both sides are save strings. An unreadable one loses to the other. With `guest`, `mine` was
+  // played before signing in: the account's settings stay, and a guest who started over does not
+  // start the account over.
+  const read = (s) => { try { const v = JSON.parse(s); return v && typeof v === 'object' ? v : null; } catch { return null; } };
+  globalThis.mergeSaves = (name, mine, theirs, guest) => {
+    const a = read(mine), b = read(theirs), { merge, guest: fit } = GAMES[name];
     if (!a) return b ? theirs : mine;
-    return b ? JSON.stringify(GAMES[name].merge(a, b)) : mine;
+    if (!b) return mine;
+    if (!guest) return JSON.stringify(merge(a, b));
+    return JSON.stringify(merge(b, { ...(fit ? fit(a, b) : a), wiped: b.wiped }));
+  };
+
+  // Decide what this browser's copy of a game should be, given who is signed in (null: nobody)
+  // and the save the server holds for them, and write it to localStorage. Beside the game's own
+  // key, `sync.<game>` says whose copy it is, the server revision it grew from, and whether it
+  // has changes the server lacks (dirty).
+  //   nobody signed in   the copy is left alone, and still belongs to whoever it did: a login
+  //                      that expired is no reason to lose anything
+  //   same person        the newer wins, or the two are merged
+  //   a guest's copy     joins the account it is signed in to
+  //   someone else's     put aside if the server lacks any of it, for when they are back
+  globalThis.settleSave = (name, user, cloud) => {
+    const { key } = GAMES[name], META = 'sync.' + name;
+    const get = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+    const put = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
+    const was = get(key);
+    let mine = was, meta = read(get(META)) || { user: null, rev: 0, dirty: true };
+    if (user && meta.user && meta.user !== user) {
+      if (meta.dirty && mine !== null) put(`${META}@${meta.user}`, JSON.stringify({ rev: meta.rev, mine }));
+      const kept = read(get(`${META}@${user}`));
+      mine = kept ? kept.mine : null;
+      meta = { user, rev: kept ? kept.rev : 0, dirty: true };
+      put(`${META}@${user}`, null);
+    }
+    let { rev } = meta, dirty = mine !== null && meta.dirty;
+    // A page kept for offline play carries an old save, so only a newer revision counts.
+    if (user && cloud.data !== null && cloud.rev > rev) {
+      mine = dirty ? mergeSaves(name, mine, cloud.data, !meta.user) : cloud.data;
+      rev = cloud.rev; dirty = mine !== cloud.data;
+    }
+    const owner = user || meta.user;
+    if (mine !== was) put(key, mine);
+    if (mine !== null) put(META, JSON.stringify({ user: owner, rev, dirty }));
+    else put(META, null);
+    return { mine, owner, rev, dirty };
   };
 }
