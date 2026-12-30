@@ -1,0 +1,64 @@
+name: Control Center .deb
+
+# packages/wingpanel-indicator-control-center as a Debian package for
+# elementary OS 8: built, installed and loaded in elementary's own Wingpanel.
+# A push to master also publishes it as a GitHub Release, which
+# arsfeld/pantheon-extras picks up into its apt repo. That takes this repo's
+# *latest* release, so a release of anything else here must not be marked latest.
+on:
+  push:
+    paths:
+      - packages/wingpanel-indicator-control-center/**
+      - .github/workflows/control-center-deb.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # elementary OS 8 (circe). Not :stable, which will move to the next release.
+    container: ghcr.io/elementary/docker:circe-stable
+    defaults:
+      run:
+        working-directory: packages/wingpanel-indicator-control-center
+    steps:
+      # Before checkout, which without git downloads a tarball with no commit.
+      - name: Install git
+        working-directory: /
+        run: |
+          echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80-retries
+          apt-get update -qq && apt-get install -y -qq git ca-certificates
+      - uses: actions/checkout@v7
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Build, test and package
+        run: ci/build-deb.sh
+      - name: Install and check
+        run: ci/check-install.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: control-center-deb
+          path: packages/wingpanel-indicator-control-center/dist/
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: control-center-deb
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat VERSION)
+          gh release create "control-center/$version" ./*.deb \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Control Center $version" \
+            --notes "Debian package of the Control Center Wingpanel indicator for elementary OS 8 (noble, amd64), built from $GITHUB_SHA. Install it from the apt repo: https://arsfeld.github.io/pantheon-extras"

@@ -1,0 +1,43 @@
+Source: wingpanel-indicator-control-center
+Section: x11
+Priority: optional
+Maintainer: Alexandre Rosenfeld <alex@rosenfeld.one>
+Build-Depends: debhelper-compat (= 13),
+               libgee-0.8-dev,
+               libglib2.0-dev,
+               libgranite-dev,
+               libgtk-3-dev,
+               libnm-dev,
+               libnma-dev,
+               libpulse-dev,
+               libwingpanel-dev,
+               meson,
+               pkgconf,
+               valac
+Standards-Version: 4.6.2
+Homepage: https://github.com/arsfeld/nixos/tree/master/packages/wingpanel-indicator-control-center
+Vcs-Git: https://github.com/arsfeld/nixos.git
+Vcs-Browser: https://github.com/arsfeld/nixos
+Rules-Requires-Root: no
+
+Package: wingpanel-indicator-control-center
+Architecture: any
+Depends: wingpanel,
+         ${misc:Depends}, ${shlibs:Depends}
+Recommends: bluez,
+            elementary-settings-daemon,
+            gnome-settings-daemon,
+            io.elementary.notifications,
+            network-manager,
+            power-profiles-daemon,
+            wingpanel-indicator-bluetooth,
+            wingpanel-quick-settings
+Description: Control Center for Pantheon's top bar
+ One Wingpanel popover for the switches and sliders of a Pantheon desktop:
+ Wi-Fi, Bluetooth, power mode, Do Not Disturb, dark style, Night Light, keep
+ awake and microphone tiles, brightness and volume sliders, the media player
+ and the session buttons.
+ .
+ It sits beside the other indicators and replaces none. What the computer
+ does not have, it does not show. Wingpanel loads indicators at startup, so
+ log out and back in after installing.
