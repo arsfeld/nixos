@@ -43,3 +43,8 @@ view's menu has the history, its retention and Clear; the rest are dconf keys, f
 how long each opening took to have the keyboard.
 A new build of the service needs `systemctl --user restart pantheon-search`; the panel
 button, a new login.
+
+`debian/` and `ci/` make the package for elementary OS 8 (GTK 4.14, so nothing newer);
+`.github/workflows/pantheon-search-deb.yml` checks it in elementary's own Wingpanel and releases it, and
+arsfeld/pantheon-extras publishes it. Its `debian/pantheon-search.gsettings-override` mirrors the
+NixOS module's dconf, except that Super+Space keeps switching keyboard layouts there.

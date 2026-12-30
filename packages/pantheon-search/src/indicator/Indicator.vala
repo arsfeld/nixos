@@ -1,7 +1,8 @@
 /*
  * "Search" at the left of Wingpanel, opening the launcher. It has the code name
  * of elementary's Applications menu, which it replaces: that puts it in the
- * same place. The NixOS module leaves the stock menu out of the panel.
+ * same place. The NixOS module leaves the stock menu out of the panel; on
+ * elementary OS it is part of the desktop, so it is hidden here.
  */
 public class PantheonSearch.Indicator : Wingpanel.Indicator {
     private Gtk.EventBox? display_widget = null;
@@ -12,6 +13,26 @@ public class PantheonSearch.Indicator : Wingpanel.Indicator {
 
     construct {
         visible = true;
+        var manager = Wingpanel.IndicatorManager.get_default ();
+        manager.indicator_added.connect (hide_stock);
+        foreach (var indicator in manager.get_indicators ()) {
+            hide_stock (indicator);
+        }
+    }
+
+    /* Hidden rather than removed: it is back as soon as this package is gone. */
+    private void hide_stock (Wingpanel.Indicator indicator) {
+        if (indicator == this || indicator.code_name != Wingpanel.Indicator.APP_LAUNCHER) {
+            return;
+        }
+        // It shows itself whenever the panel asks for its widget.
+        indicator.notify["visible"].connect (() => {
+            if (indicator.visible) {
+                indicator.visible = false;
+            }
+        });
+        indicator.visible = false;
+        message ("Search: hid the applications menu");
     }
 
     public override Gtk.Widget get_display_widget () {

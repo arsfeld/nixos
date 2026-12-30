@@ -28,7 +28,7 @@ panel button and its keys.
   window opens. No indexing daemon, no search in contents: Vicinae's indexer cost raider 10% of
   a CPU for days.
 - **The stock menu is not installed**: the module takes it out of Wingpanel's indicators, so it
-  returns if this feature goes.
+  returns if this feature goes. The `.deb` for elementary OS cannot, so the button hides it.
 
 ## Privacy
 
@@ -54,5 +54,5 @@ On raider Vicinae moves from Super+Space to Super+Shift+Space.
 
 ## Not done
 
-Search in file contents, results from the web, plugins, pinned clips, a page in System
-Settings, and a `.deb` for elementary OS in arsfeld/pantheon-extras.
+Search in file contents, results from the web, plugins, pinned clips, and a page in System
+Settings.

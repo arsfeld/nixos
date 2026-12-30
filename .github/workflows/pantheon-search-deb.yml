@@ -1,0 +1,66 @@
+name: Pantheon Search .deb
+
+# packages/pantheon-search as a Debian package for elementary OS 8: built,
+# installed and loaded in elementary's Wingpanel. A push to master also
+# publishes it as a GitHub Release, which arsfeld/pantheon-extras finds by the
+# search/ in its tag. Never marked latest: that one is the Control Center's
+# (control-center-deb.yml).
+on:
+  push:
+    paths:
+      - packages/pantheon-search/**
+      - .github/workflows/pantheon-search-deb.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      # elementary OS 8 (circe). Not :stable, which will move to the next release.
+      image: ghcr.io/elementary/docker:circe-stable
+    defaults:
+      run:
+        working-directory: packages/pantheon-search
+    steps:
+      # Before checkout, which without git downloads a tarball with no commit.
+      - name: Install git
+        working-directory: /
+        run: |
+          echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80-retries
+          apt-get update -qq && apt-get install -y -qq git ca-certificates
+      - uses: actions/checkout@v7
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Build, test and package
+        run: ci/build-deb.sh
+      - name: Install and check
+        run: ci/check-install.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pantheon-search-deb
+          path: packages/pantheon-search/dist/
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pantheon-search-deb
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat VERSION)
+          gh release create "search/$version" ./*.deb \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Pantheon Search $version" \
+            --notes "Debian package of a launcher with clipboard history for elementary OS 8 (noble, amd64), built from $GITHUB_SHA. Install it from the apt repo: https://arsfeld.github.io/pantheon-extras"

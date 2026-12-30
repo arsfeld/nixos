@@ -1,0 +1,5 @@
+# What modules/desktop/pantheon-search.nix sets on NixOS, except Super+Space:
+# elementary OS switches keyboard layouts with it, and it is left alone.
+[io.elementary.desktop.wm.behavior]
+overlay-action='pantheon-search toggle'
+panel-main-menu-action='pantheon-search toggle'

@@ -1,0 +1,42 @@
+Source: pantheon-search
+Section: x11
+Priority: optional
+Maintainer: Alexandre Rosenfeld <alex@rosenfeld.one>
+Build-Depends: debhelper-compat (= 13),
+               libgee-0.8-dev,
+               libglib2.0-dev,
+               libgranite-7-dev,
+               libgtk-3-dev,
+               libgtk-4-bin,
+               libgtk-4-dev,
+               libwayland-bin,
+               libwayland-dev,
+               libwingpanel-dev,
+               libx11-dev,
+               meson,
+               pkgconf,
+               valac
+Standards-Version: 4.6.2
+Homepage: https://github.com/arsfeld/nixos/tree/master/packages/pantheon-search
+Vcs-Git: https://github.com/arsfeld/nixos.git
+Vcs-Browser: https://github.com/arsfeld/nixos
+Rules-Requires-Root: no
+
+Package: pantheon-search
+Architecture: any
+Depends: gala,
+         io.elementary.wingpanel,
+         librsvg2-common,
+         qalc,
+         ${misc:Depends}, ${shlibs:Depends}
+Description: launcher with clipboard history for Pantheon
+ One window for apps, open windows, files, sums and conversions, settings,
+ session actions and the clipboard history, after macOS' Spotlight. A tap of
+ Super or Alt+F2 opens it, and Super+V the clipboard history.
+ .
+ It takes the place of elementary's Applications menu, which comes back when
+ this package is removed. The clipboard history is kept in memory only, and
+ leaves out what a password manager marks as secret.
+ .
+ The panel loads indicators at startup, so log out and back in after
+ installing.
