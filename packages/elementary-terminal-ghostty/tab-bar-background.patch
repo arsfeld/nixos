@@ -1,0 +1,15 @@
+elementary/terminal e209a5d1 (#1024), on its main after 8.1.0.
+
+diff --git a/data/Application.css b/data/Application.css
+index 24f58c6e..de4e1c08 100644
+--- a/data/Application.css
++++ b/data/Application.css
+@@ -13,7 +13,7 @@
+     background-color: #000;
+ }
+ 
+-toolbarview revealer.top-bar headerbar {
++toolbarview revealer.top-bar {
+     background: @bg_color;
+ }
+ 

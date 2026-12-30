@@ -23,6 +23,12 @@ pantheon.elementary-terminal.overrideAttrs (old: {
     hash = "sha256-swJw5DhigcjWn4REb9KnOow4LhwA/1g9k8Nr5cL8S+U=";
   };
 
+  # elementary's own fix (elementary/terminal#1024): with current Granite and
+  # libadwaita the tab bar has no background, so a light wallpaper or window behind a
+  # dark Terminal shows through it and it looks light. Drop this once the fork's
+  # branch carries the commit; the build then fails to apply it.
+  patches = (old.patches or []) ++ [./tab-bar-background.patch];
+
   buildInputs = lib.remove vte-gtk4 old.buildInputs ++ [libghostty-gtk];
 
   # UnsafePasteTest, elementary's only test; it needs no display.
