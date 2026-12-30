@@ -7,8 +7,8 @@ set -eux
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get install -y -qq wingpanel-indicator-power >/dev/null
-apt-get install -y -qq bubblewrap dbus elementary-default-settings elementary-icon-theme elementary-theme fonts-inter \
-  imagemagick io.elementary.wingpanel librsvg2-common python3-dbus python3-gi xvfb ./dist/*.deb >/dev/null
+apt-get install -y -qq bubblewrap dbus elementary-default-settings elementary-icon-theme fonts-inter \
+  imagemagick io.elementary.stylesheet io.elementary.wingpanel librsvg2-common python3-dbus python3-gi xvfb ./dist/*.deb >/dev/null
 
 if dpkg -s wingpanel-indicator-power 2>/dev/null | grep '^Status: install ok installed'; then exit 1; fi
 plugin=/usr/lib/x86_64-linux-gnu/wingpanel/libpower.so
