@@ -1,4 +1,4 @@
-wingpanel-indicator-control-center (0.1.0) noble; urgency=medium
+pantheon-control-center (0.1.0) noble; urgency=medium
 
   * Placeholder: ci/build-deb.sh writes the real entry
     (0.1.0+git<date>.<sha>) before each build.

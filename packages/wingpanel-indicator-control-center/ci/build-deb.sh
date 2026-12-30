@@ -21,6 +21,6 @@ mk-build-deps --install --remove --tool 'apt-get -y -qq --no-install-recommends'
 dpkg-buildpackage -b -us -uc
 
 mkdir -p dist
-mv ../wingpanel-indicator-control-center*.deb dist/
+mv ../*.deb dist/
 echo "$version" > dist/VERSION
 lintian --allow-root --info dist/*.deb || echo "lintian reported issues (not fatal)"

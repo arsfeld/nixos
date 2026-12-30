@@ -1,4 +1,4 @@
-Source: wingpanel-indicator-control-center
+Source: pantheon-control-center
 Section: x11
 Priority: optional
 Maintainer: Alexandre Rosenfeld <alex@rosenfeld.one>
@@ -20,11 +20,13 @@ Vcs-Git: https://github.com/arsfeld/nixos.git
 Vcs-Browser: https://github.com/arsfeld/nixos
 Rules-Requires-Root: no
 
-Package: wingpanel-indicator-control-center
+Package: pantheon-control-center
 Architecture: any
 Depends: io.elementary.quick-settings,
          io.elementary.wingpanel,
          ${misc:Depends}, ${shlibs:Depends}
+Breaks: wingpanel-indicator-control-center (<< ${source:Version})
+Replaces: wingpanel-indicator-control-center (<< ${source:Version})
 Recommends: bluez,
             gnome-settings-daemon,
             io.elementary.bluetooth-daemon,
@@ -42,3 +44,11 @@ Description: Control Center for Pantheon's top bar
  when this package is removed. What the computer does not have, it does not
  show. Wingpanel loads indicators at startup, so log out and back in after
  installing.
+
+Package: wingpanel-indicator-control-center
+Architecture: all
+Section: oldlibs
+Depends: pantheon-control-center (>= ${source:Version}), ${misc:Depends}
+Description: transitional package for pantheon-control-center
+ The package is now called pantheon-control-center. This one only pulls it in, and can be
+ removed.

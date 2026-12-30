@@ -4,3 +4,7 @@ export DEB_BUILD_MAINT_OPTIONS = hardening=+all
 
 %:
 	dh $@ --buildsystem=meson
+
+# Two packages: everything goes in the real one, the other only depends on it.
+override_dh_auto_install:
+	dh_auto_install --destdir=debian/pantheon-control-center
