@@ -21,13 +21,15 @@
 html,body{height:100%;background:#21123f}
 body{font:600 16px/1.35 Figtree,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
 h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-main{display:flex;min-height:100%;height:100dvh}
-a{position:relative;flex:1 1 0;min-width:0;min-height:190px;overflow:hidden;color:var(--ink);background:var(--bg);text-decoration:none;transition:flex-grow .5s cubic-bezier(.2,.8,.2,1)}
-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--at,50% 50%);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
-.t{position:absolute;inset:0;padding:clamp(28px,7vh,72px) 20px;text-align:center}
-h2{font:400 clamp(40px,5.4vw,92px)/1 var(--face);letter-spacing:var(--ls,0)}
-.p{margin-top:12px;font-size:17px}
-.m{width:min(200px,60%);height:6px;margin:10px auto 0;border-radius:3px;background:color-mix(in srgb,var(--ink) 22%,transparent);overflow:hidden}
+/* Every game is a band: the title on the left, the game on the right. Two to a row, one on
+   upright screens. The page fills the screen and scrolls once the bands would get too thin. */
+main{display:flex;flex-wrap:wrap;min-height:100dvh}
+a{position:relative;flex:1 1 34%;min-width:0;min-height:max(230px,17vw);overflow:hidden;color:var(--ink);background:var(--bg);text-decoration:none;transition:flex-grow .5s cubic-bezier(.2,.8,.2,1)}
+img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:100% 50%;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.t{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 clamp(22px,4vw,72px)}
+h2{font:400 clamp(34px,4.6vw,88px)/1 var(--face);letter-spacing:var(--ls,0)}
+.p{margin-top:7px;font-size:clamp(17px,1.4vw,24px)}
+.m{width:clamp(120px,10vw,200px);height:6px;margin-top:10px;border-radius:3px;background:color-mix(in srgb,var(--ink) 22%,transparent);overflow:hidden}
 .m i{display:block;height:100%;border-radius:3px;background:var(--ink)}
 [hidden]{display:none}
 #rillwork{--ink:#33210a;--bg:#f2a62b;--face:Caprasimo,Georgia,serif;--ls:-.02em}
@@ -38,14 +40,12 @@ h2{font:400 clamp(40px,5.4vw,92px)/1 var(--face);letter-spacing:var(--ls,0)}
 @media(hover:hover){a:hover{flex-grow:1.18}}
 a:active img{transform:scale(1.03)}
 a:focus-visible{outline:4px solid var(--ink);outline-offset:-10px}
-/* Upright screens: three bands, the title on the left and the game on the right. */
 @media(max-aspect-ratio:1/1){
-  main{flex-direction:column}
-  .t{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;padding:0 max(22px,5vw)}
+  main{flex-direction:column;flex-wrap:nowrap}
+  a{flex:1 0 auto;min-height:190px}
   a:first-child .t{padding-top:env(safe-area-inset-top,0px)}
   h2{font-size:clamp(34px,10.6vw,92px)}
-  .p{margin-top:7px;font-size:clamp(17px,2.6vw,26px)}.m{margin-left:0;width:120px}
-  img{--at:100% 50%}
+  .p{font-size:clamp(17px,2.6vw,26px)}
 }
 @media(prefers-reduced-motion:reduce){a,img{transition:none}}
 </style>
@@ -53,9 +53,9 @@ a:focus-visible{outline:4px solid var(--ink);outline-offset:-10px}
 <body>
 <h1>Games</h1>
 <main>
-<a id="rillwork" href="/rillwork/"><picture><source media="(max-aspect-ratio:1/1)" srcset="/art/rillwork-wide.webp"><img src="/art/rillwork-tall.webp" alt=""></picture><div class="t"><h2>Rillwork</h2><p class="p">Marble machines</p><div class="m" hidden><i></i></div></div></a>
-<a id="huefall" href="/huefall/"><picture><source media="(max-aspect-ratio:1/1)" srcset="/art/huefall-wide.webp"><img src="/art/huefall-tall.webp" alt=""></picture><div class="t"><h2>Huefall</h2><p class="p">Water sorting</p><div class="m" hidden><i></i></div></div></a>
-<a id="wishfall" href="/wishfall/"><picture><source media="(max-aspect-ratio:1/1)" srcset="/art/wishfall-wide.webp"><img src="/art/wishfall-tall.webp" alt=""></picture><div class="t"><h2>Wishfall</h2><p class="p">Falling-star pegs</p><div class="m" hidden><i></i></div></div></a>
+<a id="rillwork" href="/rillwork/"><img src="/art/rillwork-wide.webp" alt=""><div class="t"><h2>Rillwork</h2><p class="p">Marble machines</p><div class="m" hidden><i></i></div></div></a>
+<a id="huefall" href="/huefall/"><img src="/art/huefall-wide.webp" alt=""><div class="t"><h2>Huefall</h2><p class="p">Water sorting</p><div class="m" hidden><i></i></div></div></a>
+<a id="wishfall" href="/wishfall/"><img src="/art/wishfall-wide.webp" alt=""><div class="t"><h2>Wishfall</h2><p class="p">Falling-star pegs</p><div class="m" hidden><i></i></div></div></a>
 </main>
 <script src="/games.js"></script>
 <script>

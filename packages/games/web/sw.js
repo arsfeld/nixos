@@ -4,7 +4,7 @@
 const CACHE = 'games-1';
 const SHELL = ['/', '/games.js', '/sync.js', '/manifest.webmanifest', '/icons/icon.svg',
   ...['caprasimo', 'titan-one'].map((f) => `/fonts/${f}.woff2`), '/wishfall/fonts/fraunces.woff2', '/wishfall/fonts/figtree.woff2',
-  ...['rillwork', 'huefall', 'wishfall'].flatMap((g) => [`/art/${g}-tall.webp`, `/art/${g}-wide.webp`])];
+  ...['rillwork', 'huefall', 'wishfall'].map((g) => `/art/${g}-wide.webp`)];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 
 self.addEventListener('install', (e) => {
