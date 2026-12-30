@@ -67,6 +67,19 @@
       progress: (s) => count(s.done) + count(s.daily) + (s.scraps || 0) > 0 && [`${count(s.done)} of 60 quilts`, count(s.done) / 60],
       home: 'body:has(#home:not([hidden]))',
     },
+    sunholm: {
+      key: 'sunholm.v1',
+      // A town cannot be joined from two halves, so each island keeps whichever was saved last.
+      merge: (a, b) => ({
+        ...b, ...a, cur: (b.ts || 0) > (a.ts || 0) ? b.cur : a.cur, ts: max(a.ts, b.ts), best: max(a.best, b.best), open: max(a.open, b.open),
+        towns: union(a.towns, b.towns, (x, y) => ((y?.ts || 0) > (x?.ts || 0) ? y : x)), stars: union(a.stars, b.stars, (x, y) => x | y),
+      }),
+      progress: (s) => {
+        const n = Object.values(s.stars || {}).reduce((t, v) => t + (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1), 0);
+        return n ? [`${n} of 24 stars`, n / 24] : s.towns?.[s.cur]?.p && [`${s.towns[s.cur].p} people`, null];
+      },
+      home: 'body[data-s=title]',
+    },
   };
 
   // Both sides are save strings. An unreadable one loses to the other.

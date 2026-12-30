@@ -1,5 +1,5 @@
-# games (packages/games): Rillwork, Huefall, Wishfall, Tidebloom and Catchwork behind one homepage at
-# https://games.arsfeld.one, installable as an app. Each person's saves live here, so a game
+# games (packages/games): Rillwork, Huefall, Wishfall, Tidebloom, Catchwork and
+# Sunholm behind one homepage at https://games.arsfeld.one, installable as an app. Each person's saves live here, so a game
 # carries on in whatever browser it is opened.
 #
 # Saves are /var/lib/games/<login>/<game>.json, backed up with the rest of /var/lib. The login
