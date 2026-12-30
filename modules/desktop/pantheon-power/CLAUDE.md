@@ -17,12 +17,19 @@ should not need touching. elementary's master is on GTK 4 for its next release a
 - **Nix wraps programs,** so the kernel's name for all of elementary's apps is `.io.elementary.`:
   `name_of` takes names from the command line. `Processes.vala` is twice in the repo (here and in
   `packages/pantheon-stats/src/core`); fix both.
-- Processor time needs two readings, so the second comes half a second after opening, with
+- Processor time needs two readings, so the second comes about half a second after opening, with
   "Measuring…" until then.
 - The watts next to the battery icon come from UPower, which refreshes them by itself, so they lag the
   popover's by up to half a minute and cost nothing.
 - **Whole-laptop power is known only on battery,** where it is what the battery gives. On the
-  charger the same number is what goes into the battery, hence "Charging at".
+  charger the same number is what goes into the battery ("Charging the battery at"), or what the battery
+  adds to a charger too weak for the load ("From the battery").
+- **Every power figure is a mean over the same two seconds** (`Means`). blackbird's `amdgpu` figure is of one
+  instant: idle, it moved between 4 and 38 W within seconds (2026-12-30), so a single reading often
+  exceeded the whole laptop's. The battery's figure can still trail a jump in load, so "Power use" is never less than
+  processor plus graphics.
+- **The popover has one width,** set in `StatsList.get_preferred_width`. `preview.sh` logs each width
+  it takes; more than one is a bug.
 - Processor power comes from `amdgpu`, which on a Ryzen with built-in graphics measures the whole
   chip. Intel's equivalent (RAPL, `energy_uj`) is readable by root only, so there it is absent.
 

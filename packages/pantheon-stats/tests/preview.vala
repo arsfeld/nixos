@@ -52,6 +52,14 @@ int main (string[] args) {
             position = Gtk.PositionType.BOTTOM,
             child = opened.get_widget ()
         };
+        // One line in the log per width: more than one means the popover jumps about.
+        var width = 0;
+        popover.size_allocate.connect ((allocation) => {
+            if (allocation.width != width) {
+                width = allocation.width;
+                message ("popover width %d", width);
+            }
+        });
         popover.popup ();
         popover.show_all ();
         opened.opened ();

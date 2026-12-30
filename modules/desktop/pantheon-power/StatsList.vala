@@ -5,9 +5,14 @@
  * the popover is closed; UPower keeps the history by itself.
  */
 public class Power.Widgets.StatsList : Gtk.Box {
-    private const uint INTERVAL = 2;
+    /* Milliseconds each reading is an average of. The first two are short, to show something at once. */
+    private const uint FIRST = 200;
+    private const uint SECOND = 400;
+    private const uint INTERVAL = 2000;
     private const uint HISTORY_INTERVAL = 60;
     private const int APPS = 4;
+    /* Characters across: room for "100% remaining—59 minutes until empty" beside the battery icon above. */
+    private const int CHARACTERS = 50;
 
     private Gtk.Box now;
     private Gtk.Label now_label;
@@ -18,9 +23,10 @@ public class Power.Widgets.StatsList : Gtk.Box {
     private RowSection condition;
     private Stats.Processes processes = new Stats.Processes ();
     private HashTable<string, string>? app_names = null;
-    private uint sample_timer = 0;
     private uint history_timer = 0;
     private bool sampling = false;
+    private uint readings = 0;
+    private Cancellable measuring = new Cancellable ();
 
     construct {
         orientation = Gtk.Orientation.VERTICAL;
@@ -58,65 +64,77 @@ public class Power.Widgets.StatsList : Gtk.Box {
         add (condition);
         // Its rows are there from the start, so the popover does not grow when they fill.
         show_measuring ();
-        apps.unfolded.connect (() => sample.begin ());
+        apps.unfolded.connect (start);
 
         map.connect (() => {
             processes.forget ();
             show_measuring ();
-            sample.begin ();
+            start ();
             load_history.begin ();
-            sample_timer = Timeout.add_seconds (INTERVAL, () => {
-                sample.begin ();
-                return Source.CONTINUE;
-            });
             history_timer = Timeout.add_seconds (HISTORY_INTERVAL, () => {
                 load_history.begin ();
                 return Source.CONTINUE;
             });
         });
         unmap.connect (() => {
-            if (sample_timer != 0) {
-                Source.remove (sample_timer);
+            measuring.cancel ();
+            if (history_timer != 0) {
                 Source.remove (history_timer);
-                sample_timer = history_timer = 0;
+                history_timer = 0;
             }
         });
     }
 
-    /* On a thread: a slow driver would otherwise freeze the whole panel. */
+    /* One width whatever the rows say, or the popover would change width with every reading. Long names are cut. */
+    public override void get_preferred_width (out int minimum, out int natural) {
+        base.get_preferred_width (out minimum, out natural);
+        var metrics = get_pango_context ().get_metrics (null, null);
+        var fixed = metrics.get_approximate_char_width () * CHARACTERS / Pango.SCALE;
+        minimum = natural = int.max (minimum, fixed);
+    }
+
+    /* With short readings first, cutting off a long one under way. */
+    private void start () {
+        readings = 0;
+        measuring.cancel ();
+        if (!sampling) {
+            sample.begin ();
+        }
+    }
+
+    /* One reading after another while the popover is open. On a thread: a slow driver would otherwise freeze the panel. */
     private async void sample () {
-        if (sampling) {
-            return;
-        }
         sampling = true;
-        Stats.Snapshot? snapshot = null;
-        GenericArray<Stats.App>? busiest = null;
-        var want_apps = apps.expanded;
-        SourceFunc resume = sample.callback;
-        new Thread<void> ("power-stats", () => {
-            snapshot = Stats.read ();
-            if (want_apps) {
-                busiest = processes.busiest ();
-                if (app_names == null) {
-                    app_names = load_app_names ();
+        while (get_mapped ()) {
+            var duration = readings == 0 ? FIRST : readings == 1 ? SECOND : INTERVAL;
+            readings++;
+            Stats.Snapshot? snapshot = null;
+            GenericArray<Stats.App>? busiest = null;
+            var want_apps = apps.expanded;
+            var cancellable = measuring = new Cancellable ();
+            SourceFunc resume = sample.callback;
+            new Thread<void> ("power-stats", () => {
+                snapshot = Stats.read ("/sys", new Stats.Means ("/sys", duration, cancellable));
+                if (want_apps) {
+                    // Nothing the first time, with no earlier look to compare with.
+                    busiest = processes.busiest ();
+                    if (app_names == null) {
+                        app_names = load_app_names ();
+                    }
                 }
-            }
-            Idle.add ((owned) resume);
-        });
-        yield;
-        sampling = false;
-        show_snapshot (snapshot);
-        if (busiest != null) {
-            show_apps (busiest);
-        } else if (want_apps && sample_timer != 0) {
-            // The first look has nothing to compare with: have another soon.
-            Timeout.add (500, () => {
-                if (sample_timer != 0) {
-                    sample.begin ();
-                }
-                return Source.REMOVE;
+                Idle.add ((owned) resume);
             });
+            yield;
+            // One cut short says less than the reading already shown.
+            if (cancellable.is_cancelled ()) {
+                continue;
+            }
+            show_snapshot (snapshot);
+            if (busiest != null) {
+                show_apps (busiest);
+            }
         }
+        sampling = false;
     }
 
     /* As many rows as there will be, so that the popover keeps its height. */
@@ -170,7 +188,11 @@ public class Power.Widgets.StatsList : Gtk.Box {
         now_value.label = Stats.format_watts (snapshot.watts);
         switch (snapshot.flow) {
             case Stats.Flow.CHARGING:
-                now_label.label = "Charging at";
+                // Not what the laptop uses, which no sensor tells on a charger.
+                now_label.label = "Charging the battery at";
+                break;
+            case Stats.Flow.ASSISTING:
+                now_label.label = "From the battery";
                 break;
             case Stats.Flow.PLUGGED_IN:
                 now_label.label = "On the power adapter";

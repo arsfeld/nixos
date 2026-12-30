@@ -90,6 +90,56 @@ void main (string[] args) {
         });
     });
 
+    // Power use never shows less than the parts it is made of, while the battery's figure catches up.
+    Test.add_func ("/adds-up", () => {
+        fresh ();
+        put ("class/power_supply/AC0/type", "Mains");
+        put ("class/power_supply/AC0/online", "0");
+        put ("class/power_supply/BAT0/type", "Battery");
+        put ("class/power_supply/BAT0/status", "Discharging");
+        put ("class/power_supply/BAT0/power_now", "15000000");
+        put ("class/hwmon/hwmon4/name", "amdgpu");
+        put ("class/hwmon/hwmon4/in1_label", "vddnb");
+        put ("class/hwmon/hwmon4/power1_input", "38000000");
+        assert (Stats.read (root).watts == 38);
+        // On a charger the battery's figure is not the laptop's use.
+        put ("class/power_supply/AC0/online", "1");
+        var snapshot = Stats.read (root);
+        assert (snapshot.flow == Stats.Flow.ASSISTING && snapshot.watts == 15);
+        put ("class/power_supply/BAT0/status", "Charging");
+        snapshot = Stats.read (root);
+        assert (snapshot.flow == Stats.Flow.CHARGING && snapshot.watts == 15);
+    });
+
+    // The processor's figure jumps about: shown is the mean, over the same time as the battery's.
+    Test.add_func ("/means", () => {
+        fresh ();
+        put ("class/power_supply/BAT0/type", "Battery");
+        put ("class/power_supply/BAT0/status", "Discharging");
+        put ("class/power_supply/BAT0/power_now", "20000000");
+        put ("class/hwmon/hwmon4/name", "amdgpu");
+        put ("class/hwmon/hwmon4/in1_label", "vddnb");
+        put ("class/hwmon/hwmon4/power1_input", "4000000");
+        var chip = Path.build_filename (root, "class/hwmon/hwmon4");
+        var means = new Stats.Means (root);
+        means.note (chip, 38);
+        means.note (chip, -1); // no answer
+        assert (means.of (chip) == 21);
+        assert (means.of ("/nonexistent") < 0);
+        put ("class/hwmon/hwmon4/power1_input", "38000000");
+        rows (Stats.read (root, means), {"0 Processor=21.0 W"});
+
+        var start = get_monotonic_time ();
+        means = new Stats.Means (root, 400);
+        assert (get_monotonic_time () - start >= 400000);
+        assert (means.of (chip) == 38);
+        var cancelled = new Cancellable ();
+        cancelled.cancel ();
+        start = get_monotonic_time ();
+        means = new Stats.Means (root, 60000, cancelled);
+        assert (get_monotonic_time () - start < 10000000 && means.of (chip) == 38);
+    });
+
     // Reports a current, signed, and a charge in Ah; two of them.
     Test.add_func ("/two-batteries", () => {
         fresh ();

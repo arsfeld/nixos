@@ -49,9 +49,7 @@ public class Stats.Indicator : Wingpanel.Indicator {
                 text = "Stats Settings…"
             };
             settings.clicked.connect (open_app);
-            popover = new Gtk.Box (Gtk.Orientation.VERTICAL, 0) {
-                width_request = 280
-            };
+            popover = new PopoverBox ();
             popover.add (details);
             popover.add (new Gtk.Separator (Gtk.Orientation.HORIZONTAL) {
                 margin_top = 3,
@@ -75,6 +73,21 @@ public class Stats.Indicator : Wingpanel.Indicator {
     public override void opened () {}
 
     public override void closed () {}
+}
+
+/* One width whatever the rows say, or the popover would change width with every reading. Long names are cut. */
+private class Stats.PopoverBox : Gtk.Box {
+    private const int CHARACTERS = 48;
+
+    construct {
+        orientation = Gtk.Orientation.VERTICAL;
+    }
+
+    public override void get_preferred_width (out int minimum, out int natural) {
+        base.get_preferred_width (out minimum, out natural);
+        var metrics = get_pango_context ().get_metrics (null, null);
+        minimum = natural = int.max (minimum, metrics.get_approximate_char_width () * CHARACTERS / Pango.SCALE);
+    }
 }
 
 namespace Stats {

@@ -21,6 +21,7 @@ Rules:
   on its own costs nothing.
 - **Reading happens on a thread:** this runs inside the panel.
 - **A widget's width never depends on its value,** or its neighbours would shift.
+- **Nor does a popover's** (`PopoverBox`). `preview.sh panel` logs each width it takes; more than one is a bug.
 - **Network counts hardware only.** A VPN's or container's traffic crosses the same card and would count twice.
 - **Nix wraps programs,** so the kernel's name for all of elementary's apps is `.io.elementary.`:
   `name_of` takes names from the command line. `Processes.vala` is twice in the repo (here and in

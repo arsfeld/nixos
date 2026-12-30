@@ -118,7 +118,7 @@ diff -ru a/src/meson.build b/src/meson.build
 +    'Stats/tests/TestReadings.vala',
 +    dependencies: [
 +        dependency('glib-2.0'),
-+        dependency('gobject-2.0'),
++        dependency('gio-2.0'),
 +        meson.get_compiler('c').find_library('m'),
 +    ],
 +))

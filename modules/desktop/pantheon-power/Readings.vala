@@ -6,7 +6,7 @@
 namespace Power.Stats {
     public enum Group { SENSORS, BATTERY }
 
-    public enum Flow { UNKNOWN, DISCHARGING, CHARGING, PLUGGED_IN }
+    public enum Flow { UNKNOWN, DISCHARGING, CHARGING, PLUGGED_IN, ASSISTING }
 
     public class Row : Object {
         public Group group { get; construct; }
@@ -22,6 +22,8 @@ namespace Power.Stats {
         public Flow flow { get; set; default = Flow.UNKNOWN; }
         /* Into or out of the battery; negative when the machine does not say. */
         public double watts { get; set; default = -1; }
+        /* What the processor and graphics draw, which is part of the laptop's use. */
+        public double parts { get; set; default = 0; }
         public GenericArray<Row> rows = new GenericArray<Row> ();
 
         /* What a part draws and how hot it is come from different drivers: one row, watts first. */
@@ -46,14 +48,67 @@ namespace Power.Stats {
         public bool charging;
     }
 
+    /*
+     * Mean watts by the directory they are read from. A processor's figure is
+     * of one instant and jumps severalfold within a second, a battery's moves
+     * slowly: one reading of each does not add up, their means over the same time do.
+     */
+    public class Means : Object {
+        private const uint STEP = 200;
+        private HashTable<string, double?> sums = new HashTable<string, double?> (str_hash, str_equal);
+        private HashTable<string, int> counts = new HashTable<string, int> (str_hash, str_equal);
+
+        /* Blocks for this many milliseconds, or until cancelled. */
+        public Means (string sys = "/sys", uint duration = 0, Cancellable? cancellable = null) {
+            var supplies = Path.build_filename (sys, "class/power_supply");
+            var chips = Path.build_filename (sys, "class/hwmon");
+            for (uint passed = 0;; passed += STEP) {
+                foreach (unowned var name in children (supplies)) {
+                    var dir = Path.build_filename (supplies, name);
+                    if (is_battery (dir)) {
+                        note (dir, battery_watts (dir));
+                    }
+                }
+                foreach (unowned var name in children (chips)) {
+                    var dir = Path.build_filename (chips, name);
+                    if (text (dir + "/name") == "amdgpu") {
+                        note (dir, chip_watts (dir));
+                    }
+                }
+                if (passed + STEP > duration || cancellable != null && cancellable.is_cancelled ()) {
+                    return;
+                }
+                Thread.usleep (STEP * 1000);
+            }
+        }
+
+        public void note (string dir, double watts) {
+            if (watts >= 0) {
+                sums[dir] = (sums[dir] ?? 0.0) + watts;
+                counts[dir] = counts[dir] + 1;
+            }
+        }
+
+        /* Negative when it never said. */
+        public double of (string dir) {
+            return counts[dir] > 0 ? sums[dir] / counts[dir] : -1;
+        }
+    }
+
     /* Blocks: some drivers take a while to answer, so call it off the main thread. */
-    public Snapshot read (string sys = "/sys") {
+    public Snapshot read (string sys = "/sys", Means? measured = null) {
+        var means = measured ?? new Means (sys);
         var snapshot = new Snapshot ();
-        read_battery (sys, snapshot);
+        read_battery (sys, means, snapshot);
         // Fans go below the temperatures, whatever order the chips come in.
         var fans = new Snapshot ();
-        read_sensors (sys, snapshot, fans);
+        read_sensors (sys, means, snapshot, fans);
         read_nvidia (sys, snapshot);
+        // The battery's figure takes a moment to follow a jump in load, and the
+        // laptop never uses less than its processor and graphics do.
+        if (snapshot.flow == Flow.DISCHARGING && snapshot.watts >= 0) {
+            snapshot.watts = double.max (snapshot.watts, snapshot.parts);
+        }
         foreach (unowned var fan in fans.rows) {
             snapshot.rows.add (fan);
         }
@@ -102,27 +157,45 @@ namespace Power.Stats {
         return "%.0f °C".printf (celsius);
     }
 
-    private void read_battery (string sys, Snapshot snapshot) {
+    /* Of the laptop itself: scope "Device" is a mouse or a headset. */
+    private bool is_battery (string dir) {
+        return text (dir + "/type") == "Battery" && text (dir + "/scope") != "Device";
+    }
+
+    private double battery_watts (string dir) {
+        var watts = number (dir + "/power_now", 1e6);
+        if (watts < 0) {
+            // Some firmware reports a discharge as a negative current.
+            var amps = text (dir + "/current_now");
+            var volts = number (dir + "/voltage_now", 1e6);
+            watts = amps != null && volts > 0 ? double.parse (amps).abs () / 1e6 * volts : -1;
+        }
+        return watts;
+    }
+
+    private double chip_watts (string dir) {
+        var watts = number (dir + "/power1_input", 1e6);
+        return watts >= 0 ? watts : number (dir + "/power1_average", 1e6);
+    }
+
+    private void read_battery (string sys, Means means, Snapshot snapshot) {
         var supplies = Path.build_filename (sys, "class/power_supply");
         var described = false;
+        var plugged_in = false;
         foreach (unowned var name in children (supplies)) {
             var dir = Path.build_filename (supplies, name);
-            if (text (dir + "/type") == "USB") {
+            var type = text (dir + "/type");
+            plugged_in = plugged_in || (type == "Mains" || type == "USB") && text (dir + "/online") == "1";
+            if (type == "USB") {
                 read_usb_charger (dir, snapshot);
                 continue;
             }
-            // Scope "Device" is a mouse or a headset.
-            if (text (dir + "/type") != "Battery" || text (dir + "/scope") == "Device") {
+            if (!is_battery (dir)) {
                 continue;
             }
 
             var volts = number (dir + "/voltage_now", 1e6);
-            var watts = number (dir + "/power_now", 1e6);
-            if (watts < 0) {
-                // Some firmware reports a discharge as a negative current.
-                var amps = text (dir + "/current_now");
-                watts = amps != null && volts > 0 ? double.parse (amps).abs () / 1e6 * volts : -1;
-            }
+            var watts = means.of (dir);
             switch (text (dir + "/status")) {
                 case "Discharging":
                     snapshot.flow = Flow.DISCHARGING;
@@ -146,6 +219,10 @@ namespace Power.Stats {
                 described = true;
                 describe_battery (dir, volts, snapshot);
             }
+        }
+        // A charger too weak for the load: the battery gives only the rest.
+        if (snapshot.flow == Flow.DISCHARGING && plugged_in) {
+            snapshot.flow = Flow.ASSISTING;
         }
     }
 
@@ -189,7 +266,7 @@ namespace Power.Stats {
         }
     }
 
-    private void read_sensors (string sys, Snapshot snapshot, Snapshot fans) {
+    private void read_sensors (string sys, Means means, Snapshot snapshot, Snapshot fans) {
         var class_dir = Path.build_filename (sys, "class/hwmon");
         var chips = children (class_dir);
         var drives = 0;
@@ -217,11 +294,9 @@ namespace Power.Stats {
                     // The processor's own driver has the better temperature.
                     var built_in = text (dir + "/in1_label") == "vddnb";
                     label = built_in ? null : "Graphics card";
-                    var watts = number (dir + "/power1_input", 1e6);
-                    if (watts < 0) {
-                        watts = number (dir + "/power1_average", 1e6);
-                    }
+                    var watts = means.of (dir);
                     if (watts >= 0) {
+                        snapshot.parts += watts;
                         snapshot.add (Group.SENSORS, label ?? "Processor", format_watts (watts));
                     }
                     break;
@@ -317,6 +392,7 @@ namespace Power.Stats {
             return;
         }
         if (double.try_parse (fields[0].strip (), out value)) {
+            snapshot.parts += value;
             snapshot.add (Group.SENSORS, "NVIDIA graphics", format_watts (value));
         }
         if (double.try_parse (fields[1].strip (), out value)) {

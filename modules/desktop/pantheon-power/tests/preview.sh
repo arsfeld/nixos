@@ -85,11 +85,11 @@ int main(int argc, char **argv) {
 }
 C
 cc -o "$work/busy" "$work/busy.c"
-for app in "webby:Web Browser:60" "editor:Code:25" "player:Music:5"; do
+for app in "webby:Web Browser:60" "editor:Code:25" "player:Music:5" "long:An App With a Name Longer Than the Popover Is Wide:0"; do
     IFS=: read -r program title busy <<<"$app"
     cp "$work/busy" "$work/bin/$program"
     printf '[Desktop Entry]\nType=Application\nName=%s\nExec=%s\n' "$title" "$work/bin/$program" >"$work/apps/applications/$program.desktop"
-    (setsid "$work/bin/$program" "$busy" >/dev/null 2>&1 &)
+    [ "$busy" = 0 ] || (setsid "$work/bin/$program" "$busy" >/dev/null 2>&1 &)
 done
 
 # The server picks a free display and writes its number to fd 3.
@@ -108,7 +108,13 @@ dbus-run-session --config-file="$PREVIEW_DBUS_CONFIG" -- bash -c '
     grep -q "mock: ready" "$work/services.log" || { cat "$work/services.log" >&2; exit 1; }
     # Only the panel sees the made-up /sys.
     bwrap --dev-bind / / --bind "$work/sys" /sys "$work/preview" "$PREVIEW_INDICATOR" >"$work/panel.log" 2>&1 &
-    sleep 5
+    sleep 3
+    # Longer figures and a longer name, which must not change the width, and a
+    # processor the battery has yet to catch up with: power use must cover both.
+    echo 14230000 >"$work/sys/class/power_supply/BAT0/power_now"
+    echo 45000000 >"$work/sys/class/hwmon/hwmon2/power1_average"
+    (setsid "$work/bin/long" 90 >/dev/null 2>&1 &)
+    sleep 4
     import -window root "$out"
     cat "$work/panel.log"
 '
