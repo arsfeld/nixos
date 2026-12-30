@@ -1,14 +1,13 @@
 #!/bin/bash
 # Installs dist/*.deb in elementary OS 8 and checks that the unit is enabled,
 # that Gala's shortcuts run it, that elementary's Wingpanel loads the button and
-# hides the Applications menu, and that the window opens, which it draws into
+# hides the Applications menu (slingshot-launcher), and that the window opens, which it draws into
 # dist/. Run after build-deb.sh.
 set -eux
 
 export DEBIAN_FRONTEND=noninteractive
-apt-cache pkgnames | grep -E "app.*menu|slingshot|elementary.*app"; true # TEMP
 apt-get install -y -qq dbus elementary-default-settings elementary-icon-theme fonts-inter imagemagick \
-  io.elementary.applications-menu io.elementary.stylesheet io.elementary.wingpanel io.elementary.terminal xvfb ./dist/*.deb >/dev/null
+  io.elementary.stylesheet io.elementary.wingpanel io.elementary.terminal slingshot-launcher xvfb ./dist/*.deb >/dev/null
 
 libdir=/usr/lib/x86_64-linux-gnu
 service=$(sed -n 's/^ExecStart=//p' /usr/lib/systemd/user/pantheon-search.service)
