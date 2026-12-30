@@ -367,7 +367,15 @@ size and the column's; Wine kept it "maximized", so Gala held it below the top b
 picture was offset; and Gala moved only Wine's black fullscreen backdrop to a new
 workspace, leaving the game behind, where Wine minimized it. Under Wayland the window was
 3413 px wide on a 3440 px monitor, so Wine never asked for fullscreen and the top bar
-stayed over it; that remained unexplained. Separately, the Steam overlay
+stayed over it; that remained unexplained. On blackbird
+`constellation.gaming.waylandByDefault` makes this apply to every Windows game: each Steam
+start (never while Steam runs) sets GE-Proton as the global default and as the tool of each
+game with a Proton prefix, because Steam prefers Valve's per-game pin over its global default.
+A tool chosen by hand in a game's Compatibility settings is kept, which is how to opt one out.
+**An X11 game that is busy during an Alt+Tab could become impossible to focus** (Age of
+Empires IV, 2026-12-30): Gala asked it to take focus with time 0, and its late answer took X
+focus behind Mutter's back. `modules/desktop/pantheon-gala/` patches that; switching to a
+different window and back clears it on an unpatched Gala. Separately, the Steam overlay
 (`gameoverlayui`) once leaked shared memory until `/dev/shm` was full, after which
 `steamwebhelper` crashed every 10 s with SIGBUS and stole focus each time it restarted:
 if a game turns black or Steam crash-loops, check `df -h /dev/shm` first.
@@ -1300,7 +1308,7 @@ Opt-in modules that hosts compose by importing them; `nix eval --json .#nixosMod
 | `gradient-worker` | `modules/gradient-worker.nix` | Gradient CI worker; the server is galactica's `services/gradient.nix` (gradient.arsfeld.one), remote workers are listed in `modules/_gradient.nix` |
 | `virtualization` | `modules/virtualization.nix` | KVM/libvirt |
 | `development` | `modules/development.nix` | Dev tools (Docker, Node, Python, Go, Rust, …) |
-| `desktop` | `modules/desktop/desktop.nix` | Desktop environment (`variant` selects GNOME etc.); imports `pantheon-dock` (the dock with folder stacks, zoom and sharp icons, from the `extras` branch of the arsfeld/elementary-dock fork, pinned as `packages/elementary-dock-extras`; plus an AppCenter patch), `pantheon-gamemode`, `pantheon-terminal` (elementary Terminal on libghostty-vt via libghostty-gtk; arsfeld/libghostty-gtk and the `libghostty-gtk` branch of the arsfeld/elementary-terminal fork live in their own repos and are pinned in `packages/`; both forks also publish `.deb`s to the arsfeld/pantheon-extras repo (arsfeld.github.io/pantheon-extras) for elementary OS), `pantheon-tailscale` (Wingpanel Tailscale indicator; grants `--operator=arosenfeld`), `pantheon-greeter` (LightDM's greeter, which is both login and lock screen, as a Wayland session that turns the monitor off after 60 s idle; changes show only after a reboot) and `pantheon-paper` (PaperWM-style scrolling tiling, a Gala plugin from arsfeld/pantheon-paper, with a Wingpanel indicator and a Tiling page in System Settings; see "Pantheon tiling") |
+| `desktop` | `modules/desktop/desktop.nix` | Desktop environment (`variant` selects GNOME etc.); imports `pantheon-dock` (the dock with folder stacks, zoom and sharp icons, from the `extras` branch of the arsfeld/elementary-dock fork, pinned as `packages/elementary-dock-extras`; plus an AppCenter patch), `pantheon-gala` (Gala with a patch that keeps busy X11 games focusable), `pantheon-gamemode`, `pantheon-terminal` (elementary Terminal on libghostty-vt via libghostty-gtk; arsfeld/libghostty-gtk and the `libghostty-gtk` branch of the arsfeld/elementary-terminal fork live in their own repos and are pinned in `packages/`; both forks also publish `.deb`s to the arsfeld/pantheon-extras repo (arsfeld.github.io/pantheon-extras) for elementary OS), `pantheon-tailscale` (Wingpanel Tailscale indicator; grants `--operator=arosenfeld`), `pantheon-greeter` (LightDM's greeter, which is both login and lock screen, as a Wayland session that turns the monitor off after 60 s idle; changes show only after a reboot) and `pantheon-paper` (PaperWM-style scrolling tiling, a Gala plugin from arsfeld/pantheon-paper, with a Wingpanel indicator and a Tiling page in System Settings; see "Pantheon tiling") |
 | `gaming` | `modules/gaming.nix` | Gaming environment |
 | `check-stock` | `modules/check-stock.nix` | Stock availability monitor |
 | `tmpfs` | `modules/tmpfs.nix` | `/tmp` on tmpfs (50% of RAM); hosts with 16 GB+ only. First activation is safest as `just boot` + reboot, since mounting over a live `/tmp` hides its sockets |

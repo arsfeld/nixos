@@ -1,0 +1,21 @@
+Give the window focused after a modal closes a real timestamp
+
+pop_modal () ends by focusing the default window with get_current_time (),
+which is 0 (CurrentTime) outside event handling. An X11 client that takes focus
+itself (WM_TAKE_FOCUS, as Wine does) answers with XSetInputFocus and that time,
+and the X server never refuses CurrentTime. A client that was busy and answers
+late, after the user moved on, then takes X focus while Mutter still has the
+other window focused, and can no longer be focused from the dock or Alt+Tab.
+With a real timestamp the X server refuses the late answer.
+
+--- a/src/WindowManager.vala
++++ b/src/WindowManager.vala
+@@ -550,7 +550,7 @@
+ #else
+             display.enable_unredirect ();
+ #endif
+-            display.focus_default_window (display.get_current_time ());
++            display.focus_default_window (display.get_current_time_roundtrip ());
+         }
+ 
+         /**
