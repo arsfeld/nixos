@@ -328,10 +328,13 @@ export class View {
   }
 
   // ---- looking up what is under a finger --------------------------------------------------------
+  struck(b, o, d) { // does this ray meet the building's own shape, and not just the air above its tile
+    const m = (this.probe ||= new T.Mesh(undefined, new T.MeshBasicMaterial({ side: T.DoubleSide }))), p = this.place(b), g = this.geometry(this.model(b), this.variant(b)); if (!g.boundingSphere) g.computeBoundingSphere();
+    m.geometry = g; m.position.set(p.x, p.y, p.z); m.rotation.y = p.ry; m.updateMatrixWorld(true); this.caster ||= new T.Raycaster(); this.caster.set(o, d); return this.caster.intersectObject(m, false).length > 0; }
   ground(px, py, solid) { // walks the ray down to the ground, or to a building if asked
-    this.v.set((px / this.w) * 2 - 1, 1 - (py / this.hh) * 2, 0.5).unproject(this.cam); const o = this.cam.position, d = this.v.sub(o).normalize(), n = this.n; if (d.y > -0.02) return null;
+    this.v.set((px / this.w) * 2 - 1, 1 - (py / this.hh) * 2, 0.5).unproject(this.cam); const seen = new Map(); const o = this.cam.position, d = this.v.sub(o).normalize(), n = this.n; if (d.y > -0.02) return null;
     let t = (3 - o.y) / d.y; for (let k = 0; k < 900; k++, t += 0.035) { const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t, i = floor(x + n / 2), j = floor(z + n / 2), inn = i >= 0 && j >= 0 && i < n && j < n;
-      if (solid && inn) { const b = this.town.on[j * n + i]; if (b && y < this.tileY(b.y * n + b.x) + this.tall(b) * 0.92) return { x: i, y: j, b, wx: x, wz: z }; }
+      if (solid && inn) { const b = this.town.on[j * n + i]; if (b && y < this.tileY(b.y * n + b.x) + this.tall(b) * 1.05) { if (!seen.has(b)) seen.set(b, this.struck(b, o, d)); if (seen.get(b)) return { x: i, y: j, b, wx: x, wz: z }; } if (!b && this.town.feat(i, j) === 1 && !this.town.road[j * n + i] && y < this.tileY(j * n + i) + 0.55 && hypot(x - this.wx(i), z - this.wx(j)) < 0.34) return { x: i, y: j, wx: x, wz: z }; }
       if (y <= max(0, inn ? this.height(x, z) : 0)) return { x: i, y: j, wx: x, wz: z, inside: inn }; } return null; }
   screen(x, y, z) { this.v.set(x, y, z).project(this.cam); return [(this.v.x * 0.5 + 0.5) * this.w, (0.5 - this.v.y * 0.5) * this.hh]; }
 

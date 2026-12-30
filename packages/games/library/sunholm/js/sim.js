@@ -79,7 +79,8 @@ export class Town {
   }
   canRoad(i) { return this.road[i] || (!this.on[i] && this.w.f[i] !== ROCK && this.w.f[i] !== VENT && this.w.sea[i] <= 3 && !this.pier(i)); }
   pier(i) { const p = this.w.port, [a, b] = D4[p.d], x = i % this.n, y = (i / this.n) | 0; const cx = p.x + 0.5 + a * 2.5, cy = p.y + 0.5 + b * 2.5; return Math.abs(x - cx) < 1.6 && Math.abs(y - cy) < 1.6; }
-  roadCost(i) { return this.road[i] ? 0 : this.w.h[i] ? B.road.c : BRIDGE; }
+  roadPrice(i) { return this.w.h[i] ? B.road.c : BRIDGE; }
+  roadCost(i) { return this.road[i] ? 0 : this.roadPrice(i); }
   // The cheapest sensible route between two tiles: follows existing roads, avoids turns and water.
   route(a, z) {
     if (!this.canRoad(a) || !this.canRoad(z)) return null;
@@ -110,6 +111,9 @@ export class Town {
     if (!this.road[i]) return 0; const p = this.w.port.road; if (i === this.i(...p)) return 0;
     this.road[i] = 0; const back = undo ? 0 : Math.floor(this.roadCost(i) / 2); this.coins += back; this.dirty = true; if (!undo) { this.settle(); this.count(); this.say('unpaved', { i }); } return back;
   }
+
+  repave(tiles, back) { for (const i of tiles) this.road[i] = 1; this.coins -= back; this.dirty = true; this.settle(); this.count(); }
+  fell(i, gone = 1) { this.gone[i] = gone; this.dirty = true; this.settle(); this.count(); }
 
   // ---- everything that only changes when something is built ------------------------------
   reach(b, r, fn) { const c = (b.s - 1) / 2, cx = b.x + c, cy = b.y + c, R = r + c; for (let y = Math.max(0, Math.floor(cy - R)); y <= Math.min(this.n - 1, cy + R); y++) for (let x = Math.max(0, Math.floor(cx - R)); x <= Math.min(this.n - 1, cx + R); x++) { const d = Math.hypot(x - cx, y - cy) - c; if (d <= r + 0.3) fn(y * this.n + x, Math.max(0, d)); } }
