@@ -2,24 +2,24 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Catchwork</title>
-<meta name="description" content="A logic puzzle: work out which square of the quilt each cat is asleep on.">
+<title>Windrow</title>
+<meta name="description" content="A logic puzzle: work out where every windmill on the farm stands.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#2f5443">
+<meta name="theme-color" content="#a9cf74">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <canvas id="view" aria-hidden="true"></canvas>
-<div id="board" role="grid" aria-label="Quilt"><div id="marks"></div><svg id="lines" aria-hidden="true"></svg><div id="things"></div><div id="cats"></div><div id="focus" hidden></div></div>
+<div id="board" role="grid" aria-label="Quilt"><div id="marks"></div><svg id="lines" aria-hidden="true"></svg><div id="things"></div><div id="mills"></div><div id="focus" hidden></div></div>
 
 <section id="home" class="scr">
-  <h1><img src="img/logo.webp" alt="Catchwork" width="1150" height="640"></h1>
+  <h1><img src="img/logo.webp" alt="Windrow" width="1180" height="560"></h1>
   <nav>
     <button id="bPlay" class="big"><b>Play</b><span></span></button>
-    <button id="bDay" class="tag"><b>Today’s quilt</b><span></span></button>
-    <button id="bHouse" class="tag"><b>Rooms</b><span></span></button>
-    <button id="bScrap" class="tag"><b>Scrap basket</b><span>Endless quilts</span></button>
-    <button id="bCats" class="tag"><b>Cats</b><span></span></button>
+    <button id="bDay" class="tag"><b>Today’s farm</b><span></span></button>
+    <button id="bHouse" class="tag"><b>Places</b><span></span></button>
+    <button id="bScrap" class="tag"><b>Open country</b><span>Endless farms</span></button>
+    <button id="bMills" class="tag"><b>Windmills</b><span></span></button>
   </nav>
   <button id="bHow" class="rnd" aria-label="How to play"><svg viewBox="0 0 24 24"><path d="M8.6 9.2a3.4 3.4 0 1 1 5.100 2.900c-1.200.7-1.700 1.300-1.700 2.500M12 18.400v.1"/></svg></button>
   <button id="bSet" class="rnd" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
@@ -38,8 +38,8 @@
 <div id="toast" role="status"></div>
 <div id="veil" hidden><div class="panel" role="dialog" aria-modal="true"></div></div>
 <script src="js/logic.js"></script>
-<script src="js/quilts.js"></script>
-<script src="js/fabric.js"></script>
+<script src="js/farms.js"></script>
+<script src="js/crops.js"></script>
 <script src="js/scene.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/words.js"></script>

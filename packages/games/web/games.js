@@ -64,7 +64,7 @@
         for (const k in cur) if ((k[0] === 'r' && done[k.slice(1)] && !(a.done?.[k.slice(1)] && a.cur?.[k])) || (k[0] === 'd' && daily[k.slice(1)] && !(a.daily?.[k.slice(1)] && a.cur?.[k]))) delete cur[k];
         return { ...b, ...a, done, daily, cur, scraps: max(a.scraps, b.scraps), seen: { ...b.seen, ...a.seen } };
       },
-      progress: (s) => count(s.done) + count(s.daily) + (s.scraps || 0) > 0 && [`${count(s.done)} of 60 quilts`, count(s.done) / 60],
+      progress: (s) => count(s.done) + count(s.daily) + (s.scraps || 0) > 0 && [`${count(s.done)} of 60 farms`, count(s.done) / 60],
       home: 'body:has(#home:not([hidden]))',
     },
     sunholm: {

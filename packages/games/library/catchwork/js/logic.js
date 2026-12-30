@@ -1,14 +1,14 @@
-// The rules of a quilt, and a solver that only ever reasons the way a person can.
+// The rules of a farm, and a solver that only ever reasons the way a person can.
 //
-// A quilt is n by n squares cut into n patches. Every row, column and patch holds k cats, and no
-// two cats touch, not even at a corner. Some squares hold a clue instead of room for a cat:
-//   mouse  { c, d }  at least one cat lies in the direction it looks (0 right, 1 down, 2 left, 3 up)
-//   yarn   { c, n }  exactly n cats lie in the squares around it
+// A farm is n by n squares cut into n fields. Every row, column and field holds k mills, and no
+// two mills touch, not even at a corner. Some squares hold a clue instead of room for a mill:
+//   vane  { c, d }  at least one mill lies in the direction it looks (0 right, 1 down, 2 left, 3 up)
+//   barn   { c, n }  exactly n mills lie in the squares around it
 //
-// The solver has two moves, and every quilt in the game can be finished with them:
-//   group   list every way one group could be filled: a square used by all of them has a cat, a
+// The solver has two moves, and every farm in the game can be finished with them:
+//   group   list every way one group could be filled: a square used by all of them has a mill, a
 //           square ruled out by all of them has none
-//   sets    when some rows (or columns) and some patches must share exactly the same cats, the
+//   sets    when some rows (or columns) and some fields must share exactly the same mills, the
 //           rest of either is empty
 // The same steps, in the same order, are what the game's hints explain.
 (() => {
@@ -17,17 +17,17 @@
   const add = (m, i) => { m[i >> 5] |= 1 << (i & 31); };
   const none = () => new Int32Array(W);
 
-  // "7" size, "1" cats each, patches as letters, then clues: m<square><dir> and y<square><count>,
+  // "7" size, "1" mills each, fields as letters, then clues: m<square><dir> and y<square><count>,
   // squares as two base-36 digits.
   function parse(s) {
     const [head, map, ...rest] = s.split('.');
     const n = parseInt(head[0], 36), k = +head[1], reg = [...map].map((ch) => ch.charCodeAt(0) - 97);
-    const mice = [], yarn = [];
-    for (const t of rest) { const c = parseInt(t.slice(1, 3), 36), v = +t[3]; t[0] === 'm' ? mice.push({ c, d: v }) : yarn.push({ c, n: v }); }
-    return { n, k, reg, mice, yarn };
+    const vanes = [], barn = [];
+    for (const t of rest) { const c = parseInt(t.slice(1, 3), 36), v = +t[3]; t[0] === 'm' ? vanes.push({ c, d: v }) : barn.push({ c, n: v }); }
+    return { n, k, reg, vanes, barn };
   }
   const sq = (c) => c.toString(36).padStart(2, '0');
-  const write = (q) => [q.n.toString(36) + q.k, q.reg.map((r) => String.fromCharCode(97 + r)).join(''), ...q.mice.map((m) => 'm' + sq(m.c) + m.d), ...q.yarn.map((y) => 'y' + sq(y.c) + y.n)].join('.');
+  const write = (q) => [q.n.toString(36) + q.k, q.reg.map((r) => String.fromCharCode(97 + r)).join(''), ...q.vanes.map((m) => 'm' + sq(m.c) + m.d), ...q.barn.map((y) => 'y' + sq(y.c) + y.n)].join('.');
 
   const around = (n, c) => {
     const x = c % n, y = (c / n) | 0, out = [];
@@ -40,7 +40,7 @@
     return out;
   };
 
-  // Everything about a quilt that does not change while it is being solved.
+  // Everything about a farm that does not change while it is being solved.
   function board(q) {
     const { n, k } = q, N = n * n, groups = [], of = Array.from({ length: N }, () => []);
     const group = (type, i, cells, need, atLeast) => {
@@ -51,15 +51,15 @@
     const all = [...Array(N).keys()];
     for (let r = 0; r < n; r++) group('row', r, all.slice(r * n, r * n + n), k);
     for (let c = 0; c < n; c++) group('col', c, all.filter((i) => i % n === c), k);
-    for (let p = 0; p < n; p++) group('patch', p, all.filter((i) => q.reg[i] === p), k);
-    q.yarn.forEach((y, i) => group('yarn', i, around(n, y.c), y.n));
-    q.mice.forEach((m, i) => group('mouse', i, sight(n, m.c, m.d), 1, true));
+    for (let p = 0; p < n; p++) group('field', p, all.filter((i) => q.reg[i] === p), k);
+    q.barn.forEach((y, i) => group('barn', i, around(n, y.c), y.n));
+    q.vanes.forEach((m, i) => group('vane', i, sight(n, m.c, m.d), 1, true));
     const near = all.map((c) => { const m = none(); for (const o of around(n, c)) add(m, o); return m; });
     return { q, n, k, N, groups, of, near };
   }
 
-  // state: 0 not known, 1 cat, 2 no cat
-  const start = (b) => { const s = new Uint8Array(b.N); for (const o of [...b.q.mice, ...b.q.yarn]) s[o.c] = 2; return s; };
+  // state: 0 not known, 1 mill, 2 no mill
+  const start = (b) => { const s = new Uint8Array(b.N); for (const o of [...b.q.vanes, ...b.q.barn]) s[o.c] = 2; return s; };
 
   function view(b, s) {
     const open = none(), need = new Int8Array(b.groups.length);
@@ -69,7 +69,7 @@
   }
   const outOf = (m, open, N) => { const r = []; for (let w = 0; w < W; w++) { let v = m[w] & open[w]; while (v) { const l = v & -v; r.push(w * 32 + 31 - Math.clz32(l)); v ^= l; } } return r; };
 
-  // Squares that the cats already placed rule out.
+  // Squares that the mills already placed rule out.
   function direct(b, s) {
     const { need } = view(b, s), out = new Set();
     for (let c = 0; c < b.N; c++) if (s[c] === 1) for (const o of around(b.n, c)) if (!s[o]) out.add(o);
@@ -108,22 +108,22 @@
   const COMBO = {}; const pickSets = (n, s) => (COMBO[n * 10 + s] ??= combos(n, s));
 
   function sets(b, v, size) {
-    const { n } = b, patches = b.groups.slice(2 * n, 3 * n).filter((p) => v.need[p.id] > 0), opens = patches.map((p) => { const m = none(); for (let w = 0; w < W; w++) m[w] = p.mask[w] & v.open[w]; return m; });
+    const { n } = b, fields = b.groups.slice(2 * n, 3 * n).filter((p) => v.need[p.id] > 0), opens = fields.map((p) => { const m = none(); for (let w = 0; w < W; w++) m[w] = p.mask[w] & v.open[w]; return m; });
     let best = null;
     for (const axis of [0, 1]) for (const pick of pickSets(n, size)) {
       const lines = pick.map((i) => b.groups[axis * n + i]); let need = 0, un = none(), dull = false;
       for (const l of lines) { if (v.need[l.id] <= 0) dull = true; need += v.need[l.id]; for (let w = 0; w < W; w++) un[w] |= l.mask[w]; }
       if (dull) continue;
-      // patches that lie wholly inside these lines
+      // fields that lie wholly inside these lines
       const inside = [], meet = []; let sumIn = 0, sumMeet = 0; const mi = none(), mm = none();
-      patches.forEach((p, i) => {
+      fields.forEach((p, i) => {
         let inn = true, any = false;
         for (let w = 0; w < W; w++) { if (opens[i][w] & ~un[w]) inn = false; if (opens[i][w] & un[w]) any = true; }
         if (inn) { inside.push(p); sumIn += v.need[p.id]; for (let w = 0; w < W; w++) mi[w] |= p.mask[w]; }
         if (any) { meet.push(p); sumMeet += v.need[p.id]; for (let w = 0; w < W; w++) mm[w] |= p.mask[w]; }
       });
-      const take = (kind, ps, m) => { const out = outOf(m, v.open, b.N); if (out.length && (!best || out.length > best.out.length)) best = { how: kind, axis, lines: lines.map((l) => l.id), patches: ps.map((p) => p.id), out, put: [], size }; };
-      if (sumIn === need && inside.length < patches.length) take('inside', inside, un.map((x, w) => x & ~mi[w]));
+      const take = (kind, ps, m) => { const out = outOf(m, v.open, b.N); if (out.length && (!best || out.length > best.out.length)) best = { how: kind, axis, lines: lines.map((l) => l.id), fields: ps.map((p) => p.id), out, put: [], size }; };
+      if (sumIn === need && inside.length < fields.length) take('inside', inside, un.map((x, w) => x & ~mi[w]));
       if (sumMeet === need) take('meet', meet, mm.map((x, w) => x & ~un[w]));
     }
     return best;
@@ -138,7 +138,7 @@
       if (v.need[g.id] <= 0) continue;
       const a = agree(b, g, v);
       if (!a) return { bad: true, group: g.id };
-      const cost = a.ways + (g.type === 'patch' ? 0 : .5) + (v.need[g.id] - 1) * 2;
+      const cost = a.ways + (g.type === 'field' ? 0 : .5) + (v.need[g.id] - 1) * 2;
       if (a.put.length && (!put || cost < put.cost)) put = { how: 'only', group: g.id, put: a.put, out: [], cost, ways: a.ways, cells: a.cells };
       if (a.out.length && (!out || cost < out.cost)) out = { how: 'group', group: g.id, put: [], out: a.out, cost, ways: a.ways, cells: a.cells };
     }
@@ -166,11 +166,11 @@
     return { ok, bad: !left && !ok, s, left, score, steps, hard };
   }
 
-  // Turned and flipped quilts are new quilts to the eye: t from 0 to 7.
+  // Turned and flipped farms are new farms to the eye: t from 0 to 7.
   function turn(q, t) {
     const { n } = q, map = (c) => { let x = c % n, y = (c / n) | 0; if (t & 4) x = n - 1 - x; for (let i = 0; i < (t & 3); i++) [x, y] = [n - 1 - y, x]; return y * n + x; };
     const dir = (d) => { if (t & 4 && !(d & 1)) d = 2 - d; return (d + (t & 3)) % 4; }, reg = []; q.reg.forEach((r, c) => { reg[map(c)] = r; });
-    return { n, k: q.k, reg, mice: q.mice.map((m) => ({ c: map(m.c), d: dir(m.d) })), yarn: q.yarn.map((y) => ({ c: map(y.c), n: y.n })) };
+    return { n, k: q.k, reg, vanes: q.vanes.map((m) => ({ c: map(m.c), d: dir(m.d) })), barn: q.barn.map((y) => ({ c: map(y.c), n: y.n })) };
   }
 
   globalThis.Logic = { parse, write, around, sight, board, start, view, direct, step, solve, turn };

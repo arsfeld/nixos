@@ -1,31 +1,31 @@
-// The names of things: rooms, sixty old quilt patterns, and the cats.
-globalThis.HOUSE = {
-  ROOMS: [
-    { name: 'Sunroom', about: 'One cat for every row, column and patch.', on: '#2e1a0c', tone: '#c98f4f' },
-    { name: 'Kitchen', about: 'There are mice, and they know where the cats are.', on: '#17302c', tone: '#5f9a93', meet: 'mouse' },
-    { name: 'Sewing room', about: 'Loose yarn counts the cats around it.', on: '#fff6e6', tone: '#3f6b55', meet: 'yarn' },
-    { name: 'Library', about: 'Nothing new, but the quilts are bigger.', on: '#fff0dd', tone: '#6f3821' },
-    { name: 'Guest room', about: 'Two cats to every row, column and patch.', on: '#14263a', tone: '#7fa6c4', meet: 'two' },
-    { name: 'Attic', about: 'Mice, yarn and very large quilts, after dark.', on: '#fff0dd', tone: '#41456e' },
+// The names of things: places, sixty farms, and the windmills.
+globalThis.LAND = {
+  PLACES: [
+    { name: 'Meadow', about: 'One windmill for every row, column and field.', on: '#1f3310', tone: '#a9cf74' },
+    { name: 'Hilltop', about: 'Weathervanes point the way to a windmill.', on: '#2c3310', tone: '#ccd486', meet: 'vane' },
+    { name: 'Barn Valley', about: 'Every barn counts the windmills around it.', on: '#fff6e6', tone: '#47793a', meet: 'barn' },
+    { name: 'Heath', about: 'Nothing new, but the farms are bigger.', on: '#fff0dd', tone: '#7d5a70' },
+    { name: 'Seaside', about: 'Two windmills to every row, column and field.', on: '#33270f', tone: '#ecd9a8', meet: 'two' },
+    { name: 'Moonlit Moor', about: 'Weathervanes, barns and very large farms, after dark.', on: '#fff0dd', tone: '#2b4550' },
   ],
   NAMES: [
-    'Nine Patch', 'Shoofly', 'Churn Dash', 'Friendship Star', 'Puss in the Corner', 'Pinwheel', 'Bow Tie', 'Broken Dishes', 'Sawtooth Star', 'Rail Fence',
-    'Flying Geese', 'Hole in the Barn Door', 'Cake Stand', 'Corn and Beans', 'Honeycomb', 'Broken Window', 'Hen and Chickens', 'Old Maid’s Puzzle', 'Crazy Ann', 'Jacob’s Ladder',
-    'Spools', 'Needle and Thread', 'Card Trick', 'Dutchman’s Puzzle', 'Windmill', 'Monkey Wrench', 'Anvil', 'Buzzard’s Roost', 'Twist and Turn', 'Pine Tree',
-    'Log Cabin', 'Courthouse Steps', 'Bear Paw', 'Ohio Star', 'Evening Star', 'Storm at Sea', 'Drunkard’s Path', 'Delectable Mountains', 'Goose Tracks', 'Lost Ships',
-    'Double Wedding Ring', 'Steps to the Altar', 'Two by Two', 'Whig Rose', 'Double Pinwheel', 'Lovers’ Knot', 'Mariner’s Compass', 'Kansas Troubles', 'Rocky Road', 'Tumbling Blocks',
-    'Ocean Waves', 'Robbing Peter to Pay Paul', 'Wild Goose Chase', 'Carpenter’s Wheel', 'Crown of Thorns', 'Lone Star', 'Queen Charlotte’s Crown', 'Winding Ways', 'Feathered Star', 'Grandmother’s Dream',
+    'Clover Bank', 'Buttercup Farm', 'Daisy Lea', 'Larkfield', 'Primrose End', 'Skylark Acre', 'Foxglove Farm', 'Cowslip Corner', 'Honeysuckle Lane', 'Maytree Farm',
+    'Breezy Knoll', 'Kestrel Hill', 'High Barrow', 'Windy Ridge', 'Beacon Farm', 'Swallow Top', 'Three Gates', 'Cloudberry Rise', 'Long View', 'Gale End',
+    'Thresher’s Yard', 'Haywain Farm', 'Millstone Dale', 'Barley Bottom', 'Cider Orchard', 'The Old Granary', 'Brook Farm', 'Applecross', 'Harvest Home', 'Tithe Barn',
+    'Heather Croft', 'Gorse End', 'Juniper Farm', 'Broomfield', 'Stonechat Farm', 'Curlew Common', 'Adder’s Acre', 'Birch Hollow', 'Bracken Edge', 'Drover’s Rest',
+    'Saltmarsh Farm', 'Gull Point', 'Samphire Sands', 'Driftwood Farm', 'Dune End', 'Two Lighthouses', 'Shingle Street', 'Oyster Bank', 'Marram Farm', 'Harbour Lea',
+    'Barn Owl Farm', 'Moth Hollow', 'Nightjar End', 'Lantern Farm', 'Moonrise', 'Foxfire Fen', 'Silver Birches', 'Starling Down', 'Midnight Acre', 'Last Light',
   ],
-  // When each moves in, in quilts finished, and what there is to know about them.
-  CATS: [
-    ['marmalade', 'Marmalade', 0, 'Was here first and mentions it often.'], ['domino', 'Domino', 0, 'Dressed for dinner at all hours.'], ['mochi', 'Mochi', 0, 'Soft, round, and mostly asleep.'],
-    ['juniper', 'Juniper', 0, 'Checks every room before choosing one.'], ['suki', 'Suki', 0, 'Has opinions. Will share them at five in the morning.'], ['pepper', 'Pepper', 0, 'Only visible when the eyes are open.'],
-    ['clementine', 'Clementine', 1, 'Falls over sideways to be admired.'], ['fig', 'Fig', 3, 'Two cats’ worth of colours in one cat.'], ['biscuit', 'Biscuit', 5, 'Kneads the quilt for ten minutes, then leaves.'],
-    ['button', 'Button', 8, 'Sleeps in the sewing box if you let it.'], ['wren', 'Wren', 11, 'Talks to birds through the window.'], ['ash', 'Ash', 15, 'Follows the warm spot across the floor.'],
-    ['saffron', 'Saffron', 20, 'No two patches alike, much like the quilts.'], ['nutmeg', 'Nutmeg', 25, 'Smells faintly of toast.'], ['pickle', 'Pickle', 31, 'Has never once been in trouble and not deserved it.'],
-    ['moth', 'Moth', 38, 'So quiet you will sit on this one.'], ['maple', 'Maple', 46, 'Turns redder every autumn.'], ['dumpling', 'Dumpling', 55, 'Needs a whole square. Would like two.'],
-    ['truffle', 'Truffle', 65, 'White socks, never clean.'], ['pudding', 'Pudding', 80, 'Arrived last and took the best cushion.'],
+  // When each is built, in farms finished, and what there is to know about them.
+  MILLS: [
+    ['dorrit', 'Dorrit', 0, 'The first one up, and still the straightest.'], ['bram', 'Bram', 0, 'Has a balcony and never invites anyone.'], ['tilly', 'Tilly', 0, 'Turns in the slightest breeze. Turns indoors, probably.'],
+    ['otto', 'Otto', 0, 'The whole house swings round to face the wind.'], ['agnes', 'Agnes', 0, 'Built from the stones that were in the way.'], ['wick', 'Wick', 0, 'Shutters for sails. Rattles before rain.'],
+    ['flora', 'Flora', 1, 'Six petals, and bees who should know better.'], ['hamish', 'Hamish', 3, 'Mossy on the north side and proud of it.'], ['pim', 'Pim', 5, 'Small. Grinds just enough for pancakes.'],
+    ['greta', 'Greta', 8, 'Paints her balcony every spring.'], ['soot', 'Soot', 11, 'Had a small fire once. Kept the look.'], ['marguerite', 'Marguerite', 15, 'He loves me, he loves me not, and round again.'],
+    ['barnaby', 'Barnaby', 20, 'Used to be a barn. Wanted to see further.'], ['saltmarsh', 'Pearl', 25, 'Smells of the sea on a west wind.'], ['clover', 'Clover', 31, 'Three leaves. Still looking for the fourth.'],
+    ['rosalind', 'Rosalind', 38, 'Makes only the flour for birthday cakes.'], ['wester', 'Wester', 46, 'Knows tomorrow’s weather and won’t say.'], ['moonraker', 'Moonraker', 55, 'Works nights.'],
+    ['patch', 'Patch', 65, 'Mended so often that nothing matches.'], ['queen', 'Wilhelmina', 80, 'Built last, and gilded to make the point.'],
   ].map(([id, name, at, about]) => ({ id, name, at, about })),
-  DAYS: ['A gentle one', 'A middling one', 'Mice about', 'Loose yarn', 'A big one', 'Mice and yarn', 'Two of everything'],
-  SCRAPS: [['Small', 'Six by six'], ['Medium', 'Eight by eight'], ['Large', 'Nine or ten across'], ['Double', 'Two cats to everything']],
+  DAYS: ['A gentle one', 'A middling one', 'Weathervanes', 'Barns', 'A big one', 'Vanes and barns', 'Two of everything'],
+  SCRAPS: [['Small', 'Six by six'], ['Medium', 'Eight by eight'], ['Large', 'Nine or ten across'], ['Double', 'Two windmills to everything']],
 };

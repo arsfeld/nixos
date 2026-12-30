@@ -1,8 +1,8 @@
 @font-face{font-family:Bagel;src:url(fonts/bagel.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Figtree;src:url(../wishfall/fonts/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
-:root{--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--on:#fff6e6;--cloth:#fff4df;--ink:#3a2218;--red:#d5523f;--deep:#2b4a3b;--c:40px;color-scheme:light}
+:root{--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px);--on:#fff6e6;--cloth:#fff4df;--ink:#3a2218;--red:#d5523f;--deep:#2f5a2a;--c:40px;color-scheme:light}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#2f5443}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:#5c8f3f}
 body{color:var(--on);font:500 16px/1.42 Figtree,system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 [hidden]{display:none!important}
 h1,h2,h3,p{margin:0}h2,h3,.big b{font-family:Bagel,"Arial Rounded MT Bold",system-ui,sans-serif;font-weight:400;line-height:1.08;letter-spacing:.005em}
@@ -17,10 +17,10 @@ svg{display:block}
 .rnd svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
 button:active .rnd,.rnd:active{transform:scale(.9)}
 
-/* the quilt: marks, mice, yarn and cats over the painted cloth */
+/* the farm: marks, weathervanes, barns and windmills over the painted land */
 #board{position:fixed;left:0;top:0;width:calc(var(--c)*var(--n));height:calc(var(--c)*var(--n));z-index:1;touch-action:none;cursor:pointer;outline:0;-webkit-user-select:none}
 #board.away{pointer-events:none}
-#marks,#things,#cats,#lines{position:absolute;inset:0;pointer-events:none}
+#marks,#things,#mills,#lines{position:absolute;inset:0;pointer-events:none}
 #marks{display:grid;grid-template-columns:repeat(var(--n),var(--c));grid-auto-rows:var(--c)}
 #marks>i{position:relative;display:grid;place-items:center;color:#fff3dc;transition:background .25s}
 #marks>i.pale{color:#5a3323}
@@ -36,28 +36,30 @@ button:active .rnd,.rnd:active{transform:scale(.9)}
 @keyframes see{0%{opacity:0;scale:.2}25%,70%{opacity:.95;scale:1}100%{opacity:0;scale:.6}}
 #lines{width:100%;height:100%;overflow:visible}#lines line{stroke:#ff4d3a;stroke-width:4;stroke-linecap:round;stroke-dasharray:9 8;animation:run .7s linear infinite;filter:drop-shadow(0 0 2px #fff) drop-shadow(0 1px 1px #40100a)}
 @keyframes run{to{stroke-dashoffset:-17}}
-.thing{position:absolute;width:calc(var(--c)*1.16);height:calc(var(--c)*1.16);margin:calc(var(--c)*-.08);filter:drop-shadow(1px 3px 2px #1c0f0a70);transition:opacity .4s}
+.thing{position:absolute;width:calc(var(--c)*1.24);height:calc(var(--c)*1.24);margin:calc(var(--c)*-.17) calc(var(--c)*-.12);filter:drop-shadow(calc(var(--c)*.05) calc(var(--c)*.04) calc(var(--c)*.02) #14230a80);transition:opacity .4s}
 .thing img{width:100%;height:100%;display:block}
 .thing b{position:absolute;right:7%;bottom:6%;min-width:calc(var(--c)*.44);height:calc(var(--c)*.44);border-radius:calc(var(--c)*.22);display:grid;place-items:center;background:#fff6e6;color:#8c1f32;font:400 calc(var(--c)*.34)/1 Bagel,sans-serif;box-shadow:0 1px 3px #1c0f0a90}
+.thing.vane{width:calc(var(--c)*1.42);height:calc(var(--c)*1.42);margin:calc(var(--c)*-.25) calc(var(--c)*-.21)}.thing.vane b{right:12%;bottom:11%}
 .thing.ok b{background:#3f7a4f;color:#fff}.thing.sad{animation:shake .5s}
-.thing.mouse b{width:calc(var(--c)*.3);min-width:0;height:calc(var(--c)*.3);scale:0;transition:scale .25s cubic-bezier(.3,1.8,.5,1)}.thing.mouse.ok b{scale:1}.thing b svg{width:calc(var(--c)*.22);height:calc(var(--c)*.22);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.thing.vane b{width:calc(var(--c)*.3);min-width:0;height:calc(var(--c)*.3);scale:0;transition:scale .25s cubic-bezier(.3,1.8,.5,1)}.thing.vane.ok b{scale:1}.thing b svg{width:calc(var(--c)*.22);height:calc(var(--c)*.22);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .thing.hop{animation:hop .45s}
 @keyframes hop{40%{translate:0 -14%;scale:1.05 .97}70%{scale:.95 1.05}}
-.cat{position:absolute;width:calc(var(--c)*1.34);height:calc(var(--c)*1.34);margin:calc(var(--c)*-.23) calc(var(--c)*-.17) 0;transition:translate .25s}
-.cat img{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .16s}
-.cat .b{position:absolute;inset:0;transform-origin:50% 82%;animation:breath 3.8s infinite ease-in-out}
-.cat .asleep{opacity:1}.cat.up .asleep,.cat.no .asleep{opacity:0}.cat.up:not(.no) .awake{opacity:1}.cat.no .cross{opacity:1}
-.cat.new{animation:drop .42s cubic-bezier(.4,0,.6,1) both;transform-origin:50% 85%}
-.cat.no .b{animation:shake .5s 2,breath 3.8s infinite ease-in-out}
-.cat.gone{animation:gone .2s both}
-@keyframes breath{50%{transform:scale(1.018,1.035)}}
-@keyframes drop{0%{translate:0 -70%;scale:.9 1.12;opacity:0}30%{opacity:1}58%{translate:0 0;scale:1 1}74%{scale:1.14 .84}88%{scale:.96 1.05}100%{scale:1 1}}
-@keyframes gone{to{translate:0 -34%;scale:.8;opacity:0}}
-@keyframes shake{20%,60%{transform:translateX(-4%) rotate(-3deg)}40%,80%{transform:translateX(4%) rotate(3deg)}}
-.z{position:absolute;font:400 calc(var(--c)*.36)/1 Bagel,sans-serif;color:#fff6e6;text-shadow:0 1px 4px #1c0f0ab0;animation:z 2.6s ease-out both;pointer-events:none}
-@keyframes z{0%{opacity:0;transform:scale(.4)}20%{opacity:1}100%{opacity:0;transform:translate(60%,-190%) rotate(18deg) scale(1.15)}}
+/* a windmill: the tower, and sails that turn in a plane tipped back a little */
+.wm{position:relative;display:block;aspect-ratio:1}.wm img{position:absolute;inset:0;width:100%;height:100%}
+.sw{position:absolute;left:20.6%;top:15.1%;width:58.8%;height:58.8%;transform:scaleY(.9)}
+.sw img{animation:turn 6s linear infinite;animation-delay:var(--w,0s)}.sw .sh{filter:brightness(0);opacity:.24;translate:5% 7%}
+@keyframes turn{to{transform:rotate(360deg)}}
+.mill{position:absolute;width:calc(var(--c)*1.77);height:calc(var(--c)*1.77);margin:calc(var(--c)*-.465) calc(var(--c)*-.385) 0}
+.mill.new{animation:build .56s cubic-bezier(.3,0,.5,1) both;transform-origin:50% 72%}.mill.new .sw img{animation:turn 6s linear infinite,spinup .6s ease-out}
+.mill.no .sw img{animation-play-state:paused}.mill.no .wm{animation:shake .5s 2;filter:drop-shadow(0 0 1.5px #ff3b26) drop-shadow(0 0 calc(var(--c)*.07) #ff3b26)}
+.mill.gone{animation:gone .2s both}.mill.hop{animation:hop .45s}
+.fast .sw img,.won.done .sw img{animation:turn 6s linear infinite,push 2.6s cubic-bezier(.15,.5,.4,1)}.wm.fast .sw img{animation:turn 6s linear infinite,push 2.6s cubic-bezier(.15,.5,.4,1)}
+@keyframes push{from{rotate:0deg}to{rotate:1080deg}}@keyframes spinup{from{rotate:-200deg}}
+@keyframes build{0%{scale:.75 0;opacity:0}20%{opacity:1}52%{scale:.92 1.14}74%{scale:1.05 .94}100%{scale:1 1}}
+@keyframes gone{to{scale:.8 .1;opacity:0}}
+@keyframes shake{20%,60%{transform:translateX(-3%) rotate(-2.5deg)}40%,80%{transform:translateX(3%) rotate(2.5deg)}}
 #focus{position:absolute;width:var(--c);height:var(--c);border-radius:6px;box-shadow:0 0 0 3px #fff,0 0 0 6px var(--ink);pointer-events:none;z-index:2}
-.night #cats,.night #things{filter:brightness(.80) saturate(.92) hue-rotate(-6deg)}
+.night #mills,.night #things{filter:brightness(.74) saturate(.85) hue-rotate(-4deg)}
 
 /* title */
 #home h1{position:absolute;left:50%;top:calc(var(--st) + max(56px,6.5vh));translate:-50% 0;width:min(94vw,560px)}
@@ -79,7 +81,7 @@ button:active .rnd,.rnd:active{transform:scale(.9)}
 #rule{grid-column:1/-1;justify-self:center;display:flex;align-items:center;gap:9px;background:var(--cloth);color:var(--ink);border-radius:15px;padding:6px 12px 6px 7px;font-size:14px;font-weight:600;line-height:1.22;text-align:left;box-shadow:0 5px 12px -5px #1b0f0a80;text-shadow:none!important}
 #rule b{flex:none;background:var(--ink);color:#fff6e6;border-radius:10px;padding:5px 8px;font-variant-numeric:tabular-nums}
 .lesson #rule,.lesson .tools,.lesson #bOpt{display:none}
-#bSkip{display:none}.lesson #bSkip{display:block;justify-self:end;min-height:46px;padding:0 4px;font-weight:800;text-shadow:0 0 7px #fff6e0b0}.side.lesson #bSkip{position:fixed;right:26px;top:calc(var(--st) + 16px)}
+#bSkip{display:none}.lesson #bSkip{display:block;justify-self:end;min-height:46px;padding:0 14px;margin-right:-4px;border-radius:23px;background:var(--cloth);color:var(--ink);font-weight:800;box-shadow:0 5px 12px -3px #1b0f0a80}.side.lesson #bSkip{position:fixed;right:26px;top:calc(var(--st) + 16px)}
 .lesson #marks .a svg{opacity:.9;scale:.8}
 .lesson #toast{bottom:auto;top:calc(var(--st) + 68px);translate:-50% -10px}.lesson #toast.on{translate:-50% 0}
 #card.bump{animation:bump .4s!important}@keyframes bump{30%{scale:1.03}60%{scale:.985}}
@@ -98,9 +100,9 @@ body:not(.dark-on) .ttl,body:not(.dark-on) .tools button{text-shadow:0 0 7px #ff
 #toast{position:fixed;z-index:6;left:50%;bottom:calc(var(--sb) + 116px);translate:-50% 10px;background:var(--ink);color:#fff6e6;border-radius:20px;padding:10px 18px;font-weight:650;line-height:1.3;width:max-content;max-width:min(88vw,420px);text-align:center;opacity:0;transition:.3s;pointer-events:none;box-shadow:0 8px 24px #1b0f0a80}
 #toast.on{opacity:1;translate:-50% 0}
 
-/* rooms and cats */
-#list{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:#2b4a3b;pointer-events:auto;touch-action:pan-y}
-#list header{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:46px 1fr auto;gap:14px;align-items:center;padding:calc(var(--st) + 10px) max(14px,calc(50vw - 520px)) 10px;background:#2b4a3b}
+/* places and windmills */
+#list{overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:#2f5a2a;pointer-events:auto;touch-action:pan-y}
+#list header{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:46px 1fr auto;gap:14px;align-items:center;padding:calc(var(--st) + 10px) max(14px,calc(50vw - 520px)) 10px;background:#2f5a2a}
 #list header{color:#fff6e6}#list h2{font-size:27px}#tally{font-weight:700}
 .room{padding:26px max(16px,calc(50vw - 520px)) 32px;background:var(--tone);color:var(--ink2)}
 .room h3{font-size:clamp(26px,6vw,36px)}.room>p{font-weight:600;margin:4px 0 18px;max-width:44ch}
@@ -114,8 +116,8 @@ body:not(.dark-on) .ttl,body:not(.dark-on) .tools button{text-shadow:0 0 7px #ff
 @media(min-width:760px){.grid{gap:22px}.pc{font-size:15px}}
 @media(max-width:480px){.grid{grid-template-columns:repeat(4,1fr)}.pc{font-size:13px}}
 .album{display:grid;grid-template-columns:repeat(auto-fill,minmax(142px,1fr));gap:10px;padding:14px max(16px,calc(50vw - 520px)) 50px}
-.album button{padding:6px 8px 14px;border-radius:24px;background:#ffffff12;line-height:1.25}.album img{width:100%;max-width:170px;aspect-ratio:1;display:block;margin:0 auto -6px}.album b{display:block;font:400 19px/1.2 Bagel,sans-serif}.album span{font-size:14px;color:#dfe8dc}
-.album .in{background:#fff4df;color:var(--ink)}.album .in span{color:#6d4f40}.album button:not(.in){cursor:default}.album button:not(.in) img{filter:brightness(0) opacity(.34)}
+.album button{padding:6px 8px 14px;border-radius:24px;background:#ffffff12;line-height:1.25}.album .wm{width:100%;max-width:190px;margin:-14px auto -20px}.album b{display:block;font:400 19px/1.2 Bagel,sans-serif}.album span{font-size:14px;color:#dfe8dc}
+.album .in{background:#fff4df;color:var(--ink)}.album .in span{color:#6d4f40}.album button:not(.in){cursor:default}.album button:not(.in) .wm{filter:brightness(0) opacity(.34)}.album button:not(.in) .sw img{animation:none}
 
 /* sheets */
 #veil{position:fixed;inset:0;z-index:8;display:grid;place-items:center;padding:calc(var(--st) + 14px) 14px calc(var(--sb) + 14px);background:#1b0f0a80;overflow-y:auto;animation:in .25s}
@@ -125,8 +127,8 @@ body:not(.dark-on) .ttl,body:not(.dark-on) .tools button{text-shadow:0 0 7px #ff
 .panel h2{font-size:30px}.panel h2+p{margin-top:7px;color:#6d4f40}.panel .go{margin-top:18px}
 .panel .acts button{min-height:48px}
 .res{display:flex;justify-content:center;align-items:center;gap:22px;margin-top:14px;text-align:left}.res svg{width:46px;height:58px;flex:none}.res b{display:block;font:400 24px/1.15 Bagel,sans-serif;font-variant-numeric:tabular-nums}.res span{font-size:14px;color:#6d4f40}
-.newcat{margin:14px 0 0;padding:8px 14px 12px;border-radius:22px;background:#f4d9a6;display:grid;grid-template-columns:104px 1fr;gap:10px;align-items:center;text-align:left}.newcat img{width:112px;margin:-14px 0 -8px -8px;animation:hop .6s .5s}.newcat b{font:400 21px/1.2 Bagel,sans-serif;display:block}.newcat p{font-size:15px;line-height:1.3}
-.how{display:grid;gap:12px;margin-top:16px;text-align:left}.how div{display:grid;grid-template-columns:86px 1fr;gap:14px;align-items:center;line-height:1.35}.how canvas{width:86px;height:86px;border-radius:14px}.how img{width:86px;height:86px;object-fit:contain}
+.newmill{margin:14px 0 0;padding:8px 14px 12px;border-radius:22px;background:#f4d9a6;display:grid;grid-template-columns:104px 1fr;gap:10px;align-items:center;text-align:left}.newmill .wm{width:138px;margin:-24px 0 -18px -18px;animation:hop .6s .5s}.newmill b{font:400 21px/1.2 Bagel,sans-serif;display:block}.newmill p{font-size:15px;line-height:1.3}
+.how{display:grid;gap:12px;margin-top:16px;text-align:left}.how div{display:grid;grid-template-columns:86px 1fr;gap:14px;align-items:center;line-height:1.35}.how canvas{width:86px;height:86px;border-radius:14px}.how>div>img{width:86px;height:86px;object-fit:contain}.how .wm{width:112px;margin:-13px}
 .set{display:grid;gap:6px;margin-top:16px;text-align:left}.set label,.set .l{display:grid;grid-template-columns:112px 1fr;align-items:center;min-height:48px;font-weight:700;gap:10px;line-height:1.2}
 input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:32px;background:none;margin:0;touch-action:none}
 input[type=range]::-webkit-slider-runnable-track{height:10px;border-radius:6px;background:linear-gradient(90deg,var(--red) var(--v),#e8d5b6 var(--v))}
@@ -140,7 +142,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .sizes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}.sizes .tag{background:#f4e2c4;min-height:74px;box-shadow:none}
 .pic{width:230px;margin:-40px auto -6px;display:block}
 
-/* wide screens: the quilt takes the height, words and tools stand beside it */
+/* wide screens: the farm takes the height, words and tools stand beside it */
 .side #home h1{left:calc(50vw - min(46vw,600px));translate:0 0;top:auto;bottom:calc(50vh + 6px);width:min(42vw,530px)}
 .side #home nav{left:calc(50vw - min(46vw,600px) + 14px);translate:0 0;bottom:auto;top:calc(50vh + 18px);width:min(39vw,440px)}
 .side #game header{display:block;right:auto;width:calc((100vw - var(--bw))/2);padding:0 22px;text-align:left;top:calc(var(--st) + 16px)}

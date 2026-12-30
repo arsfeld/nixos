@@ -876,7 +876,7 @@ and disks, system load, every service, activity, backups and jobs. Rust and Svel
 ### Games (galactica)
 
 `https://games.arsfeld.one` is an installable homepage for browser games made as Claude
-artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Catchwork, a cat logic puzzle; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles).
+artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Windrow, a windmill logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles).
 **Anyone can play**; signing in (Authelia, through `/login`) is optional and keeps progress on
 the server. Package `packages/games`, module
 `modules/hosts/galactica/services/games.nix`. Games are copied in unchanged under `library/`;
@@ -888,8 +888,8 @@ request before asking Authelia: keep that first. Writes carry a revision, and a 
 elsewhere in between is merged by the game's rule in
 `web/games.js`. How to add or update a game is at the top of `packages/games/package.nix`.
 Rillwork's look (every level a page of an inventor's notebook) is `library/rillwork/notebook.js`; its rules and levels are in its `index.html`.
-Catchwork's quilts (`library/catchwork/js/quilts.js`) are generated and each has exactly one
-answer; `js/logic.js` holds the solver, so check any new quilt with `Logic` before adding it.
+Windrow's farms (`library/catchwork/js/farms.js`) are generated and each has exactly one
+answer; `js/logic.js` holds the solver, so check any new farm with `Logic` before adding it.
 Sunholm's rules (`library/sunholm/js/sim.js`) run without a page, so balance changes can be tried
 from Node; an island's shape comes from its seed, so changing `world.js` breaks towns already built.
 Hairpin's circuits (`library/hairpin/js/tracks.js`) are rings of corners from which the road, scenery,

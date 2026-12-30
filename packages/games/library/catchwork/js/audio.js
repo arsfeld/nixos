@@ -1,9 +1,9 @@
-/* Everything you hear is made here: a slow lullaby on a felt piano and a music box, the small
-   sounds of thread and cloth, and cats. */
+/* Everything you hear is made here: a slow country tune on a felt piano and a music box, the small
+   sounds of earth and leaves, and windmills. */
 (() => {
   let ac, out, music, sfx, wet, noiseBuf, playing = false, vol = { music: .6, sfx: .9 }, mood = 0, next = 0, step = 0, bar = 0, purrs = 0;
   const N = (m) => 440 * 2 ** ((m - 69) / 12);
-  // One key and pace for each room. Chords are scale degrees; tunes are in eighths, null rests.
+  // One key and pace for each place. Chords are scale degrees; tunes are in eighths, null rests.
   const MAJ = [0, 2, 4, 5, 7, 9, 11], DOR = [0, 2, 3, 5, 7, 9, 10], LYD = [0, 2, 4, 6, 7, 9, 11];
   const TUNES = [
     { root: 65, sc: MAJ, bpm: 66, ch: [[0, 4, 9], [5, 9, 11], [3, 7, 9], [4, 8, 13], [0, 4, 9], [2, 6, 11], [3, 7, 12], [4, 8, 10]], mel: [[9, , , 8, , 7], [9, , , , , ,], [7, , , 9, , 11], [10, , , , , ,], [11, , , 9, , 7], [8, , , 6, , ,], [7, , 5, 4, , ,], [6, , , , , ,]] },
@@ -52,41 +52,37 @@
       next += e; if (++step % 6 === 0) bar++;
     }
   }
-  // A voice: a buzzing tone through two moving vowels. pts are [time, pitch]; f1 and f2 likewise.
-  function voice(t, dur, pts, f1, f2, g, trill = 0, pan = 0) {
-    const o = ac.createOscillator(), o2 = ac.createOscillator(), mix = ac.createGain(), e = env(t, .03, dur - .03, g, sfx, .22, pan); o.type = 'sawtooth'; o2.type = 'triangle'; mix.gain.value = .5;
-    pts.forEach(([k, f], i) => { for (const x of [o, o2]) i ? x.frequency.linearRampToValueAtTime(f, t + k * dur) : x.frequency.setValueAtTime(f, t); });
-    if (trill) { const l = ac.createOscillator(), lg = ac.createGain(), am = ac.createGain(); l.frequency.value = trill; lg.gain.value = .45; am.gain.value = .55; l.connect(lg).connect(am.gain); am.connect(mix); o.connect(am); o2.connect(am); l.start(t); l.stop(t + dur + .1); } else { o.connect(mix); o2.connect(mix); }
-    for (const [pt, q, a] of [[f1, 5, 1], [f2, 8, .55]]) { const b = ac.createBiquadFilter(), bg = ac.createGain(); b.type = 'bandpass'; b.Q.value = q; bg.gain.value = a; pt.forEach(([k, f], i) => (i ? b.frequency.linearRampToValueAtTime(f, t + k * dur) : b.frequency.setValueAtTime(f, t))); mix.connect(b).connect(bg).connect(e); }
-    for (const x of [o, o2]) { x.start(t); x.stop(t + dur + .1); }
-  }
+  // Old wood under load: a run of small sticks and slips. from and to are pitches, n how many slips.
+  function creak(t, dur, from, to, n, g, pan = 0) { for (let i = 0; i < n; i++) { const k = i / n, at = t + dur * k ** 1.25, f = from + (to - from) * k; for (const [m, a] of [[1, 1], [2.63, .4]]) { const b = ac.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = f * m; b.Q.value = 11; b.connect(env(at, .002, .05, g * a * (.6 + .4 * Math.sin(k * 3.14)), sfx, .12, pan)); osc('sawtooth', f * (1 + .02 * (i % 3)), at, .05, b); } } }
+  const whoosh = (t, g, pan = 0, f = 500) => { const s = ac.createBufferSource(), b = ac.createBiquadFilter(), e = ac.createGain(), p = ac.createStereoPanner?.(); s.buffer = noiseBuf; s.loop = true; b.type = 'bandpass'; b.Q.value = .9; b.frequency.setValueAtTime(f * .6, t); b.frequency.linearRampToValueAtTime(f * 1.5, t + .16); b.frequency.linearRampToValueAtTime(f * .6, t + .38); e.gain.setValueAtTime(.0001, t); e.gain.linearRampToValueAtTime(g, t + .16); e.gain.linearRampToValueAtTime(.0001, t + .4); s.connect(b).connect(e); if (p) { p.pan.value = pan; e.connect(p).connect(sfx); } else e.connect(sfx); s.start(t, Math.random()); s.stop(t + .45); };
+  const spin = (t, n, g, pan = 0, gap = .15) => { for (let i = 0, at = t; i < n; i++) { whoosh(at, g * (1 - i / n * .75), pan, 620 - i * 18); at += gap * (1 + i / n * 1.6); } };
+  const knock = (t, f, g, pan = 0) => { const o = osc('sine', f, t, .14, env(t, .002, .11, g, sfx, .1, pan)); o.frequency.exponentialRampToValueAtTime(f * .7, t + .08); noise(t, .03, f * 5, f * 3, 1.2, g * .5); };
   const ok = (f) => (...a) => { if (playing && ac.state === 'running') try { f(ac.currentTime + .002, ...a); } catch {} };
   const scale = (d) => deg(TUNES[mood], d);
-  const purr = (t, dur, g) => { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), am = ac.createGain(), l = ac.createOscillator(), lg = ac.createGain(), sw = ac.createOscillator(), sg = ac.createGain(); s.buffer = noiseBuf; s.loop = true; f.type = 'lowpass'; f.frequency.value = 210; f.Q.value = 1.5; l.type = 'triangle'; l.frequency.value = 24 + Math.random() * 3; lg.gain.value = .5; am.gain.value = .5; sw.frequency.value = .85; sg.gain.value = .3; l.connect(lg).connect(am.gain); sw.connect(sg).connect(am.gain); const e = ac.createGain(); e.gain.setValueAtTime(.0001, t); e.gain.linearRampToValueAtTime(g, t + dur * .25); e.gain.linearRampToValueAtTime(.0001, t + dur); s.connect(f).connect(am).connect(e).connect(sfx); for (const x of [s, l, sw]) { x.start(t); x.stop(t + dur + .1); } };
-  const trill = (t, who, g = .2, pan = 0) => { const p = 1 + ((who * 37) % 11 - 5) * .035, d = .26 + ((who * 13) % 5) * .025; voice(t, d, [[0, 330 * p], [.45, 420 * p], [1, 620 * p]], [[0, 500], [1, 900]], [[0, 1400], [1, 2300]], g, 27, pan); };
+  const pitch = (who) => 1 + (((who || 0) * 37) % 11 - 5) * .035;
   globalThis.Sound = {
     init, volumes, pause() { ac?.suspend().catch(() => {}); }, resume() { ac?.resume().catch(() => {}); }, get on() { return !!ac && ac.state === 'running'; },
     room(i) { if (i !== mood) { mood = i; bar = 0; step = 0; if (ac) next = Math.max(next, ac.currentTime + .5); } },
     ui: ok((t) => { noise(t, .05, 1300, 800, 1.2, .12); piano(scale(7), t, .06, sfx, 0, .7); }),
     back: ok((t) => { noise(t, .05, 900, 500, 1.2, .12); piano(scale(4), t, .06, sfx, 0, .7); }),
-    // thread through cloth
+    // a stake into the ground
     stitch: ok((t, i = 0) => { noise(t, .07, 2600 + (i % 5) * 260, 4200, 2.4, .16, 'bandpass', .05); osc('sine', 1150 + (i % 5) * 90, t + .035, .05, env(t + .035, .002, .045, .035, sfx, .1)); }),
     unstitch: ok((t) => noise(t, .1, 3600, 1500, 2, .13)),
-    land: ok((t, who, i, pan) => { const o = osc('sine', 150, t, .25, env(t, .003, .2, .42, sfx, .06, pan)); o.frequency.exponentialRampToValueAtTime(58, t + .14); noise(t, .16, 700, 260, .7, .22, 'lowpass'); piano(scale([0, 2, 4, 7, 9, 11, 14, 16, 18, 21][i % 10]), t + .03, .11, sfx, pan, 1.6); trill(t + .11, who, .15, pan); }),
-    lift: ok((t, who) => { noise(t, .12, 400, 900, .8, .15); voice(t + .03, .17, [[0, 480], [1, 390]], [[0, 700], [1, 500]], [[0, 1700], [1, 1300]], .10, 0); }),
-    // two cats too close
-    cross: ok((t, who) => { const p = 1 + ((who * 37) % 11 - 5) * .03; voice(t, .42, [[0, 520 * p], [.25, 640 * p], [1, 360 * p]], [[0, 500], [.3, 1050], [1, 600]], [[0, 1500], [.3, 2100], [1, 1200]], .24); noise(t + .02, .2, 5200, 3600, .8, .05); }),
-    pet: ok((t, who) => { trill(t, who, .22); purr(t + .2, 2.4, .8); }),
-    squeak: ok((t) => { for (const k of [0, .1]) { const o = osc('sine', 2100, t + k, .08, env(t + k, .006, .07, .08, sfx, .15)); o.frequency.linearRampToValueAtTime(2900, t + k + .04); o.frequency.linearRampToValueAtTime(2300, t + k + .08); } }),
-    yarn: ok((t) => { [0, .06, .12].forEach((k, i) => noise(t + k, .06, 900 + i * 200, 600, 1.4, .12)); piano(scale(9), t, .06, sfx, 0, .8); }),
+    land: ok((t, who, i, pan) => { const o = osc('sine', 150, t, .25, env(t, .003, .2, .42, sfx, .06, pan)); o.frequency.exponentialRampToValueAtTime(58, t + .14); noise(t, .16, 700, 260, .7, .22, 'lowpass'); piano(scale([0, 2, 4, 7, 9, 11, 14, 16, 18, 21][i % 10]), t + .03, .11, sfx, pan, 1.6); knock(t + .1, 300 * pitch(who), .16, pan); spin(t + .16, 3, .10, pan); }),
+    lift: ok((t, who) => { noise(t, .14, 900, 320, .8, .16); knock(t + .02, 240 * pitch(who), .14); }),
+    // two windmills too close
+    cross: ok((t, who) => { creak(t, .34, 330 * pitch(who), 190 * pitch(who), 13, .20); knock(t + .36, 150, .28); }),
+    pet: ok((t, who) => { creak(t, .16, 240 * pitch(who), 330 * pitch(who), 5, .07); spin(t + .06, 10, .20, 0, .11); }),
+    vane: ok((t) => { for (const [k, a, b] of [[0, 1500, 1950], [.13, 1950, 1600]]) { const o = osc('triangle', a, t + k, .12, env(t + k, .01, .1, .05, sfx, .2)); o.frequency.linearRampToValueAtTime(b, t + k + .1); } }),
+    barn: ok((t) => { knock(t, 210, .26); knock(t + .13, 190, .22); creak(t + .2, .18, 260, 300, 6, .05); }),
     hint: ok((t) => [4, 8, 11].forEach((d, i) => box(scale(d) + 12, t + i * .09, .07, sfx, i * .2 - .2))),
     nope: ok((t) => { piano(scale(-3), t, .12, sfx, 0, .5); piano(scale(-4), t + .09, .1, sfx, 0, .6); }),
     win: ok((t, n) => {
       const seq = [[[0, 4, 7, 9], 0], [[3, 7, 9, 12], .55], [[4, 8, 11, 13], 1.1], [[0, 4, 7, 9, 11, 14], 1.7]];
       music.gain.setTargetAtTime(.02, t, .15); music.gain.setTargetAtTime(vol.music ** 1.6 * .8, t + 4.5, 1.2);
       for (const [c, o] of seq) { piano(scale(c[0]) - 24, t + o, .2, sfx, -.1, 3); c.forEach((d, i) => piano(scale(d), t + o + i * .05, .085, sfx, i * .12 - .25, 2.6)); }
-      [14, 16, 18, 21, 23, 25, 28].forEach((d, i) => box(scale(d), t + 1.9 + i * .085, .055, sfx, i * .2 - .6)); purr(t + .6, 6, 1.1); purr(t + 1.4, 5.5, .7);
+      [14, 16, 18, 21, 23, 25, 28].forEach((d, i) => box(scale(d), t + 1.9 + i * .085, .055, sfx, i * .2 - .6)); for (let i = 0; i < 9; i++) whoosh(t + .2 + i * .24, .15 * (1 - i / 11), Math.sin(i) * .6, 420);
     }),
-    gift: ok((t) => { [0, 2, 4, 7, 11, 14].forEach((d, i) => box(scale(d) + 12, t + i * .08, .08, sfx, i * .16 - .4)); trill(t + .55, 3, .25); }),
+    gift: ok((t) => { [0, 2, 4, 7, 11, 14].forEach((d, i) => box(scale(d) + 12, t + i * .08, .08, sfx, i * .16 - .4)); spin(t + .5, 6, .16); }),
   };
 })();
