@@ -14,20 +14,14 @@
 }:
 pantheon.elementary-terminal.overrideAttrs (old: {
   # Pinned on every host: stable nixpkgs carries 8.0.0, unstable 8.1.0.
-  version = "8.1.0-unstable-2026-11-13";
+  version = "8.1.0-unstable-2026-12-30";
 
   src = fetchFromGitHub {
     owner = "arsfeld";
     repo = "elementary-terminal";
-    rev = "ace8d1f4263284f88e38843aab9522c97d47b84e";
-    hash = "sha256-swJw5DhigcjWn4REb9KnOow4LhwA/1g9k8Nr5cL8S+U=";
+    rev = "91ebc44ce04b91f78b760367290fd0041a5e3856";
+    hash = "sha256-WwJHmlIL0q3Wg2+wDJ8U3sm8tw3ioUnluiYf3E9UVys=";
   };
-
-  # elementary's own fix (elementary/terminal#1024): with current Granite and
-  # libadwaita the tab bar has no background, so a light wallpaper or window behind a
-  # dark Terminal shows through it and it looks light. Drop this once the fork's
-  # branch carries the commit; the build then fails to apply it.
-  patches = (old.patches or []) ++ [./tab-bar-background.patch];
 
   buildInputs = lib.remove vte-gtk4 old.buildInputs ++ [libghostty-gtk];
 
