@@ -107,6 +107,10 @@ namespace Power.Stats {
         var described = false;
         foreach (unowned var name in children (supplies)) {
             var dir = Path.build_filename (supplies, name);
+            if (text (dir + "/type") == "USB") {
+                read_usb_charger (dir, snapshot);
+                continue;
+            }
             // Scope "Device" is a mouse or a headset.
             if (text (dir + "/type") != "Battery" || text (dir + "/scope") == "Device") {
                 continue;
@@ -142,6 +146,15 @@ namespace Power.Stats {
                 described = true;
                 describe_battery (dir, volts, snapshot);
             }
+        }
+    }
+
+    /* What a USB-C charger and the laptop agreed on, not what flows now. */
+    private void read_usb_charger (string dir, Snapshot snapshot) {
+        var volts = number (dir + "/voltage_now", 1e6);
+        var watts = volts * number (dir + "/current_now", 1e6);
+        if (text (dir + "/online") == "1" && volts > 0 && watts > 0) {
+            snapshot.add (Group.BATTERY, "USB-C charger", "%.0f W, %.0f V".printf (watts, volts));
         }
     }
 
@@ -215,6 +228,13 @@ namespace Power.Stats {
                 case "nvme":
                     drive++;
                     label = drives > 1 ? "SSD %d".printf (drive) : "SSD";
+                    break;
+                case "drivetemp":
+                    label = "Disk";
+                    break;
+                case "spd5118":
+                case "jc42":
+                    label = "Memory";
                     break;
                 default:
                     if (name.has_prefix ("iwlwifi") || name.has_prefix ("mt79") || name.has_prefix ("ath1")) {
@@ -338,5 +358,23 @@ namespace Power.Stats {
             };
         }
         return found;
+    }
+
+    /* In the graph's caption: of use alone, unless the hour was all charging. */
+    public string summary (Span[] spans) {
+        var charging = true;
+        foreach (var span in spans) {
+            charging = charging && span.charging;
+        }
+        var peak = 0.0, sum = 0.0;
+        int64 seconds = 0;
+        foreach (var span in spans) {
+            if (span.charging == charging) {
+                peak = double.max (peak, span.watts);
+                sum += span.watts * (span.end - span.start);
+                seconds += span.end - span.start;
+            }
+        }
+        return seconds == 0 ? "" : "Average %.0f W, peak %.0f W".printf (sum / seconds, peak);
     }
 }

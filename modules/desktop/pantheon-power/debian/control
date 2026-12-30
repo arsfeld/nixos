@@ -1,0 +1,40 @@
+Source: pantheon-power
+Section: x11
+Priority: optional
+Maintainer: Alexandre Rosenfeld <alex@rosenfeld.one>
+Build-Depends: debhelper-compat (= 13),
+               gettext,
+               libgee-0.8-dev,
+               libglib2.0-dev,
+               libgranite-dev,
+               libgtk-3-dev,
+               libgtop2-dev,
+               libnotify-dev,
+               libudev-dev,
+               libwingpanel-dev,
+               meson,
+               pkgconf,
+               valac
+Standards-Version: 4.6.2
+Homepage: https://github.com/arsfeld/nixos/tree/master/modules/desktop/pantheon-power
+Vcs-Git: https://github.com/arsfeld/nixos.git
+Vcs-Browser: https://github.com/arsfeld/nixos
+Rules-Requires-Root: no
+
+Package: pantheon-power
+Architecture: any
+Depends: ${misc:Depends}, ${shlibs:Depends}
+Recommends: gnome-power-manager, upower
+Provides: wingpanel-indicator-power (= ${binary:Version})
+Conflicts: wingpanel-indicator-power
+Replaces: wingpanel-indicator-power
+Enhances: wingpanel
+Description: power indicator for Pantheon's top bar, with statistics
+ elementary's battery indicator with what macOS' Stats shows added to it: the
+ watts in use now and over the last hour, the power and temperature of the
+ processor and graphics card, fans, the busiest apps, and the battery's health
+ and charge cycles. The watts can also stand next to the battery icon.
+ .
+ It replaces elementary's own wingpanel-indicator-power. What the computer does
+ not report, it does not show. Wingpanel loads indicators at startup, so log
+ out and back in after installing.

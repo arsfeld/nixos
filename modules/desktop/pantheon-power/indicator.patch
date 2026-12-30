@@ -1,0 +1,124 @@
+diff -ru a/data/io.elementary.desktop.wingpanel.power.gschema.xml b/data/io.elementary.desktop.wingpanel.power.gschema.xml
+--- a/data/io.elementary.desktop.wingpanel.power.gschema.xml
++++ b/data/io.elementary.desktop.wingpanel.power.gschema.xml
+@@ -6,5 +6,15 @@
+ 			<summary>Sets if the percentage of the primary battery is shown in the panel.</summary>
+ 			<description>Enable this to see the percentage of the battery directly in the panel without having to click onto the power-indicator.</description>
+ 		</key>
++		<key type="b" name="show-power">
++			<default>false</default>
++			<summary>Show the battery's power in the panel.</summary>
++			<description>The watts going out of the battery, or into it while it charges.</description>
++		</key>
++		<key type="as" name="expanded-sections">
++			<default>['sensors']</default>
++			<summary>The open sections of the popover.</summary>
++			<description>Any of sensors, apps and battery.</description>
++		</key>
+ 	</schema>
+ </schemalist>
+diff -ru a/src/Indicator.vala b/src/Indicator.vala
+--- a/src/Indicator.vala
++++ b/src/Indicator.vala
+@@ -146,6 +146,7 @@
+             /* Debug output for designers */
+             debug ("Icon changed to \"%s\"", icon_name);
+ 
++            display_widget.watts = display_device.energy_rate;
+             if (display_device.percentage <= 0) {
+                 display_widget.allow_percent = false;
+             } else {
+diff -ru a/src/Widgets/DisplayWidget.vala b/src/Widgets/DisplayWidget.vala
+--- a/src/Widgets/DisplayWidget.vala
++++ b/src/Widgets/DisplayWidget.vala
+@@ -33,6 +33,15 @@
+         }
+     }
+ 
++    /* Out of the battery or into it; 0 for neither. */
++    public double watts {
++        set {
++            power_label.label = "%.0f W".printf (value);
++            power_label.visible = value >= 0.5;
++        }
++    }
++
++    private Gtk.Label power_label;
+     private Gtk.Label percent_label;
+     private Gtk.Image image;
+ 
+@@ -54,8 +63,19 @@
+         add (image);
+         add (percent_revealer);
+ 
++        power_label = new Gtk.Label (null) {
++            margin_start = 6,
++            no_show_all = true
++        };
++        var power_revealer = new Gtk.Revealer () {
++            transition_type = Gtk.RevealerTransitionType.SLIDE_RIGHT
++        };
++        power_revealer.add (power_label);
++        add (power_revealer);
++
+         var settings = new GLib.Settings ("io.elementary.desktop.wingpanel.power");
+         settings.bind ("show-percentage", percent_revealer, "reveal-child", GLib.SettingsBindFlags.GET);
++        settings.bind ("show-power", power_revealer, "reveal-child", GLib.SettingsBindFlags.GET);
+         bind_property ("allow-percent", percent_revealer, "visible", GLib.BindingFlags.SYNC_CREATE);
+         button_press_event.connect ((e) => {
+             if (allow_percent && e.button == Gdk.BUTTON_MIDDLE) {
+diff -ru a/src/Widgets/PopoverWidget.vala b/src/Widgets/PopoverWidget.vala
+--- a/src/Widgets/PopoverWidget.vala
++++ b/src/Widgets/PopoverWidget.vala
+@@ -70,6 +70,10 @@
+ 
+         var show_percent_box = new Gtk.Box (Gtk.Orientation.VERTICAL, 0);
+         show_percent_box.add (show_percent_switch);
++        var show_power_switch = new Granite.SwitchModelButton (_("Show Power Use"));
++        show_power_switch.get_style_context ().add_class (Granite.STYLE_CLASS_H4_LABEL);
++        settings.bind ("show-power", show_power_switch, "active", SettingsBindFlags.DEFAULT);
++        show_percent_box.add (show_power_switch);
+         show_percent_box.add (show_percent_sep);
+ 
+         var show_percent_revealer = new Gtk.Revealer ();
+@@ -90,6 +94,11 @@
+         attach (device_list_revealer, 0, 1);
+         attach (device_separator_revealer, 0, 3);
+ 
++        // Not on the login screen.
++        if (is_in_session) {
++            attach (new StatsList (), 0, 2);
++        }
++
+         if (dm.backlight.present) {
+             var screen_brightness = new ScreenBrightness ();
+             attach (screen_brightness, 0, 4);
+diff -ru a/src/meson.build b/src/meson.build
+--- a/src/meson.build
++++ b/src/meson.build
+@@ -22,6 +22,9 @@
+     'Services/DBusInterfaces/PowerProfile.vala',
+     'Services/Device.vala',
+     'Services/DeviceManager.vala',
++    'Stats/Processes.vala',
++    'Stats/Readings.vala',
++    'Stats/StatsList.vala',
+     'Widgets/DeviceList.vala',
+     'Widgets/DeviceRow.vala',
+     'Widgets/DisplayWidget.vala',
+@@ -51,3 +54,15 @@
+     install: true,
+     install_dir : wingpanel_indicatorsdir
+ )
++
++test('readings', executable(
++    'test-readings',
++    'Stats/Processes.vala',
++    'Stats/Readings.vala',
++    'Stats/tests/TestReadings.vala',
++    dependencies: [
++        dependency('glib-2.0'),
++        dependency('gobject-2.0'),
++        meson.get_compiler('c').find_library('m'),
++    ],
++))

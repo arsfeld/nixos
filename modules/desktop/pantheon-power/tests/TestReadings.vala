@@ -31,6 +31,23 @@ void rows (Stats.Snapshot snapshot, string[] want) {
     }
 }
 
+void process (int pid, string name, int parent, int ticks) {
+    put (@"$pid/stat", @"$pid ($name) S $parent 1 1 0 -1 0 0 0 0 0 $ticks 0 0 0 20 0 1 0");
+}
+
+/* A command line, with | for the NUL that ends each word. */
+void arguments (int pid, string words) {
+    var line = words.data;
+    for (var i = 0; i < line.length; i++) {
+        line[i] = line[i] == '|' ? 0 : line[i];
+    }
+    try {
+        FileUtils.set_data (Path.build_filename (root, pid.to_string (), "cmdline"), line);
+    } catch (Error e) {
+        error (e.message);
+    }
+}
+
 void main (string[] args) {
     Test.init (ref args);
 
@@ -85,10 +102,16 @@ void main (string[] args) {
             put (@"class/power_supply/$name/charge_full_design", "4000000");
             put (@"class/power_supply/$name/cycle_count", "0");
         }
+        foreach (unowned string port in new string[] {"1", "2"}) {
+            put (@"class/power_supply/ucsi-source-psy-$port/type", "USB");
+            put (@"class/power_supply/ucsi-source-psy-$port/online", port == "1" ? "1" : "0");
+            put (@"class/power_supply/ucsi-source-psy-$port/voltage_now", "20000000");
+            put (@"class/power_supply/ucsi-source-psy-$port/current_now", "3250000");
+        }
         var snapshot = Stats.read (root);
         assert (snapshot.flow == Stats.Flow.CHARGING);
         assert ((snapshot.watts - 24).abs () < 0.001);
-        rows (snapshot, {"1 Health=100%, 5.0 of 4.0 Ah", "1 Voltage=12.0 V"});
+        rows (snapshot, {"1 Health=100%, 5.0 of 4.0 Ah", "1 Voltage=12.0 V", "1 USB-C charger=65 W, 20 V"});
     });
 
     // A desktop: no battery, two drives, a graphics card, unnamed fan headers.
@@ -140,7 +163,48 @@ void main (string[] args) {
         assert (spans[0].start == 1000 && spans[0].end == 1050 && spans[0].watts == 10.0 && !spans[0].charging);
         assert (spans[1].start == 1100 && spans[1].end == 1700);
         assert (spans[2].start == 9000 && spans[2].end == 9060 && spans[2].charging);
+        assert (Stats.summary (spans) == "Average 12 W, peak 12 W"); // 50 s at 10 W, 600 s at 12 W
+        assert (Stats.summary (spans[2:3]) == "Average 8 W, peak 8 W");
+        assert (Stats.summary ({}) == "");
         assert (Stats.spans (new Variant ("a(udu)", null), 9060, 600).length == 0);
+    });
+
+    Test.add_func ("/apps", () => {
+        fresh ();
+        put ("stat", "cpu  1000 0 0 9000 0 0 0 0 500 0\ncpu0 1 1 1");
+        process (1, "systemd", 0, 50);
+        process (2, "kthreadd", 0, 0);
+        process (3, "kworker/0:1", 2, 10);
+        process (900, "systemd", 1, 5);
+        process (1000, ".zen-wrapped", 900, 100);
+        process (1001, "Web (Content) x", 1000, 100);
+        process (1100, "bwrap", 900, 0);
+        put ("1100/cgroup", "0::/user.slice/app.slice/app-flatpak-org.gnome.Maps-4242.scope");
+        process (1101, "gnome-maps", 1100, 40);
+        process (1200, "gala", 900, 10);
+        process (1201, "io.elementary.w", 1200, 10);
+        arguments (1201, "/usr/bin/io.elementary.wingpanel|");
+        process (1300, "python3.13", 900, 0);
+        arguments (1300, "/usr/bin/python3.13|/usr/bin/meld|--diff|");
+        var processes = new Stats.Processes (root);
+        assert (processes.busiest () == null);
+        put ("stat", "cpu  1500 0 0 9500 0 0 0 0 900 0");
+        process (3, "kworker/0:1", 2, 510);
+        process (1000, ".zen-wrapped", 900, 150);
+        process (1001, "Web (Content) x", 1000, 200);
+        process (1002, "Isolated Web Co", 1001, 50); // started since
+        process (1101, "gnome-maps", 1100, 90);
+        process (1201, "io.elementary.w", 1200, 20);
+        process (1300, "python3.13", 900, 5);
+        var busiest = processes.busiest ();
+        assert (busiest.length == 4);
+        assert (busiest[0].key == "zen" && (busiest[0].share - 20).abs () < 0.01);
+        assert (busiest[1].key == "org.gnome.Maps" && (busiest[1].share - 5).abs () < 0.01);
+        assert (busiest[2].key == "io.elementary.wingpanel" && (busiest[2].share - 1).abs () < 0.01);
+        assert (busiest[3].key == "meld");
+        processes.forget ();
+        assert (processes.busiest () == null);
+        assert (new Stats.Processes ("/nonexistent").busiest () == null);
     });
 
     Test.run ();

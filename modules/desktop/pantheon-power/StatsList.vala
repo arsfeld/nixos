@@ -1,20 +1,23 @@
 /*
- * The rows of Readings.vala in the popover, under the battery: what the machine
- * draws now and over the last hour, temperatures and fans, and the battery's
- * condition. Nothing is read while the popover is closed; UPower keeps the
- * history by itself.
+ * Readings.vala and Processes.vala in the popover, under the battery: what the
+ * machine draws now and over the last hour, then sections that fold away, for
+ * sensors, the busiest apps and the battery's condition. Nothing is read while
+ * the popover is closed; UPower keeps the history by itself.
  */
 public class Power.Widgets.StatsList : Gtk.Box {
     private const uint INTERVAL = 2;
     private const uint HISTORY_INTERVAL = 60;
+    private const int APPS = 4;
 
     private Gtk.Box now;
     private Gtk.Label now_label;
     private Gtk.Label now_value;
     private StatsGraph graph;
-    private Gtk.Grid grid;
-    private Gtk.Label[] values = {};
-    private string shown = "";
+    private RowSection sensors;
+    private RowSection apps;
+    private RowSection condition;
+    private Stats.Processes processes = new Stats.Processes ();
+    private HashTable<string, string>? app_names = null;
     private uint sample_timer = 0;
     private uint history_timer = 0;
     private bool sampling = false;
@@ -45,15 +48,23 @@ public class Power.Widgets.StatsList : Gtk.Box {
         graph = new StatsGraph () {
             no_show_all = true
         };
-        grid = new Gtk.Grid () {
-            column_spacing = 12,
-            row_spacing = 3
-        };
+        sensors = new RowSection ("sensors", "Sensors");
+        apps = new RowSection ("apps", "Busiest Apps");
+        condition = new RowSection ("battery", "Battery");
         add (now);
         add (graph);
-        add (grid);
+        add (sensors);
+        add (apps);
+        add (condition);
+        // Its rows are there from the start, so the popover does not grow when they fill.
+        string[] none = {};
+        for (var i = 0; i < APPS; i++) {
+            none += " ";
+        }
+        apps.show_rows (none, none);
 
         map.connect (() => {
+            processes.forget ();
             sample.begin ();
             load_history.begin ();
             sample_timer = Timeout.add_seconds (INTERVAL, () => {
@@ -81,14 +92,60 @@ public class Power.Widgets.StatsList : Gtk.Box {
         }
         sampling = true;
         Stats.Snapshot? snapshot = null;
+        GenericArray<Stats.App>? busiest = null;
+        var want_apps = apps.expanded;
         SourceFunc resume = sample.callback;
         new Thread<void> ("power-stats", () => {
             snapshot = Stats.read ();
+            if (want_apps) {
+                busiest = processes.busiest ();
+                if (app_names == null) {
+                    app_names = load_app_names ();
+                }
+            }
             Idle.add ((owned) resume);
         });
         yield;
         sampling = false;
         show_snapshot (snapshot);
+        if (busiest != null) {
+            show_apps (busiest);
+        }
+    }
+
+    /* By program and by desktop file ID, for the names people know. */
+    private static HashTable<string, string> load_app_names () {
+        var names = new HashTable<string, string> (str_hash, str_equal);
+        foreach (var info in AppInfo.get_all ()) {
+            if (!info.should_show ()) {
+                continue;
+            }
+            var id = info.get_id ();
+            if (id != null && id.has_suffix (".desktop")) {
+                names[id.substring (0, id.length - 8)] = info.get_display_name ();
+            }
+            var program = Path.get_basename (info.get_executable () ?? "");
+            // These run something else.
+            if (!(program in new string[] {"", ".", "flatpak", "env", "sh", "bash", "steam", "gapplication"}) && !(program in names)) {
+                names[program] = info.get_display_name ();
+            }
+        }
+        return names;
+    }
+
+    private void show_apps (GenericArray<Stats.App> busiest) {
+        string[] labels = {};
+        string[] values = {};
+        for (var i = 0; i < APPS; i++) {
+            if (i >= busiest.length) {
+                labels += " ";
+                values += " ";
+                continue;
+            }
+            labels += app_names[busiest[i].key] ?? busiest[i].key;
+            values += busiest[i].share < 1 ? "under 1% CPU" : "%.0f%% CPU".printf (busiest[i].share);
+        }
+        apps.show_rows (labels, values);
     }
 
     private void show_snapshot (Stats.Snapshot snapshot) {
@@ -107,75 +164,20 @@ public class Power.Widgets.StatsList : Gtk.Box {
                 break;
         }
 
-        // Rebuilt only when a row comes or goes, so the numbers change in place.
-        var layout = new StringBuilder ();
+        show_group (sensors, Stats.Group.SENSORS, snapshot);
+        show_group (condition, Stats.Group.BATTERY, snapshot);
+    }
+
+    private static void show_group (RowSection section, Stats.Group group, Stats.Snapshot snapshot) {
+        string[] labels = {};
+        string[] values = {};
         foreach (unowned var row in snapshot.rows) {
-            layout.append_printf ("%d %s\n", row.group, row.label);
-        }
-        if (layout.str != shown) {
-            shown = layout.str;
-            build_rows (snapshot);
-        }
-        for (var i = 0; i < values.length; i++) {
-            values[i].label = value_at (snapshot, i);
-        }
-    }
-
-    private const Stats.Group[] GROUPS = {Stats.Group.SENSORS, Stats.Group.BATTERY};
-    private const string[] TITLES = {"Sensors", "Battery"};
-
-    /* The rows in the order they are on screen: by group, then as read. */
-    private static string value_at (Stats.Snapshot snapshot, int index) {
-        foreach (var group in GROUPS) {
-            foreach (unowned var row in snapshot.rows) {
-                if (row.group == group && index-- == 0) {
-                    return row.value;
-                }
+            if (row.group == group) {
+                labels += row.label;
+                values += row.value;
             }
         }
-        return "";
-    }
-
-    private void build_rows (Stats.Snapshot snapshot) {
-        foreach (unowned var child in grid.get_children ()) {
-            child.destroy ();
-        }
-        values = {};
-        var line = 0;
-        for (var i = 0; i < GROUPS.length; i++) {
-            var titled = false;
-            foreach (unowned var row in snapshot.rows) {
-                if (row.group != GROUPS[i]) {
-                    continue;
-                }
-                if (!titled) {
-                    titled = true;
-                    // Not Granite's HeaderLabel, which indents itself.
-                    var title = new Gtk.Label (TITLES[i]) {
-                        xalign = 0,
-                        margin_top = 6
-                    };
-                    title.attributes = new Pango.AttrList ();
-                    title.attributes.insert (Pango.attr_weight_new (Pango.Weight.BOLD));
-                    grid.attach (title, 0, line++, 2);
-                }
-                var label = new Gtk.Label (row.label) {
-                    xalign = 0,
-                    hexpand = true
-                };
-                var value = new Gtk.Label (null) {
-                    xalign = 1
-                };
-                value.get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
-                // Digits of one width, so a changing number does not shake.
-                value.attributes = new Pango.AttrList ();
-                value.attributes.insert (new Pango.AttrFontFeatures ("tnum"));
-                grid.attach (label, 0, line);
-                grid.attach (value, 1, line++);
-                values += value;
-            }
-        }
-        grid.show_all ();
+        section.show_rows (labels, values);
     }
 
     private async void load_history () {
@@ -205,6 +207,119 @@ public class Power.Widgets.StatsList : Gtk.Box {
             debug ("No power history: %s", e.message);
             graph.visible = false;
         }
+    }
+}
+
+/* A title that folds its rows away. Which ones are open is remembered. */
+private class Power.Widgets.RowSection : Gtk.Box {
+    private const string KEY = "expanded-sections";
+
+    public string id { get; construct; }
+    public string title { get; construct; }
+    public bool expanded { get { return revealer.reveal_child; } }
+
+    private Gtk.Image arrow;
+    private Gtk.Revealer revealer;
+    private Gtk.Grid grid;
+    private Gtk.Label[] labels = {};
+    private Gtk.Label[] values = {};
+    private Settings settings = new Settings ("io.elementary.desktop.wingpanel.power");
+
+    public RowSection (string id, string title) {
+        Object (id: id, title: title, orientation: Gtk.Orientation.VERTICAL, spacing: 3);
+    }
+
+    construct {
+        var heading = new Gtk.Label (title) {
+            xalign = 0,
+            hexpand = true
+        };
+        heading.attributes = new Pango.AttrList ();
+        heading.attributes.insert (Pango.attr_weight_new (Pango.Weight.BOLD));
+        arrow = new Gtk.Image () {
+            pixel_size = 16
+        };
+        var header = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 6);
+        header.add (heading);
+        header.add (arrow);
+        var button = new Gtk.Button () {
+            child = header,
+            relief = Gtk.ReliefStyle.NONE
+        };
+        var provider = new Gtk.CssProvider ();
+        try {
+            provider.load_from_data ("button { padding: 3px 0; min-height: 0; border: none; background: none; box-shadow: none; }");
+        } catch (Error e) {
+            warning (e.message);
+        }
+        button.get_style_context ().add_provider (provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+
+        grid = new Gtk.Grid () {
+            column_spacing = 12,
+            row_spacing = 3
+        };
+        revealer = new Gtk.Revealer () {
+            child = grid,
+            reveal_child = id in settings.get_strv (KEY)
+        };
+        add (button);
+        add (revealer);
+        show_all ();
+        no_show_all = true;
+        visible = false;
+
+        update_arrow ();
+        button.clicked.connect (() => {
+            revealer.reveal_child = !revealer.reveal_child;
+            update_arrow ();
+            string[] open = {};
+            foreach (unowned string other in settings.get_strv (KEY)) {
+                if (other != id) {
+                    open += other;
+                }
+            }
+            if (revealer.reveal_child) {
+                open += id;
+            }
+            settings.set_strv (KEY, open);
+        });
+    }
+
+    private void update_arrow () {
+        arrow.icon_name = revealer.reveal_child ? "pan-down-symbolic" : "pan-end-symbolic";
+    }
+
+    /* The rows are kept and only their text changes, unless there are more or fewer. */
+    public void show_rows (string[] names, string[] texts) {
+        if (names.length != labels.length) {
+            foreach (unowned var child in grid.get_children ()) {
+                child.destroy ();
+            }
+            labels = {};
+            values = {};
+            for (var i = 0; i < names.length; i++) {
+                labels += new Gtk.Label (null) {
+                    xalign = 0,
+                    hexpand = true,
+                    ellipsize = Pango.EllipsizeMode.END
+                };
+                values += new Gtk.Label (null) {
+                    xalign = 1
+                };
+                values[i].get_style_context ().add_class (Gtk.STYLE_CLASS_DIM_LABEL);
+                // Digits of one width, so a changing number does not shake.
+                values[i].attributes = new Pango.AttrList ();
+                values[i].attributes.insert (new Pango.AttrFontFeatures ("tnum"));
+                grid.attach (labels[i], 0, i);
+                grid.attach (values[i], 1, i);
+            }
+            grid.show_all ();
+        }
+        for (var i = 0; i < names.length; i++) {
+            labels[i].label = names[i];
+            values[i].label = texts[i];
+        }
+        visible = names.length > 0;
     }
 }
 
@@ -259,7 +374,7 @@ private class Power.Widgets.StatsGraph : Gtk.DrawingArea {
         ink.alpha = 0.7;
         Gdk.cairo_set_source_rgba (cr, ink);
         caption (cr, "1 hour ago", 0, width, height);
-        caption (cr, "Peak %s".printf (Stats.format_watts (peak)), 0.5, width, height);
+        caption (cr, Stats.summary (spans), 0.5, width, height);
         caption (cr, "Now", 1, width, height);
         return Gdk.EVENT_PROPAGATE;
     }

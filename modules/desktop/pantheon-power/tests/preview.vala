@@ -5,6 +5,13 @@ delegate Wingpanel.Indicator GetIndicator (Module module, Wingpanel.IndicatorMan
 int main (string[] args) {
     Gtk.init (ref args);
     Gtk.Settings.get_default ().gtk_icon_theme_name = "elementary";
+    // In memory, so both start from their defaults.
+    var settings = new Settings ("io.elementary.desktop.wingpanel.power");
+    settings.set_boolean ("show-power", true);
+    var open = Environment.get_variable ("PREVIEW_OPEN");
+    if (open != null) {
+        settings.set_strv ("expanded-sections", open.split (","));
+    }
     var module = Module.open (args[1], ModuleFlags.LAZY);
     if (module == null) {
         error ("%s", Module.error ());

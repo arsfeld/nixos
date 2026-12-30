@@ -1,0 +1,6 @@
+pantheon-power (8.0.2) noble; urgency=medium
+
+  * Placeholder: ci/build-deb.sh writes the real entry
+    (8.0.2+git<date>.<sha>) before each build.
+
+ -- Alexandre Rosenfeld <alex@rosenfeld.one>  Wed, 30 Dec 2026 00:00:00 +0000

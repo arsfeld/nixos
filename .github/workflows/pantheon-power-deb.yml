@@ -1,0 +1,68 @@
+name: Pantheon Power .deb
+
+# modules/desktop/pantheon-power as a Debian package for elementary OS 8: built,
+# installed in place of elementary's own and loaded in its Wingpanel. A push to
+# master also publishes it as a GitHub Release, which arsfeld/pantheon-extras
+# finds by the power/ in its tag. Never marked latest: that one is the Control
+# Center's (control-center-deb.yml).
+on:
+  push:
+    paths:
+      - modules/desktop/pantheon-power/**
+      - .github/workflows/pantheon-power-deb.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      # elementary OS 8 (circe). Not :stable, which will move to the next release.
+      image: ghcr.io/elementary/docker:circe-stable
+      # The preview puts a made-up /sys in place with bubblewrap.
+      options: --privileged
+    defaults:
+      run:
+        working-directory: modules/desktop/pantheon-power
+    steps:
+      # Before checkout, which without git downloads a tarball with no commit.
+      - name: Install git
+        working-directory: /
+        run: |
+          echo 'Acquire::Retries "10";' > /etc/apt/apt.conf.d/80-retries
+          apt-get update -qq && apt-get install -y -qq git ca-certificates
+      - uses: actions/checkout@v7
+      - name: Trust the checkout
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Build, test and package
+        run: ci/build-deb.sh
+      - name: Install and check
+        run: ci/check-install.sh
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pantheon-power-deb
+          path: modules/desktop/pantheon-power/dist/
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pantheon-power-deb
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(cat VERSION)
+          gh release create "power/$version" ./*.deb \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "Pantheon Power $version" \
+            --notes "Debian package of the power indicator with statistics for elementary OS 8 (noble, amd64), built from $GITHUB_SHA. Install it from the apt repo: https://arsfeld.github.io/pantheon-extras"
