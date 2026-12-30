@@ -137,7 +137,7 @@ public class Stats.GeneralPage : Stats.Page {
         column.append (new Granite.HeaderLabel ("Top Bar"));
         column.append (row ("Colours", "Charts in the accent colour, and orange or red when a module is nearly full",
             bound_switch (settings, "colours")));
-        column.append (row ("Slower on battery", "Read every 10 seconds at most while a laptop is unplugged",
+        column.append (row ("Slower on battery", "Read every 10 seconds, not more often, while a laptop is unplugged",
             bound_switch (settings, "slower-on-battery")));
     }
 }
