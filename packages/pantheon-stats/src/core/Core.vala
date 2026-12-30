@@ -121,6 +121,32 @@ namespace Stats {
         }
     }
 
+    public string widget_description (Module module, string widget) {
+        switch (widget) {
+            case "value": return "How much is in use, in percent";
+            case "label": return "The percentage, under the name %s".printf (module.tag);
+            case "history": return "The last %d readings as a chart".printf (Monitor.HISTORY);
+            case "bars": return "How busy each core of the processor is";
+            case "ring": return "A circle that fills up";
+            case "speed": return "Upload above, download below";
+            default: return "Opens the popover, and is never updated";
+        }
+    }
+
+    public string section_description (Module module, string section) {
+        switch (section) {
+            case "history": return "A chart of the last %d readings".printf (Monitor.HISTORY);
+            case "parts": return "A bar for each core of the processor";
+            case "apps": return module.id == "memory" ? "The apps that hold the most memory" : "The apps that keep the processor busy";
+            default:
+                switch (module.id) {
+                    case "processor": return "Load, speed and time since startup";
+                    case "memory": return "Memory in use, cache and swap";
+                    default: return "Connection, address and totals since startup";
+                }
+        }
+    }
+
     public string section_title (Module module, string section) {
         switch (section) {
             case "history": return "History";

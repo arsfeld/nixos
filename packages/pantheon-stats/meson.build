@@ -19,7 +19,7 @@ core_deps = [
     meson.get_compiler('c').find_library('m'),
 ]
 
-test('sources', executable('test-sources', core, 'tests/TestSources.vala', dependencies: core_deps))
+test('sources', executable('test-sources', core, 'src/core/Monitor.vala', 'tests/TestSources.vala', dependencies: core_deps))
 
 # Drawn alike by the panel (GTK 3) and the app (GTK 4).
 ui = core + files(

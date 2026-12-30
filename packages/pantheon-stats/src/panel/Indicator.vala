@@ -66,7 +66,7 @@ public class Stats.Indicator : Wingpanel.Indicator {
     private void open_app () {
         close ();
         try {
-            Process.spawn_async (null, {Config.APP_PATH, module.id}, null, 0, null, null);
+            Process.spawn_async (null, {Config.APP_PATH, module.id, "settings"}, null, 0, null, null);
         } catch (SpawnError e) {
             warning ("Cannot open Stats: %s", e.message);
         }

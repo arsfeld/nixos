@@ -4,7 +4,8 @@
 # or the app on one page, on a made-up computer. Its own X display, bus, home
 # and in-memory settings; the work folder is printed and left behind.
 #   PREVIEW_DARK=1        dark style
-#   PREVIEW_COLOURS=1     the Colours setting
+#   PREVIEW_COLOURS=1     the Colours setting (panel only)
+#   PREVIEW_MODE=settings the app's settings instead of its overview
 #   PREVIEW_WIDGETS='processor:ring,bars;network:history'   (panel only)
 set -euo pipefail
 tests=$(dirname "$(realpath "$0")")
@@ -43,7 +44,7 @@ if [ "$what" = panel ]; then
 else
     # The GTK 4 half of elementary's theme is picked by its Granite.
     export ADW_DEBUG_COLOR_SCHEME=default GTK_THEME=io.elementary.stylesheet.blueberry${PREVIEW_DARK:+:dark}
-    size=${PREVIEW_SIZE:-820x1000} command=("$PREVIEW_APP" "$module")
+    size=${PREVIEW_SIZE:-820x1000} command=("$PREVIEW_APP" "$module" "${PREVIEW_MODE:-overview}")
 fi
 
 # The server picks a free display and writes its number to fd 3.

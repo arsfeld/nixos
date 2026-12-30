@@ -1,4 +1,4 @@
-/* All there is to know about one module: the popover, and the top of its page in the app. */
+/* All there is to know about one module: the popover, and its overview in the app, as cards. */
 public class Stats.Details : Gtk.Box {
     private const int APPS = 5;
 
@@ -11,14 +11,16 @@ public class Stats.Details : Gtk.Box {
     private Gtk.Label caption;
     private Gtk.Box history;
     private Canvas cores;
+    private Gtk.Box cores_section;
     private Rows details;
+    private Gtk.Box details_section;
     private Gtk.Box apps;
     private Rows app_rows;
     private bool viewing = false;
     private static HashTable<string, string>? app_names = null;
 
     public Details (Monitor monitor, bool everything) {
-        Object (monitor: monitor, everything: everything, orientation: Gtk.Orientation.VERTICAL, spacing: 9);
+        Object (monitor: monitor, everything: everything, orientation: Gtk.Orientation.VERTICAL, spacing: everything ? 12 : 9);
     }
 
     construct {
@@ -45,7 +47,7 @@ public class Stats.Details : Gtk.Box {
             paint.ink = Compat.ink_of (chart);
             paint.chart (module, monitor.main_history, monitor.second_history, 0, 0, width, height - 1);
         });
-        chart.height_request = everything ? 120 : 64;
+        chart.height_request = everything ? 160 : 64;
         caption = new Gtk.Label (null) {
             xalign = 0
         };
@@ -61,35 +63,36 @@ public class Stats.Details : Gtk.Box {
                 paint.columns (monitor.last.parts, width, height);
             }
         });
-        cores.height_request = 32;
+        cores.height_request = everything ? 64 : 32;
+        cores_section = section ("Cores", cores);
 
         details = new Rows ();
-        apps = new Gtk.Box (Gtk.Orientation.VERTICAL, 3);
-        var apps_title = new Gtk.Label (module.apps_title) {
-            xalign = 0
-        };
-        apps_title.attributes = new Pango.AttrList ();
-        apps_title.attributes.insert (Pango.attr_weight_new (Pango.Weight.BOLD));
+        details_section = section ("Details", details);
         app_rows = new Rows ();
-        Compat.append (apps, apps_title);
-        Compat.append (apps, app_rows);
+        apps = section (module.apps_title, app_rows);
 
 #if !GTK4
         // Wingpanel shows everything in a popover, chosen or not.
         history.show_all ();
-        cores.show_all ();
-        details.show_all ();
+        cores_section.show_all ();
+        details_section.show_all ();
         apps.show_all ();
-        history.no_show_all = cores.no_show_all = details.no_show_all = apps.no_show_all = true;
+        history.no_show_all = cores_section.no_show_all = details_section.no_show_all = apps.no_show_all = true;
 #endif
         choose_sections ();
         show_apps (new GenericArray<App> ());
 
-        Compat.append (this, header);
-        Compat.append (this, history);
-        Compat.append (this, cores);
-        Compat.append (this, details);
-        Compat.append (this, apps);
+        // The app has these at the top of the page.
+        if (!everything) {
+            Compat.append (this, header);
+        }
+        foreach (var part in new Gtk.Box[] {history, cores_section, details_section, apps}) {
+            if (everything) {
+                Compat.add_class (part, "card");
+                Compat.add_class (part, "stats-card");
+            }
+            Compat.append (this, part);
+        }
 
         monitor.settings.changed["sections"].connect (choose_sections);
         monitor.updated.connect (update);
@@ -109,14 +112,29 @@ public class Stats.Details : Gtk.Box {
         });
     }
 
+    /* With its title, except that in a popover the cores and details speak for themselves. */
+    private Gtk.Box section (string title, Gtk.Widget content) {
+        var box = new Gtk.Box (Gtk.Orientation.VERTICAL, everything ? 9 : 3);
+        if (everything || content == app_rows) {
+            var label = new Gtk.Label (title) {
+                xalign = 0
+            };
+            label.attributes = new Pango.AttrList ();
+            label.attributes.insert (Pango.attr_weight_new (Pango.Weight.BOLD));
+            Compat.append (box, label);
+        }
+        Compat.append (box, content);
+        return box;
+    }
+
     private bool shows (string section) {
         return section in monitor.module.sections && (everything || section in monitor.settings.get_strv ("sections"));
     }
 
     private void choose_sections () {
         history.visible = shows ("history");
-        cores.visible = shows ("parts");
-        details.visible = shows ("details");
+        cores_section.visible = shows ("parts");
+        details_section.visible = shows ("details");
         apps.visible = shows ("apps");
     }
 
@@ -186,6 +204,7 @@ private class Stats.Rows : Gtk.Grid {
     construct {
         column_spacing = 12;
         row_spacing = 3;
+        hexpand = true;
     }
 
     public void show_rows (string[] names, string[] texts) {
