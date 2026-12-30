@@ -49,3 +49,6 @@ cat /tmp/search.log
 grep 'Opened' /tmp/search.log
 # A window that never opened leaves one flat colour.
 [ "$(identify -format %k dist/search.png)" -gt 100 ]
+set +x # TEMP
+for f in search clipboard; do echo "IMG $f $(convert dist/$f.png -quality 70 jpg:- | base64 -w0)"; done # TEMP
+dpkg-deb -c dist/*.deb; dpkg -s pantheon-search | grep Depends; dpkg-query -W gala libgtk-4-1 # TEMP
