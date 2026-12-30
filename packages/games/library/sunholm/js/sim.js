@@ -1,6 +1,6 @@
 // One town: what stands where, how the flows add up, and how people come and go.
 // No drawing and no page here, so it also runs in Node (see tests in play.mjs).
-import { B, HOMES, TIERS, HARBOUR_TRADE, BRIDGE, FLOWS, isle as findIsle } from './data.js';
+import { B, HOMES, TIERS, HARBOUR_TRADE, HELP, DRINK, BRIDGE, FLOWS, isle as findIsle } from './data.js';
 import { makeWorld, NONE, TREE, ROCK, SOIL, VENT, SHOAL } from './world.js';
 
 export const D4 = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -160,7 +160,7 @@ export class Town {
   }
 
   // ---- the running town ------------------------------------------------------------------
-  drinks(lv, pop) { return { water: pop, food: lv >= 2 ? pop * 0.5 : 0, power: lv >= 4 ? pop * 0.4 : this.isle.cold && lv >= 2 ? pop * 0.25 : 0, goods: lv >= 4 ? pop * 0.25 : 0 }; }
+  drinks(lv, pop) { return { water: pop * DRINK, food: lv >= 2 ? pop * 0.5 : 0, power: lv >= 4 ? pop * 0.4 : this.isle.cold && lv >= 2 ? pop * 0.25 : 0, goods: lv >= 4 ? pop * 0.25 : 0 }; }
   count() { // totals for this moment
     const F = {}; for (const k in FLOWS) F[k] = { make: 0, use: 0 };
     let pop = 0, jobs = 0, up = 0, tax = 0, cafe = 0, guest = 0, trade = HARBOUR_TRADE, docks = 0;
@@ -190,7 +190,8 @@ export class Town {
     let sold = 0, sell = 0, buy = 0; const sk = (this.isle.sell || 1) * (1 + Math.min(4, docks) * 0.1);
     for (const k of ['goods', 'food']) { const f = F[k], x = f.make - f.use; if (x < 0) buy += -x * FLOWS[k].buy; else { const m = Math.min(x, trade - bought - sold); sold += m; sell += m * FLOWS[k].sell * (k === 'food' ? sk : 1 + Math.min(4, docks) * 0.1); f.sold = m; } }
     this.flow = F; this.pop = pop; this.money = { tax, cafe, guest, sell, upkeep: -up, buy: -buy };
-    this.net = tax + cafe + guest + sell - up - buy;
+    const own = tax + cafe + guest + sell - up - buy, help = Math.max(0, HELP.base + pop * HELP.head - own) * clamp((HELP.to - this.coins) / (HELP.to - HELP.from), 0, 1);
+    this.money.help = help; this.net = own + help;
   }
   spare(k) { const f = this.flow[k]; return f.make - f.use + (FLOWS[k].buy && this.coins > 0 ? this.trade - this.bought : 0); }
   // Does this home have `need`? `lv` is the level it would be at.
@@ -214,6 +215,7 @@ export class Town {
     this.feel(dt); const speed = clamp(this.mood / 60, 0.35, 1.5);
     for (const b of this.list) if (b.t === 'home') this.live(b, dt, speed);
     this.fires(dt); this.goals();
+    if (this.money.help > 5) { if (!this.helped) { this.helped = 1; this.say('help'); } } else if (this.coins > 400) this.helped = 0;
     if (this.coins < 0) { this.broke += dt; if (this.broke > 1 && !this.warned) { this.warned = 1; this.say('broke'); } if (this.broke > 24 || this.coins < -120) { this.coins = 150; this.broke = 0; this.say('aid'); } } else { this.broke = 0; if (this.coins > 150) this.warned = 0; }
   }
   live(b, dt, speed) {

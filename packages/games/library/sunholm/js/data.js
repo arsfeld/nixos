@@ -7,14 +7,19 @@ export const FLOWS = {
 };
 export const HARBOUR_TRADE = 60; // units a minute the harbour can move, each way
 
+export const DRINK = 0.5; // water a person uses a minute
+// While the purse is nearly empty the harbour tops the town's income up to a floor, so there is always
+// something to build with soon. It fades out between `from` and `to` coins.
+export const HELP = { base: 40, head: 0.2, from: 200, to: 300 };
+
 // Homes grow by themselves, one level at a time, when everything the next level asks for is there.
 export const HOMES = [
   { name: 'Plot', cap: 0, tax: 0 },
-  { name: 'Cabin', cap: 4, tax: 1.3, needs: ['road', 'water'] },
-  { name: 'Cottage', cap: 8, tax: 1.5, needs: ['market', 'food'] },
-  { name: 'Townhouse', cap: 14, tax: 1.8, needs: ['school', 'beauty3'] },
-  { name: 'Apartments', cap: 24, tax: 2.1, needs: ['power', 'goods', 'clinic'] },
-  { name: 'Tower', cap: 40, tax: 2.5, needs: ['theatre', 'beauty7'] },
+  { name: 'Cabin', cap: 4, tax: 2, needs: ['road', 'water'] },
+  { name: 'Cottage', cap: 8, tax: 2.1, needs: ['market', 'food'] },
+  { name: 'Townhouse', cap: 14, tax: 2.25, needs: ['school', 'beauty3'] },
+  { name: 'Apartments', cap: 24, tax: 2.4, needs: ['power', 'goods', 'clinic'] },
+  { name: 'Tower', cap: 40, tax: 2.7, needs: ['theatre', 'beauty7'] },
 ];
 export const NEEDS = {
   road: ['A road to the harbour', 'Draw a road from this home to the harbour.'],
@@ -35,18 +40,18 @@ export const NEEDS = {
 export const B = {
   road: { name: 'Road', cat: 'town', s: 1, c: 5, u: 0, at: 0, line: 1, text: 'Links buildings to the harbour. Drawn over shallow water it becomes a bridge, 25 a tile.' },
   home: { name: 'Home', cat: 'town', s: 1, c: 35, u: 0, at: 0, paint: 1, text: 'People move in, and the home grows by itself as the neighbourhood improves.' },
-  well: { name: 'Well', cat: 'supply', s: 1, c: 80, u: 3, at: 0, gives: ['water', 40], text: 'Water for about 40 people.' },
-  fisher: { name: 'Fishing hut', cat: 'work', s: 1, c: 150, u: 6, j: 6, at: 0, coast: 1, gives: ['food', 24], text: 'Goes on the shore. Open water and shoals nearby mean bigger catches.' },
+  well: { name: 'Well', cat: 'supply', s: 1, c: 80, u: 2, at: 0, gives: ['water', 50], text: 'Water for about 100 people.' },
+  fisher: { name: 'Fishing hut', cat: 'work', s: 1, c: 150, u: 5, j: 6, at: 0, coast: 1, gives: ['food', 24], text: 'Goes on the shore. Open water and shoals nearby mean bigger catches.' },
   park: { name: 'Park', cat: 'beauty', s: 1, c: 50, u: 2, at: 0, paint: 1, beauty: [2, 2], text: 'Beauty 2 for homes within 2 tiles.' },
-  farm: { name: 'Farm', cat: 'work', s: 2, c: 190, u: 6, j: 5, at: 20, gives: ['food', 20], text: 'Each tile of ploughed soil adds a quarter more.' },
-  market: { name: 'Market', cat: 'service', s: 1, c: 220, u: 9, j: 6, at: 20, serve: ['market', 6], text: 'Homes within 6 tiles can become cottages.' },
-  sawmill: { name: 'Sawmill', cat: 'work', s: 1, c: 210, u: 8, j: 8, at: 40, gives: ['goods', 6], smoke: [2, 2], text: 'Makes goods from the woods around it. Noisy for close neighbours.' },
-  school: { name: 'School', cat: 'service', s: 2, c: 380, u: 16, j: 10, at: 60, serve: ['school', 7], text: 'Homes within 7 tiles can become townhouses.' },
-  firehouse: { name: 'Fire station', cat: 'service', s: 1, c: 260, u: 10, j: 6, at: 60, serve: ['fire', 8], text: 'Puts out fires within 8 tiles before they do harm.' },
+  farm: { name: 'Farm', cat: 'work', s: 2, c: 190, u: 5, j: 5, at: 20, gives: ['food', 20], text: 'Each tile of ploughed soil adds a quarter more.' },
+  market: { name: 'Market', cat: 'service', s: 1, c: 220, u: 6, j: 6, at: 20, serve: ['market', 6], text: 'Homes within 6 tiles can become cottages.' },
+  sawmill: { name: 'Sawmill', cat: 'work', s: 1, c: 210, u: 6, j: 8, at: 40, gives: ['goods', 6], smoke: [2, 2], text: 'Makes goods from the woods around it. Noisy for close neighbours.' },
+  school: { name: 'School', cat: 'service', s: 2, c: 380, u: 12, j: 10, at: 60, serve: ['school', 7], text: 'Homes within 7 tiles can become townhouses.' },
+  firehouse: { name: 'Fire station', cat: 'service', s: 1, c: 260, u: 8, j: 6, at: 60, serve: ['fire', 8], text: 'Puts out fires within 8 tiles before they do harm.' },
   cafe: { name: 'Café', cat: 'beauty', s: 1, c: 200, u: 6, j: 4, at: 60, beauty: [1, 2], text: 'Earns from everyone living within 3 tiles. Two cafés share the same customers.' },
   wind: { name: 'Wind turbine', cat: 'supply', s: 1, c: 260, u: 6, at: 110, gives: ['power', 24], text: 'Turns faster on high ground, slower with neighbours in the way.' },
-  clinic: { name: 'Clinic', cat: 'service', s: 1, c: 460, u: 20, j: 10, at: 110, serve: ['clinic', 7], text: 'Homes within 7 tiles can become apartments.' },
-  tower: { name: 'Water tower', cat: 'supply', s: 1, c: 340, u: 9, at: 110, gives: ['water', 140], text: 'Water for a whole quarter. Higher ground adds pressure.' },
+  clinic: { name: 'Clinic', cat: 'service', s: 1, c: 460, u: 16, j: 10, at: 110, serve: ['clinic', 7], text: 'Homes within 7 tiles can become apartments.' },
+  tower: { name: 'Water tower', cat: 'supply', s: 1, c: 340, u: 6, at: 110, gives: ['water', 160], text: 'Water for more than 300 people. Higher ground adds pressure.' },
   statue: { name: 'Statue', cat: 'beauty', s: 1, c: 180, u: 1, at: 110, beauty: [3, 3], text: 'Beauty 3 for homes within 3 tiles.' },
   guest: { name: 'Guest house', cat: 'beauty', s: 1, c: 360, u: 10, j: 6, at: 160, text: 'Visitors pay more the lovelier the spot, up to 70 a minute.' },
   factory: { name: 'Factory', cat: 'work', s: 2, c: 620, u: 24, j: 26, at: 160, gives: ['goods', 46], uses: 12, smoke: [5, 5], text: 'Plenty of goods, plenty of jobs, and smoke for 5 tiles around.' },
