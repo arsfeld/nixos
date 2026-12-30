@@ -81,12 +81,16 @@ namespace ControlCenter {
      * on either, and here that would take the panel down.
      */
     public Settings? find_settings (string schema_id, string key) {
-        var source = SettingsSchemaSource.get_default ();
-        var schema = source == null ? null : source.lookup (schema_id, true);
-        if (schema == null || !schema.has_key (key)) {
+        if (!has_setting (schema_id, key)) {
             message ("no setting %s %s", schema_id, key);
             return null;
         }
-        return new Settings.full (schema, null, null);
+        return new Settings (schema_id);
+    }
+
+    public bool has_setting (string schema_id, string key) {
+        var source = SettingsSchemaSource.get_default ();
+        var schema = source == null ? null : source.lookup (schema_id, true);
+        return schema != null && schema.has_key (key);
     }
 }

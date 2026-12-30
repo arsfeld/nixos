@@ -16,14 +16,21 @@ public class ControlCenter.Bluetooth : Object {
     private const string BATTERY_IFACE = "org.bluez.Battery1";
 
     private DBusObjectManagerClient? manager = null;
-    // elementary's own switch, which its daemon restores at login.
+    // elementary's own switch, restored at login: elementary OS 8's Bluetooth
+    // daemon keeps it under this name, the newer indicator under the other.
+    private string switch_schema = "io.elementary.desktop.bluetooth";
+    private string switch_key = "enabled";
     private Settings? settings;
     // Device paths with a connection being made or dropped, and those where it failed.
     private GenericSet<string> busy = new GenericSet<string> (str_hash, str_equal);
     private GenericSet<string> failed = new GenericSet<string> (str_hash, str_equal);
 
     construct {
-        settings = find_settings ("io.elementary.desktop.wingpanel.bluetooth", "bluetooth-enabled");
+        if (!has_setting (switch_schema, switch_key)) {
+            switch_schema = "io.elementary.desktop.wingpanel.bluetooth";
+            switch_key = "bluetooth-enabled";
+        }
+        settings = find_settings (switch_schema, switch_key);
         start.begin ();
     }
 
@@ -89,7 +96,7 @@ public class ControlCenter.Bluetooth : Object {
     public void toggle () {
         var on = !powered;
         if (settings != null) {
-            settings.set_boolean ("bluetooth-enabled", on);
+            settings.set_boolean (switch_key, on);
         }
         foreach (var adapter in proxies (ADAPTER_IFACE)) {
             call.begin (adapter, "org.freedesktop.DBus.Properties.Set",

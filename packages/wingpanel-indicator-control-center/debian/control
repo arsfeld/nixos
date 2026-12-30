@@ -30,7 +30,6 @@ Recommends: bluez,
             io.elementary.notifications,
             network-manager,
             power-profiles-daemon,
-            wingpanel-indicator-bluetooth,
             wingpanel-quick-settings
 Description: Control Center for Pantheon's top bar
  One Wingpanel popover for the switches and sliders of a Pantheon desktop:
