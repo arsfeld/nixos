@@ -28,7 +28,8 @@ export PREVIEW_DBUS_CONFIG=/usr/share/dbus-1/session.conf PREVIEW_OPEN=sensors,a
 for style in light dark; do
   if [ "$style" = dark ]; then export PREVIEW_DARK=1; fi
   tests/preview.sh "dist/$style.png" | tee /tmp/preview.log
-  if grep -E 'CRITICAL|WARNING|ERROR' /tmp/preview.log; then exit 1; fi
+  # Upstream's own message: the settings daemon is not installed here.
+  if grep -E 'CRITICAL|WARNING|ERROR' /tmp/preview.log | grep -v 'settings-daemon schema not found'; then exit 1; fi
   # A popover that never opened leaves one flat colour.
   [ "$(identify -format %k "dist/$style.png")" -gt 100 ]
 done
