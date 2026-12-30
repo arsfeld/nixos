@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Stats
+GenericName=System Monitor
+Comment=Watch the processor, memory and network, here and in the top bar
+Exec=io.github.arsfeld.stats
+Icon=io.github.arsfeld.stats
+Categories=System;Monitor;
+Keywords=CPU;RAM;Memory;Network;Usage;Monitor;Performance;
+StartupNotify=true

@@ -154,6 +154,20 @@ power-preview out *env:
     exec nix develop --impure --expr "import $tests/_preview.nix {pkgs = {{ PYTHON_EXPR }};}" \
         -c env "$@" bash "$tests/preview.sh" "$out"
 
+# Draw Stats (packages/pantheon-stats) into OUT on a made-up computer: the top
+# bar with the popover of MODULE open (WHAT = panel), or the app on its page
+# (WHAT = app). ENV as in its tests/preview.sh, such as PREVIEW_DARK=1.
+[no-cd]
+[positional-arguments]
+stats-preview out what module *env:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tests='{{ justfile_directory() }}/packages/pantheon-stats/tests'
+    out=$(realpath "$1") what=$2 module=$3
+    shift 3
+    exec nix develop --impure --expr "import $tests/preview.nix {pkgs = {{ PAPER_EXPR }};}" \
+        -c env "$@" bash "$tests/preview.sh" "$out" "$what" "$module"
+
 # The pantheon-paper Gala plugin (github.com/arsfeld/pantheon-paper) is tested
 # in a private, headless Gala with its own session bus and in-memory
 # GSettings, so nothing touches the live session (a plugin cannot be swapped

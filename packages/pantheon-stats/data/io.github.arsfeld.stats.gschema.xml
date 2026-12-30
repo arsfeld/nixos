@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="io.github.arsfeld.stats" path="/io/github/arsfeld/stats/">
+    <key name="colours" type="b">
+      <default>false</default>
+      <summary>Colours in the top bar</summary>
+    </key>
+    <key name="slower-on-battery" type="b">
+      <default>true</default>
+      <summary>Read every 10 seconds at most while on battery</summary>
+    </key>
+  </schema>
+
+  <schema id="io.github.arsfeld.stats.module">
+    <key name="enabled" type="b">
+      <default>true</default>
+      <summary>In the top bar</summary>
+    </key>
+    <key name="widgets" type="as">
+      <default>['icon']</default>
+      <summary>What stands for it there, in order</summary>
+    </key>
+    <key name="interval" type="u">
+      <range min="1" max="60"/>
+      <default>3</default>
+      <summary>Seconds between readings</summary>
+    </key>
+    <key name="sections" type="as">
+      <default>[]</default>
+      <summary>What the popover shows</summary>
+    </key>
+  </schema>
+
+  <schema id="io.github.arsfeld.stats.processor" extends="io.github.arsfeld.stats.module" path="/io/github/arsfeld/stats/processor/">
+    <override name="widgets">['label', 'history']</override>
+    <override name="sections">['history', 'parts', 'details', 'apps']</override>
+  </schema>
+
+  <schema id="io.github.arsfeld.stats.memory" extends="io.github.arsfeld.stats.module" path="/io/github/arsfeld/stats/memory/">
+    <override name="widgets">['label']</override>
+    <override name="sections">['history', 'details', 'apps']</override>
+  </schema>
+
+  <schema id="io.github.arsfeld.stats.network" extends="io.github.arsfeld.stats.module" path="/io/github/arsfeld/stats/network/">
+    <override name="widgets">['speed']</override>
+    <override name="sections">['history', 'details']</override>
+  </schema>
+</schemalist>

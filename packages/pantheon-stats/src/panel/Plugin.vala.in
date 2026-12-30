@@ -1,0 +1,3 @@
+public Wingpanel.Indicator? get_indicator (Module module, Wingpanel.IndicatorManager.ServerType server_type) {
+    return Stats.make_indicator ("@MODULE@", server_type);
+}
