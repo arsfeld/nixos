@@ -39,7 +39,10 @@ public class ControlCenter.Indicator : Wingpanel.Indicator {
 
     public override Gtk.Widget get_display_widget () {
         if (icon == null) {
-            icon = new Gtk.Image.from_icon_name ("control-center-symbolic", Gtk.IconSize.LARGE_TOOLBAR) {
+            icon = new Gtk.Image () {
+                // Quick Settings' own icon, at its size.
+                icon_name = "control-center-symbolic",
+                pixel_size = 24,
                 tooltip_text = "Control Center"
             };
             // The services take a moment to answer: ask before the first click, once the panel is up.

@@ -14,7 +14,7 @@ Wired in by `modules/desktop/pantheon-control-center.nix` on every Pantheon host
   names, and that unused one is rightmost. `open-indicator` takes `<'session'>`.
 - **It replaces elementary's Quick Settings by hiding its icon** (`hide_stock`), at run time, so the
   `.deb` does it too. That plugin must stay installed: it owns the log-out and shut-down dialogs.
-- `src/icons` other than `control-center`, `-night` and `-awake` are elementary's (GPL-3), from
+- `src/icons` other than `control-center-night` and `-awake` are elementary's (GPL-3), from
   its own indicators, which bundle them, so no icon theme has them.
 
 ## Looking at it
