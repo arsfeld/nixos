@@ -17,6 +17,7 @@ in {
       features.pantheon-globalmenu
       features.pantheon-greeter
       features.pantheon-gala
+      features.pantheon-power
       features.pantheon-paper
       features.pantheon-terminal
       features.pantheon-wallpapers

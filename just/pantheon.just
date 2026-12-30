@@ -140,6 +140,20 @@ control-center-preview out page="" *env:
     exec nix develop --impure --expr "import $tests/preview.nix {pkgs = {{ PYTHON_EXPR }};}" \
         -c env "$@" bash "$tests/preview.sh" "$out" "$page"
 
+# Draw the battery icon's popover with its power statistics to OUT (PNG), with a
+# made-up laptop behind it, touching no session. VAR=value: see preview.sh in
+# modules/desktop/pantheon-power/tests.
+[no-cd]
+[positional-arguments]
+power-preview out *env:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tests='{{ justfile_directory() }}/modules/desktop/pantheon-power/tests'
+    out=$(realpath "$1")
+    shift
+    exec nix develop --impure --expr "import $tests/_preview.nix {pkgs = {{ PYTHON_EXPR }};}" \
+        -c env "$@" bash "$tests/preview.sh" "$out"
+
 # The pantheon-paper Gala plugin (github.com/arsfeld/pantheon-paper) is tested
 # in a private, headless Gala with its own session bus and in-memory
 # GSettings, so nothing touches the live session (a plugin cannot be swapped
