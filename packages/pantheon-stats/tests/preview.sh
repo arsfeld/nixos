@@ -39,7 +39,7 @@ if [ "$what" = panel ]; then
     export GTK_THEME=io.elementary.stylesheet.blueberry${PREVIEW_DARK:+:dark}
     valac -o "$work/preview" -d "$work" --pkg gtk+-3.0 --pkg gmodule-2.0 --pkg wingpanel "$tests/preview.vala" >"$work/build.log" 2>&1 \
         || { cat "$work/build.log" >&2; exit 1; }
-    size=420x560 command=("$work/preview" "$PREVIEW_PLUGINS" "$module")
+    size=${PREVIEW_SIZE:-420x560} command=("$work/preview" "$PREVIEW_PLUGINS" "$module")
 else
     # The GTK 4 half of elementary's theme is picked by its Granite.
     export ADW_DEBUG_COLOR_SCHEME=default GTK_THEME=io.elementary.stylesheet.blueberry${PREVIEW_DARK:+:dark}

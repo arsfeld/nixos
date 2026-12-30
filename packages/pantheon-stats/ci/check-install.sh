@@ -38,8 +38,8 @@ done
 for what in panel app; do
   for module in $modules; do
     cat "/tmp/$what-$module.log"
-    # Granite asks for the portal, which is not running here.
-    if grep -E 'CRITICAL|WARNING|ERROR' "/tmp/$what-$module.log" | grep -v 'portal.Desktop\|interface-color-scheme'; then exit 1; fi
+    # Granite asks the accounts service and the portal, which are not running here.
+    if grep -E 'CRITICAL|WARNING|ERROR' "/tmp/$what-$module.log" | grep -v ' Settings.vala:\|interface-color-scheme'; then exit 1; fi
     # A window that never opened leaves one flat colour.
     [ "$(identify -format %k "dist/$what-$module.png")" -gt 100 ]
   done
