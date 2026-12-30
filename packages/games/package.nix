@@ -5,25 +5,29 @@
 #                    update one, replace its files.
 #   web/            the homepage and the installable app; sync.js, which the server puts in
 #                    every game's page; games.js, what is known about each game
+#   test_tidebloom.mjs  Tidebloom's time and save-joining rules: it earns while closed and may be
+#                    open twice, so a save must never lose hours or be paid for them twice
 #   server.py        serves both and stores saves
 #
 # To add a game: its files in library/, an entry in web/games.js, a panel in web/index.html
-# and art in web/art/. It works if it keeps its progress under one localStorage key.
+# and art in web/art/. It works if it keeps its progress under one localStorage key. A game that
+# earns by the clock should also set `live` there and handle `sync:newer` (see web/sync.js).
 #
 # Try it: python3 server.py --web web --library library --saves /tmp/saves --dev-user me
 {
   lib,
   python3,
+  nodejs,
   runCommand,
   makeWrapper,
 }: let
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [./server.py ./test_server.py ./web ./library];
+    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_tidebloom.mjs ./web ./library];
   };
 in
   runCommand "games" {
-    nativeBuildInputs = [makeWrapper python3];
+    nativeBuildInputs = [makeWrapper nodejs python3];
     meta = {
       description = "Homepage, games and save server for games.arsfeld.one";
       mainProgram = "games";
@@ -31,6 +35,7 @@ in
   } ''
     cd ${src}
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_server
+    node --test test_tidebloom.mjs
 
     mkdir -p $out/share/games
     cp -r server.py web library $out/share/games/

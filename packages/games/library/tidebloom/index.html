@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tidebloom</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b5c55">
+<link rel="preload" href="fonts/kavoon.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-water="jade">
+<canvas id="view" tabindex="0" aria-label="Your reef. Press Space to stir the water, arrow keys to look around."></canvas>
+<div id="pops" aria-hidden="true"></div>
+<button id="guest" hidden><i></i><span></span></button>
+
+<header id="hud" hidden>
+  <button id="bHome" class="rnd" aria-label="Title screen"><svg viewBox="0 0 24 24"><path d="M14.5 5l-7 7 7 7"/></svg></button>
+  <div class="purse"><b id="have">0</b><span id="rate"></span><div id="buff" hidden><b></b><i></i></div></div>
+  <button id="bMoon" aria-label="Full moon"><svg viewBox="0 0 48 48" aria-hidden="true"><circle class="dark" cx="24" cy="24" r="19"/><path class="lit" d=""/><g class="seas"><circle cx="18" cy="18" r="3.6"/><circle cx="29" cy="26" r="5"/><circle cx="19" cy="31" r="2.4"/></g></svg><span></span></button>
+</header>
+
+<div id="card" aria-live="polite"></div>
+<div id="hint" role="status"></div>
+
+<section id="panel" hidden aria-label="Your reef">
+  <button id="grip" aria-label="Hide the list" aria-expanded="true"><i></i></button>
+  <nav id="tabs" role="tablist"></nav>
+  <div id="lots" role="radiogroup" aria-label="How many to plant at once"></div>
+  <div id="list" role="tabpanel"></div>
+</section>
+
+<section id="title">
+  <div class="mark"><h1>Tidebloom</h1><p>A reef that grows while you’re away</p></div>
+  <div class="start"><div id="back" hidden></div><button id="bGo" class="big" disabled>Filling the sea…</button><button id="bSet" class="txt">Settings</button></div>
+</section>
+
+<div id="veil" hidden><div id="sheet" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status"></div>
+<div id="dusk"></div>
+<div id="fail" hidden><p>Tidebloom needs WebGL 2 to draw its reef, and this browser does not offer it. Any current version of Safari, Chrome, Edge or Firefox will do.</p></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

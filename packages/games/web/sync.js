@@ -23,6 +23,8 @@
   // the server lacks. Kept in memory as well as storage: another tab may overwrite storage.
   let rev = meta?.rev || 0, dirty = mine !== null && (!meta || meta.dirty);
   let theirs = null; // A save merged in while the game was running, which the game cannot see.
+  // A game that can take a newer save as it runs handles `sync:newer` with preventDefault().
+  const taken = () => !dispatchEvent(new Event('sync:newer', { cancelable: true }));
   const note = () => put(META, JSON.stringify({ user: cloud.user, rev, dirty }));
 
   // An offline page from the cache carries an old save, so only a newer revision counts.
@@ -53,7 +55,7 @@
       } else if (r.status === 409) {
         const now = await r.json();
         rev = now.rev;
-        if (now.data !== null) { theirs = now.data; put(key, mine = mergeSaves(cloud.game, mine, theirs)); dirty = mine !== now.data; }
+        if (now.data !== null) { theirs = now.data; const was = mine; put(key, mine = mergeSaves(cloud.game, mine, theirs)); dirty = mine !== now.data; if (mine === was || taken()) theirs = null; }
         wait = 1;
       } else {
         if (r.type === 'opaqueredirect' || r.status === 401 || r.status === 403) signedOut(true);
@@ -82,12 +84,17 @@
       const r = await fetch('/api/saves', { redirect: 'manual' });
       if (!r.ok) return;
       const { user, saves } = await r.json();
-      if (!dirty && (user !== cloud.user || saves[cloud.game].rev > rev)) location.reload();
+      const now = saves[cloud.game];
+      if (dirty || (user === cloud.user && now.rev <= rev)) return;
+      if (user === cloud.user && now.data !== null) { put(key, mine = now.data); rev = now.rev; note(); if (taken()) return; }
+      location.reload();
     } catch {}
   }
   document.addEventListener('visibilitychange', () => (document.hidden ? send() : look()));
   addEventListener('pagehide', send);
   addEventListener('online', send);
+  // A game that earns by the clock may be open on two screens: `live` ones keep looking.
+  if (GAMES[cloud.game].live) setInterval(() => document.hidden || look(), 20000);
   if (dirty) later(500);
 
   // The login expired. Progress is safe in this browser; reloading goes through the login page.

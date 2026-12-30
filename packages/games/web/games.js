@@ -40,6 +40,22 @@
       progress: (s) => count(s.done) && [`${count(s.done)} of 40 boards`, count(s.done) / 40],
       home: 'body:has(#title:not([hidden]))',
     },
+    tidebloom: {
+      key: 'tidebloom.v1',
+      live: true,
+      // Both saves have been paid for the same hours, so adding them up would pay twice. One
+      // reef wins whole: the later reset, then the most spawnings, then whichever will have
+      // gathered more an hour from now, so that something just planted counts. What only ever grows (the guide, plankton ever
+      // gathered, and so the pearls due for it) is taken from both.
+      merge: (a, b) => {
+        const t = max(a.t, b.t) + 36e5, by = (s) => [s.wiped || 0, s.spawns || 0, (s.all || 0) + ((s.rate || 0) * (t - (s.t || 0))) / 1000, s.t || 0];
+        const [x, y] = [by(a), by(b)], i = x.findIndex((v, n) => v !== y[n]), won = i >= 0 && y[i] > x[i] ? b : a;
+        if (x[0] !== y[0]) return { ...won, opts: a.opts };
+        return { ...won, opts: a.opts, all: max(a.all, b.all), guide: { ...a.guide, ...b.guide }, seen: { ...a.seen, ...b.seen } };
+      },
+      progress: (s) => count(s.guide) && [`${count(s.guide)} of 34 species`, count(s.guide) / 34],
+      home: 'body:has(#title:not([hidden]))',
+    },
   };
 
   // Both sides are save strings. An unreadable one loses to the other.

@@ -876,7 +876,7 @@ and disks, system load, every service, activity, backups and jobs. Rust and Svel
 ### Games (galactica)
 
 `https://games.arsfeld.one` is an installable homepage for browser games made as Claude
-artifacts (Rillwork, Huefall, Wishfall), behind Authelia. Package `packages/games`, module
+artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef), behind Authelia. Package `packages/games`, module
 `modules/hosts/galactica/services/games.nix`. Games are copied in unchanged under `library/`;
 `web/sync.js`, injected into each page, mirrors the game's one localStorage key to
 `/var/lib/games/<login>/<game>.json`, so progress follows the login across browsers. Writes

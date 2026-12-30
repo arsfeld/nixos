@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Games",
   "short_name": "Games",
-  "description": "Rillwork, Huefall and Wishfall",
+  "description": "Rillwork, Huefall, Wishfall and Tidebloom",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -16,6 +16,7 @@
   "shortcuts": [
     {"name": "Rillwork", "url": "/rillwork/"},
     {"name": "Huefall", "url": "/huefall/"},
-    {"name": "Wishfall", "url": "/wishfall/"}
+    {"name": "Wishfall", "url": "/wishfall/"},
+    {"name": "Tidebloom", "url": "/tidebloom/"}
   ]
 }
