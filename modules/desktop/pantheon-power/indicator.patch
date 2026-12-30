@@ -10,9 +10,9 @@ diff -ru a/data/io.elementary.desktop.wingpanel.power.gschema.xml b/data/io.elem
 +			<summary>Show the battery's power in the panel.</summary>
 +			<description>The watts going out of the battery, or into it while it charges.</description>
 +		</key>
-+		<key type="as" name="expanded-sections">
-+			<default>['sensors']</default>
-+			<summary>The open sections of the popover.</summary>
++		<key type="as" name="folded-sections">
++			<default>['battery']</default>
++			<summary>The folded sections of the popover.</summary>
 +			<description>Any of sensors, apps and battery.</description>
 +		</key>
  	</schema>

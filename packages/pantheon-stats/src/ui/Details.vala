@@ -80,7 +80,7 @@ public class Stats.Details : Gtk.Box {
         history.no_show_all = cores_section.no_show_all = details_section.no_show_all = apps.no_show_all = true;
 #endif
         choose_sections ();
-        show_apps (new GenericArray<App> ());
+        show_apps (null);
 
         // The app has these at the top of the page.
         if (!everything) {
@@ -163,7 +163,8 @@ public class Stats.Details : Gtk.Box {
     }
 
     /* Always as many rows, or the popover would change height every other second. */
-    private void show_apps (GenericArray<App> found) {
+    private void show_apps (GenericArray<App>? measured) {
+        var found = measured ?? new GenericArray<App> ();
         if (app_names == null) {
             app_names = load_app_names ();
         }
@@ -171,6 +172,9 @@ public class Stats.Details : Gtk.Box {
         for (var i = 0; i < APPS; i++) {
             labels += i < found.length ? app_names[found[i].key] ?? found[i].key : " ";
             values += i < found.length ? monitor.module.describe_app (found[i]) : " ";
+        }
+        if (measured == null) {
+            labels[0] = "Measuring…";
         }
         app_rows.show_rows (labels, values);
     }

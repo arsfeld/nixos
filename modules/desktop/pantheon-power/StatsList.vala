@@ -57,14 +57,12 @@ public class Power.Widgets.StatsList : Gtk.Box {
         add (apps);
         add (condition);
         // Its rows are there from the start, so the popover does not grow when they fill.
-        string[] none = {};
-        for (var i = 0; i < APPS; i++) {
-            none += " ";
-        }
-        apps.show_rows (none, none);
+        show_measuring ();
+        apps.unfolded.connect (() => sample.begin ());
 
         map.connect (() => {
             processes.forget ();
+            show_measuring ();
             sample.begin ();
             load_history.begin ();
             sample_timer = Timeout.add_seconds (INTERVAL, () => {
@@ -110,7 +108,25 @@ public class Power.Widgets.StatsList : Gtk.Box {
         show_snapshot (snapshot);
         if (busiest != null) {
             show_apps (busiest);
+        } else if (want_apps && sample_timer != 0) {
+            // The first look has nothing to compare with: have another soon.
+            Timeout.add (500, () => {
+                if (sample_timer != 0) {
+                    sample.begin ();
+                }
+                return Source.REMOVE;
+            });
         }
+    }
+
+    /* As many rows as there will be, so that the popover keeps its height. */
+    private void show_measuring () {
+        string[] labels = {"Measuring…"}, values = {" "};
+        for (var i = 1; i < APPS; i++) {
+            labels += " ";
+            values += " ";
+        }
+        apps.show_rows (labels, values);
     }
 
     /* By program and by desktop file ID, for the names people know. */
@@ -210,9 +226,11 @@ public class Power.Widgets.StatsList : Gtk.Box {
     }
 }
 
-/* A title that folds its rows away. Which ones are open is remembered. */
+/* A title that folds its rows away. Which ones are folded is remembered. */
 private class Power.Widgets.RowSection : Gtk.Box {
-    private const string KEY = "expanded-sections";
+    private const string KEY = "folded-sections";
+
+    public signal void unfolded ();
 
     public string id { get; construct; }
     public string title { get; construct; }
@@ -260,7 +278,7 @@ private class Power.Widgets.RowSection : Gtk.Box {
         };
         revealer = new Gtk.Revealer () {
             child = grid,
-            reveal_child = id in settings.get_strv (KEY)
+            reveal_child = !(id in settings.get_strv (KEY))
         };
         add (button);
         add (revealer);
@@ -272,16 +290,19 @@ private class Power.Widgets.RowSection : Gtk.Box {
         button.clicked.connect (() => {
             revealer.reveal_child = !revealer.reveal_child;
             update_arrow ();
-            string[] open = {};
+            string[] folded = {};
             foreach (unowned string other in settings.get_strv (KEY)) {
                 if (other != id) {
-                    open += other;
+                    folded += other;
                 }
             }
-            if (revealer.reveal_child) {
-                open += id;
+            if (!revealer.reveal_child) {
+                folded += id;
             }
-            settings.set_strv (KEY, open);
+            settings.set_strv (KEY, folded);
+            if (revealer.reveal_child) {
+                unfolded ();
+            }
         });
     }
 

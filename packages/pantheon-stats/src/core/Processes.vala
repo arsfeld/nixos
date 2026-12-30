@@ -19,6 +19,8 @@ namespace Stats {
         private class Process : Object {
             public int parent;
             public string name;
+            /* Once asked for: see name_of (). */
+            public string? full_name = null;
             public uint64 ticks;
         }
 
@@ -147,7 +149,7 @@ namespace Stats {
         }
 
         /* The ancestor that stands for the app; -1 for the kernel's own threads. */
-        private static int root_of (HashTable<int, Process> processes, int pid) {
+        private int root_of (HashTable<int, Process> processes, int pid) {
             var root = pid;
             // The limit is for a parent that changed while /proc was being read.
             for (var i = 0; i < 100; i++) {
@@ -155,7 +157,7 @@ namespace Stats {
                 if (root == 2 || parent == 2) {
                     return -1;
                 }
-                if (parent <= 1 || processes[parent] == null || starts_apps (processes[parent].name)) {
+                if (parent <= 1 || processes[parent] == null || starts_apps (name_of (processes[parent], parent))) {
                     return root;
                 }
                 root = parent;
@@ -164,8 +166,7 @@ namespace Stats {
         }
 
         private static bool starts_apps (string name) {
-            return name == "systemd" || name.has_prefix ("gnome-session") || name == "gala" || name.has_prefix (".gala")
-                || name.has_prefix ("io.elementary.d");
+            return name == "systemd" || name.has_prefix ("gnome-session") || name == "gala" || name == "io.elementary.dock";
         }
 
         private static bool runs_scripts (string name) {
@@ -196,6 +197,35 @@ namespace Stats {
             return found;
         }
 
+        /*
+         * The kernel cuts names at 15 characters; the command line has the rest.
+         * Nix runs `app` as `.app-wrapped`, cut as well, so that all of elementary's
+         * apps are `.io.elementary.`, but leaves the command line as it was.
+         */
+        private string name_of (Process process, int pid) {
+            if (process.full_name != null) {
+                return process.full_name;
+            }
+            var name = process.name;
+            var command = arguments (Path.build_filename (proc, pid.to_string (), "cmdline"));
+            if (command.length > 0) {
+                // Some write what they are doing there: "avahi-daemon: running [host]".
+                var program = Path.get_basename (command[0].split (": ")[0]);
+                if (program.has_prefix (name) || name.has_prefix (".") && program.has_prefix (name.substring (1).split ("-w")[0])) {
+                    name = program;
+                }
+            }
+            if (name.has_prefix (".")) {
+                name = name.substring (1);
+                var wrapped = name.last_index_of ("-w");
+                if (wrapped > 0) {
+                    name = name.substring (0, wrapped);
+                }
+            }
+            process.full_name = name;
+            return name;
+        }
+
         private string key_of (Process process, int pid) {
             var dir = Path.build_filename (proc, pid.to_string ());
             if (process.name == "bwrap") {
@@ -207,26 +237,11 @@ namespace Stats {
                     return cgroup.substring (start + 12, end - start - 12);
                 }
             }
-            // The kernel cuts names at 15 characters; the command line has the rest.
-            var name = process.name;
+            var name = name_of (process, pid);
             var command = arguments (dir + "/cmdline");
-            if (command.length > 0) {
-                var program = Path.get_basename (command[0]);
-                if (program.has_prefix (name)) {
-                    name = program;
-                }
-            }
             // A script is known by its own name, not by what runs it.
             if (command.length > 1 && runs_scripts (name) && command[1] != "" && !command[1].has_prefix ("-")) {
                 name = Path.get_basename (command[1]);
-            }
-            // Nix runs `app` as `.app-wrapped`.
-            if (name.has_prefix (".")) {
-                name = name.substring (1);
-                var wrapped = name.last_index_of ("-wrap");
-                if (wrapped > 0) {
-                    name = name.substring (0, wrapped);
-                }
             }
             return name;
         }

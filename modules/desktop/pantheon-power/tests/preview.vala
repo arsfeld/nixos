@@ -10,7 +10,13 @@ int main (string[] args) {
     settings.set_boolean ("show-power", true);
     var open = Environment.get_variable ("PREVIEW_OPEN");
     if (open != null) {
-        settings.set_strv ("expanded-sections", open.split (","));
+        string[] folded = {};
+        foreach (unowned var id in new string[] {"sensors", "apps", "battery"}) {
+            if (!(id in open.split (","))) {
+                folded += id;
+            }
+        }
+        settings.set_strv ("folded-sections", folded);
     }
     var module = Module.open (args[1], ModuleFlags.LAZY);
     if (module == null) {

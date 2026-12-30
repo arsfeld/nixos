@@ -185,6 +185,17 @@ void main (string[] args) {
         arguments (1201, "/usr/bin/io.elementary.wingpanel|");
         process (1300, "python3.13", 900, 0);
         arguments (1300, "/usr/bin/python3.13|/usr/bin/meld|--diff|");
+        // As Nix wraps them.
+        process (1400, ".gala-wrapped", 900, 0);
+        arguments (1400, "/nix/store/x/bin/gala|");
+        process (1401, ".io.elementary.", 1400, 0);
+        arguments (1401, "/nix/store/x/bin/io.elementary.dock|");
+        process (1402, ".io.elementary.", 1401, 0);
+        arguments (1402, "/nix/store/x/bin/io.elementary.appcenter|-s|");
+        process (1403, ".tailscaled-wra", 1, 0);
+        arguments (1403, "/nix/store/x/bin/tailscaled|");
+        process (1404, "avahi-daemon", 1, 0);
+        arguments (1404, "avahi-daemon: running [host.local]|");
         var processes = new Processes (root + "/proc");
 
         var largest = processes.largest ();
@@ -204,8 +215,11 @@ void main (string[] args) {
         process (1101, "gnome-maps", 1100, 90);
         process (1201, "io.elementary.w", 1200, 20);
         process (1300, "python3.13", 900, 5);
+        process (1402, ".io.elementary.", 1401, 4);
+        process (1403, ".tailscaled-wra", 1, 3);
+        process (1404, "avahi-daemon", 1, 2);
         var busiest = processes.busiest ();
-        assert (busiest.length == 4);
+        assert (busiest.length == 7);
         assert (busiest[0].key == "zen");
         near (busiest[0].amount, 20);
         assert (busiest[1].key == "org.gnome.Maps");
@@ -213,6 +227,7 @@ void main (string[] args) {
         assert (busiest[2].key == "io.elementary.wingpanel");
         near (busiest[2].amount, 1);
         assert (busiest[3].key == "meld");
+        assert (busiest[4].key == "io.elementary.appcenter" && busiest[5].key == "tailscaled" && busiest[6].key == "avahi-daemon");
         processes.forget ();
         assert (processes.busiest () == null);
         assert (new Processes ("/nonexistent").busiest () == null);

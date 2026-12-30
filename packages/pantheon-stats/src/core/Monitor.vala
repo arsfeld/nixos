@@ -8,6 +8,8 @@ public class Stats.Monitor : Object {
     /* Seconds between readings while a popover or the app is open. */
     private const uint DETAIL_INTERVAL = 2;
     private const uint BATTERY_INTERVAL = 10;
+    /* Milliseconds from the first look at the apps, with nothing to compare with, to the second. */
+    private const uint SECOND_LOOK = 500;
 
     public Module module { get; construct; }
     public GLib.Settings settings { get; construct; }
@@ -25,6 +27,7 @@ public class Stats.Monitor : Object {
     private uint timer = 0;
     private uint timer_interval = 0;
     private bool reading = false;
+    private bool read_again = false;
 
     public Monitor (Module module) {
         Object (
@@ -109,7 +112,9 @@ public class Stats.Monitor : Object {
     }
 
     private void tick () {
-        if (!reading) {
+        if (reading) {
+            read_again = viewers > 0;
+        } else {
             read.begin ();
         }
     }
@@ -141,6 +146,18 @@ public class Stats.Monitor : Object {
         }
         last = sample;
         updated ();
+        if (read_again) {
+            // A popover opened during this reading, which was without details.
+            read_again = false;
+            tick ();
+        } else if (detail && sample.apps == null && "apps" in module.sections) {
+            Timeout.add (SECOND_LOOK, () => {
+                if (viewers > 0) {
+                    tick ();
+                }
+                return GLib.Source.REMOVE;
+            });
+        }
     }
 
     private static double[] push (double[] history, double value) {
