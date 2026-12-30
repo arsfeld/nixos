@@ -1,4 +1,4 @@
-# Vicinae: a Raycast/Spotlight-style launcher, a centred search bar on Super+Space.
+# Vicinae: a Raycast/Spotlight-style launcher, a centred search bar on Super+Shift+Space.
 #
 # Gala has no wlr-layer-shell, so Vicinae draws as an ordinary undecorated
 # window, which Gala centres; layer_shell is turned off so it does not try.
@@ -12,8 +12,9 @@
 # Writing elementary's list directly means this module owns it, so shortcuts
 # added in System Settings are replaced at the next activation; add them here.
 #
-# Super+Space is Gala's input-source switch. raider has a single layout
-# (us+alt-intl), so the launcher takes the key.
+# Super+Space belongs to Pantheon Search (modules/desktop/pantheon-search.nix);
+# Vicinae is one Shift away. Both are Gala's input-source switches, which
+# raider, with a single layout (us+alt-intl), does without.
 #
 # These go through home-manager, not the system dconf database, because the
 # user database already holds values for them, which shadow system defaults.
@@ -22,6 +23,7 @@
 #
 # No clipboard history: Gala offers no data-control protocol, so Vicinae runs
 # its "dummy" clipboard server and the default clipboard favourite is dropped.
+# Pantheon Search has one, on Super+V.
 {
   configurations.nixos.raider.module = {
     config,
@@ -60,7 +62,7 @@
 
       dconf.settings = lib.mkIf pantheon {
         # Gala grabs the input-source switch from its own schema, not from
-        # org.gnome.desktop.wm.keybindings; while it holds Super+Space the
+        # org.gnome.desktop.wm.keybindings; while it holds the key the
         # launcher's grab fails ("Failed to grab accelerator").
         "io/elementary/desktop/wm/keybindings" = {
           switch-input-source = gvariant.mkEmptyArray gvariant.type.string;
@@ -72,7 +74,7 @@
             (gvariant.mkInt32 1)
             "${lib.getExe' vicinae "vicinae"} toggle"
             (gvariant.mkEmptyArray (gvariant.type.dictionaryEntryOf [gvariant.type.string gvariant.type.variant]))
-            ["<Super>space"]
+            ["<Super><Shift>space"]
           ])
         ];
       };

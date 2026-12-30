@@ -1,0 +1,1 @@
+option('qalc', type: 'string', value: 'qalc', description: 'The qalc program, for sums and conversions')

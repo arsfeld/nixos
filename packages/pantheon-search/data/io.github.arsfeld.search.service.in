@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=io.github.arsfeld.search
+Exec=@libexecdir@/io.github.arsfeld.search
+SystemdService=pantheon-search.service

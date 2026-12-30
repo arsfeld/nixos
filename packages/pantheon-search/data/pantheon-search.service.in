@@ -1,0 +1,18 @@
+[Unit]
+Description=Pantheon Search: launcher and clipboard history
+PartOf=graphical-session.target
+After=graphical-session.target
+# The login screen has a graphical session too, and no use for this.
+ConditionUser=!@system
+
+[Service]
+Type=dbus
+BusName=io.github.arsfeld.search
+ExecStart=@libexecdir@/io.github.arsfeld.search
+Restart=on-failure
+RestartSec=2
+# Started apps move to scopes of their own, but not in an instant: never take one down with this.
+KillMode=process
+
+[Install]
+WantedBy=graphical-session.target

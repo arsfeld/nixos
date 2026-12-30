@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema id="io.github.arsfeld.search" path="/io/github/arsfeld/search/">
+    <key name="clipboard-history" type="b">
+      <default>true</default>
+      <summary>Remember what is copied</summary>
+      <description>Turning this off also forgets the history.</description>
+    </key>
+    <key name="clipboard-retention" type="i">
+      <range min="60" max="2592000"/>
+      <default>28800</default>
+      <summary>Seconds to keep what was copied</summary>
+      <description>The history is held in memory, so logging out clears it whatever this says.</description>
+    </key>
+    <key name="clipboard-ignored-apps" type="as">
+      <default>['keepassxc', '1password', 'bitwarden', 'seahorse', 'proton.pass']</default>
+      <summary>Apps whose copies are not kept</summary>
+      <description>Matched against any part of the desktop id of the focused app. Password managers that mark what they copy as secret are left out without being listed here.</description>
+    </key>
+    <key name="clipboard-shortcut" type="as">
+      <default><![CDATA[['<Super>v']]]></default>
+      <summary>Shortcut that opens the clipboard history</summary>
+    </key>
+    <key name="paste-on-select" type="b">
+      <default>true</default>
+      <summary>Paste a chosen history entry into the window in front</summary>
+      <description>Otherwise it is only put on the clipboard.</description>
+    </key>
+    <key name="web-search" type="s">
+      <default>'https://duckduckgo.com/?q=%s'</default>
+      <summary>Address for searching the web</summary>
+      <description>%s is what was typed. Without it, web search is not offered.</description>
+    </key>
+  </schema>
+</schemalist>
