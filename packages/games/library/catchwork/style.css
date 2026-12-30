@@ -28,9 +28,9 @@ button:active .rnd,.rnd:active{transform:scale(.9)}
 #marks .pale svg{filter:drop-shadow(0 1px .5px #fff8)}
 #marks .x svg{opacity:.95;scale:1}#marks .a svg{opacity:.62;scale:.58}
 .won #marks svg{opacity:0!important}
-.telling #marks>i::before{content:"";position:absolute;inset:0;background:#1c0f0a8c}
-.telling #marks>i.why::before{background:none;box-shadow:inset 0 0 0 2.5px #fff3dc;animation:in .3s}
-.telling #marks>i.act::before{background:none;box-shadow:inset 0 0 0 3.5px #ffd257,0 0 14px #ffd25799;animation:act 1.1s infinite alternate ease-in-out}
+#board.telling #marks>i::before{content:"";position:absolute;inset:0;background:#1c0f0a8c}
+#board.telling #marks>i.why::before{background:none;box-shadow:inset 0 0 0 2.5px #fff3dc;animation:in .3s}
+#board.telling #marks>i.act::before{background:none;box-shadow:inset 0 0 0 3.5px #ffd257,0 0 14px #ffd25799;animation:act 1.1s infinite alternate ease-in-out}
 @keyframes act{to{box-shadow:inset 0 0 0 5.5px #ffd257,0 0 26px #ffd257}}
 #marks>i.see::after{content:"";position:absolute;inset:34%;border-radius:50%;background:#fff6df;box-shadow:0 1px 4px #2a120a80;animation:see 1.5s both}
 @keyframes see{0%{opacity:0;scale:.2}25%,70%{opacity:.95;scale:1}100%{opacity:0;scale:.6}}
@@ -63,7 +63,7 @@ button:active .rnd,.rnd:active{transform:scale(.9)}
 #home h1{position:absolute;left:50%;top:calc(var(--st) + max(56px,6.5vh));translate:-50% 0;width:min(94vw,560px)}
 #home h1 img{width:100%;height:auto;display:block}
 #home nav{position:absolute;left:50%;bottom:calc(var(--sb) + 22px);translate:-50% 0;width:min(calc(100% - 32px),420px);display:grid;grid-template-columns:1fr 1fr;gap:11px}
-#bSet{position:absolute;right:14px;top:calc(var(--st) + 12px)}
+#bSet,#bHow{position:absolute;right:14px;top:calc(var(--st) + 12px)}#bHow{right:68px}
 .big,.go{min-height:62px;border-radius:22px;padding:8px 20px 10px;background:var(--red);color:#fff8ea;box-shadow:inset 0 3px 0 #ffffff38,inset 0 -5px 0 #00000026,0 10px 22px -8px #1b0f0ab0;position:relative;transition:transform .16s cubic-bezier(.3,1.7,.5,1)}
 .big::after,.go::after,.tag::after{content:"";position:absolute;inset:5px;border:2px dashed #fff4df9c;border-radius:17px;pointer-events:none}
 .big{grid-column:1/-1}.big b{display:block;font-size:25px}.big span{display:block;font-weight:600;font-size:15px;line-height:1.2}
@@ -76,6 +76,14 @@ button:active .rnd,.rnd:active{transform:scale(.9)}
 /* play */
 #game header{position:absolute;left:0;right:0;top:calc(var(--st) + 10px);padding:0 14px;display:grid;grid-template-columns:46px 1fr 46px;gap:10px;align-items:center;text-align:center}
 .ttl h2{font-size:clamp(20px,5.6vw,27px)}.ttl p{font-size:14px;font-weight:600;line-height:1.25;margin-top:2px}
+#rule{grid-column:1/-1;justify-self:center;display:flex;align-items:center;gap:9px;background:var(--cloth);color:var(--ink);border-radius:15px;padding:6px 12px 6px 7px;font-size:14px;font-weight:600;line-height:1.22;text-align:left;box-shadow:0 5px 12px -5px #1b0f0a80;text-shadow:none!important}
+#rule b{flex:none;background:var(--ink);color:#fff6e6;border-radius:10px;padding:5px 8px;font-variant-numeric:tabular-nums}
+.lesson #rule,.lesson .tools,.lesson #bOpt{display:none}
+#bSkip{display:none}.lesson #bSkip{display:block;justify-self:end;min-height:46px;padding:0 4px;font-weight:800;text-shadow:0 0 7px #fff6e0b0}.side.lesson #bSkip{position:fixed;right:26px;top:calc(var(--st) + 16px)}
+.lesson #marks .a svg{opacity:.9;scale:.8}
+.lesson #toast{bottom:auto;top:calc(var(--st) + 68px);translate:-50% -10px}.lesson #toast.on{translate:-50% 0}
+#card.bump{animation:bump .4s!important}@keyframes bump{30%{scale:1.03}60%{scale:.985}}
+#bHint.pulse .rnd{animation:pulse 1.5s infinite ease-in-out}@keyframes pulse{50%{box-shadow:inset 0 0 0 3px var(--cloth),0 0 0 9px #ffd257b0;scale:1.06}}
 .tools{position:absolute;left:0;right:0;bottom:calc(var(--sb) + 20px);display:flex;justify-content:center;gap:clamp(18px,8vw,44px)}
 .tools button{font-size:14px;font-weight:700;display:grid;justify-items:center;gap:6px;min-width:64px}
 .tools .rnd{width:56px;height:56px}.tools .rnd svg{width:27px;height:27px}
@@ -138,6 +146,7 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;bac
 .side #game header{display:block;right:auto;width:calc((100vw - var(--bw))/2);padding:0 22px;text-align:left;top:calc(var(--st) + 16px)}
 .side #bOpt{position:fixed;right:22px;top:calc(var(--st) + 16px)}
 .side .ttl{margin-top:22px;max-width:260px}.side .ttl h2{font-size:clamp(20px,2.6vw,36px)}.side .ttl p{font-size:15px;margin-top:6px}
+.side #rule{margin-top:14px;max-width:270px}
 .side .tools{left:auto;right:22px;top:0;bottom:0;flex-direction:column;align-items:center;gap:20px}
 .side #card{left:auto;right:22px;bottom:22px;translate:0 0;--rx:0;width:min(340px,calc((100vw - var(--bw))/2 - 34px))}
 .side.telling .tools{display:none}

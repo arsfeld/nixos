@@ -2,18 +2,18 @@
 (() => {
   // t is the print, drawn by scene.js; a the ground, b and c the print's inks.
   const FABRICS = [
-    { name: 'coral gingham', t: 1, a: '#e2604f', b: '#f29c88', c: '#ffe3d6' },
-    { name: 'marigold dot', t: 2, a: '#eda531', b: '#fff1c4', c: '#fff1c4' },
-    { name: 'cream floral', t: 4, a: '#f3e6cb', b: '#d9695e', c: '#7f9d62' },
-    { name: 'leaf green', t: 9, a: '#83a866', b: '#587f4a', c: '#b5cf95' },
-    { name: 'teal scallop', t: 6, a: '#21807f', b: '#6cbcb0', c: '#175f63' },
-    { name: 'navy star', t: 10, a: '#2c4070', b: '#efdfae', c: '#2c4070' },
-    { name: 'sky stripe', t: 3, a: '#93c3df', b: '#f3f8f4', c: '#5a92b8' },
-    { name: 'plum plaid', t: 5, a: '#7c3a66', b: '#b8709a', c: '#4e2146' },
-    { name: 'pink cross', t: 7, a: '#f3adb4', b: '#cf5674', c: '#fff' },
-    { name: 'cocoa herringbone', t: 11, a: '#83543a', b: '#b58560', c: '#83543a' },
-    { name: 'lilac sprig', t: 8, a: '#b49fd6', b: '#6e549c', c: '#f4ecff' },
-    { name: 'charcoal pinstripe', t: 12, a: '#4b5160', b: '#a9b1bd', c: '#4b5160' },
+    { name: 'red', t: 1, a: '#e2604f', b: '#f29c88', c: '#ffe3d6' },
+    { name: 'yellow', t: 2, a: '#eda531', b: '#fff1c4', c: '#fff1c4' },
+    { name: 'cream', t: 4, a: '#f3e6cb', b: '#d9695e', c: '#7f9d62' },
+    { name: 'green', t: 9, a: '#83a866', b: '#587f4a', c: '#b5cf95' },
+    { name: 'teal', t: 6, a: '#21807f', b: '#6cbcb0', c: '#175f63' },
+    { name: 'navy', t: 10, a: '#2c4070', b: '#efdfae', c: '#2c4070' },
+    { name: 'blue', t: 3, a: '#93c3df', b: '#f3f8f4', c: '#5a92b8' },
+    { name: 'purple', t: 5, a: '#7c3a66', b: '#b8709a', c: '#4e2146' },
+    { name: 'pink', t: 7, a: '#f3adb4', b: '#cf5674', c: '#fff' },
+    { name: 'brown', t: 11, a: '#83543a', b: '#b58560', c: '#83543a' },
+    { name: 'lilac', t: 8, a: '#b49fd6', b: '#6e549c', c: '#f4ecff' },
+    { name: 'grey', t: 12, a: '#4b5160', b: '#a9b1bd', c: '#4b5160' },
   ];
   const rgb = (h) => (h.length === 4 ? [1, 2, 3].map((i) => parseInt(h[i] + h[i], 16)) : [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)));
   // Distance between two colours as an eye sees it, near enough (OKLab).

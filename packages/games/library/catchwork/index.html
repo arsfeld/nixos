@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Catchwork</title>
-<meta name="description" content="A logic puzzle about cats who each want a patch of the quilt to themselves.">
+<meta name="description" content="A logic puzzle: work out which square of the quilt each cat is asleep on.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#2f5443">
 <link rel="stylesheet" href="style.css">
@@ -21,13 +21,14 @@
     <button id="bScrap" class="tag"><b>Scrap basket</b><span>Endless quilts</span></button>
     <button id="bCats" class="tag"><b>Cats</b><span></span></button>
   </nav>
+  <button id="bHow" class="rnd" aria-label="How to play"><svg viewBox="0 0 24 24"><path d="M8.6 9.2a3.4 3.4 0 1 1 5.100 2.900c-1.200.7-1.700 1.300-1.700 2.500M12 18.400v.1"/></svg></button>
   <button id="bSet" class="rnd" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
 </section>
 
 <section id="game" class="scr" hidden>
   <header><button id="bBack" class="rnd" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
   <div class="ttl"><h2></h2><p></p></div>
-  <button id="bOpt" class="rnd" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></header>
+  <button id="bOpt" class="rnd" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button><button id="bSkip">Skip</button><button id="rule"><b></b><span></span></button></header>
   <div class="tools"><button id="bUndo"><i class="rnd"><svg viewBox="0 0 24 24"><path d="M8 5L4 9l4 4M4.5 9H14a5.5 5.5 0 010 11h-3"/></svg></i>Undo</button><button id="bHint"><i class="rnd"><svg viewBox="0 0 24 24"><path d="M9.5 17.5c0-2.200-3-3.700-3-7.300a5.5 5.5 0 0111 0c0 3.600-3 5.100-3 7.300zM10 21h4"/></svg></i>Hint</button><button id="bClear"><i class="rnd"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 11-2.200-5.100M19 4v4.200h-4.200"/></svg></i>Start over</button></div>
   <div id="card" role="status" hidden></div>
 </section>
