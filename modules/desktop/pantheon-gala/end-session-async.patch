@@ -1,0 +1,36 @@
+Ask Wingpanel for the log-out dialog without waiting for it
+
+gnome-session asks Gala for the dialog and Gala passes the request on to
+Wingpanel, whose Quick Settings plugin draws it. Gala made that call
+synchronously, so it drew nothing and took no input until Wingpanel answered.
+Wingpanel makes synchronous calls to Gala too: closing a popover calls
+restore_focused_window (). When the two crossed, as they can when Log Out is
+chosen in a popover, each waited for the other until D-Bus gave up after 25 s.
+
+Upstream's fix, https://github.com/elementary/gala/pull/2972, not in 8.6.2.
+
+--- a/src/Misc/SessionManager.vala
++++ b/src/Misc/SessionManager.vala
+@@ -17,7 +17,7 @@
+         public signal void canceled ();
+         public signal void closed ();
+ 
+-        public abstract void open (uint type, uint timestamp, uint open_length, ObjectPath[] inhibiters) throws DBusError, IOError;
++        public abstract async void open (uint type, uint timestamp, uint open_length, ObjectPath[] inhibiters) throws DBusError, IOError;
+     }
+ 
+     private static SessionManager? instance;
+@@ -69,11 +69,11 @@
+         proxy = null;
+     }
+ 
+-    public void open (uint type, uint timestamp, uint open_length, ObjectPath[] inhibiters) throws DBusError, IOError {
++    public async void open (uint type, uint timestamp, uint open_length, ObjectPath[] inhibiters) throws DBusError, IOError {
+         if (proxy == null) {
+             throw new DBusError.FAILED ("io.elementary.wingpanel.session.EndSessionDialog DBus interface is not registered.");
+         }
+ 
+-        proxy.open (type, timestamp, open_length, inhibiters);
++        yield proxy.open (type, timestamp, open_length, inhibiters);
+     }
+ }
