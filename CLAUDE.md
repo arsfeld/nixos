@@ -887,6 +887,7 @@ save stays in their browser and joins the account when they sign in (`settleSave
 request before asking Authelia: keep that first. Writes carry a revision, and a save made
 elsewhere in between is merged by the game's rule in
 `web/games.js`. How to add or update a game is at the top of `packages/games/package.nix`.
+Rillwork's look (every level a page of an inventor's notebook) is `library/rillwork/notebook.js`; its rules and levels are in its `index.html`.
 Catchwork's quilts (`library/catchwork/js/quilts.js`) are generated and each has exactly one
 answer; `js/logic.js` holds the solver, so check any new quilt with `Logic` before adding it.
 Sunholm's rules (`library/sunholm/js/sim.js`) run without a page, so balance changes can be tried

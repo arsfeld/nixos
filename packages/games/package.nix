@@ -2,7 +2,8 @@
 # saves (modules/hosts/galactica/services/games.nix).
 #
 #   library/<name>/  a game, copied unchanged from where it was made (Claude artifacts). To
-#                    update one, replace its files.
+#                    update one, replace its files. Rillwork is now edited here: the notebook look
+#                    is library/rillwork/notebook.js, rules and levels are in its index.html
 #   web/            the homepage and the installable app; sync.js, which the server puts in
 #                    every game's page; games.js, what is known about each game
 #   test_tidebloom.mjs  Tidebloom's time and save-joining rules: it earns while closed and may be
