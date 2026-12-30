@@ -6,8 +6,9 @@ Steam picks a game's tool in this order: the game's own setting, Valve's pin
 for that game, a native Linux build, then the global default. The global
 default therefore never reaches a game Valve has pinned, so this writes the
 global default and also a per-game setting for each game that already has a
-Proton prefix (steamapps/compatdata/<id>). Native games have none and are left
-alone, and so is any game whose tool was chosen by hand in Steam.
+Proton prefix (steamapps/compatdata/<id>/pfx). Native games have at most an
+empty compatdata directory and are left alone, and so is any game whose tool
+was chosen by hand in Steam.
 
 Steam rewrites config.vdf when it exits, so nothing is done while it runs.
 Every failure is reported and ignored: this must never stop Steam starting.
@@ -117,11 +118,15 @@ def prefixed_games(root):
         print(f"steam-default-proton: library folders: {error}", file=sys.stderr)
     ids = set()
     for library in libraries:
+        compatdata = library / "steamapps/compatdata"
         try:
-            names = os.listdir(library / "steamapps/compatdata")
+            names = os.listdir(compatdata)
         except OSError:
             continue  # not mounted, or no Windows game there
-        ids.update(name for name in names if name.isdigit() and name not in NOT_GAMES)
+        ids.update(
+            name for name in names
+            if name.isdigit() and name not in NOT_GAMES and (compatdata / name / "pfx").is_dir()
+        )
     return sorted(ids, key=int)
 
 

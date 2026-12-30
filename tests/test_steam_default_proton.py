@@ -52,7 +52,9 @@ class Test(unittest.TestCase):
         self.config = self.root / "config/config.vdf"
         self.config.write_text(CONFIG)
         for library, app in ((self.root, "10"), (self.root, "20"), (self.root, "0"), (self.root, "1493710"), (self.other, "1466860")):
-            (library / "steamapps/compatdata" / app).mkdir(parents=True)
+            (library / "steamapps/compatdata" / app / "pfx").mkdir(parents=True)
+        # A native Linux game: Steam still makes the directory, without a prefix.
+        (self.root / "steamapps/compatdata/389140").mkdir()
         (self.root / "steamapps/libraryfolders.vdf").write_text(
             f'"libraryfolders"\n{{\n"1"\n{{\n"path" "{self.other}"\n}}\n"2"\n{{\n"path" "/absent"\n}}\n}}\n')
         patch = mock.patch.object(Path, "home", return_value=Path(self.dir.name))
