@@ -6,8 +6,9 @@
 set -eux
 
 export DEBIAN_FRONTEND=noninteractive
+apt-cache pkgnames | grep -E "app.*menu|slingshot|elementary.*app"; true # TEMP
 apt-get install -y -qq dbus elementary-default-settings elementary-icon-theme fonts-inter imagemagick \
-  io.elementary.stylesheet io.elementary.wingpanel io.elementary.terminal xvfb ./dist/*.deb >/dev/null
+  io.elementary.applications-menu io.elementary.stylesheet io.elementary.wingpanel io.elementary.terminal xvfb ./dist/*.deb >/dev/null
 
 libdir=/usr/lib/x86_64-linux-gnu
 service=$(sed -n 's/^ExecStart=//p' /usr/lib/systemd/user/pantheon-search.service)
