@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Huefall water sort</title>
+<meta name="claude:search" content="Huefall is a water sort puzzle game. Tap a glass bottle, then tap another to pour, until every bottle holds one colour. Each solved level floods colour back into a painted landscape, from a dawn lagoon to a coral reef. Endless levels, mystery and hard levels, easy bonus rounds, a daily puzzle, hints, undo, extra bottles, coins and a bottle shop. Also known as a liquid sort, colour sort or tube sort game.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#1b1836">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&family=Titan+One&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-hidden="true"></canvas>
+<div id="keys" role="group" aria-label="Bottles"></div>
+
+<section id="home" class="screen">
+  <header class="bar"><button class="round" data-go="settings" aria-label="Settings"></button><span class="purse"><i class="coin"></i><b data-coins>0</b></span></header>
+  <h1 class="logo" aria-label="Huefall">
+    <svg viewBox="0 0 640 190" aria-hidden="true">
+      <defs><clipPath id="lt"><text x="320" y="142" text-anchor="middle" textLength="600" lengthAdjust="spacingAndGlyphs">Huefall</text></clipPath>
+      <linearGradient id="gl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".75"/><stop offset=".42" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+      <text class="cast" x="320" y="152" text-anchor="middle" textLength="600" lengthAdjust="spacingAndGlyphs">Huefall</text>
+      <text class="rim" x="320" y="142" text-anchor="middle" textLength="600" lengthAdjust="spacingAndGlyphs">Huefall</text>
+      <g clip-path="url(#lt)"><rect width="640" height="190" fill="#ffd21f"/><path class="wv a" fill="#ff8416"/><path class="wv b" fill="#ff2f6b"/><path class="wv c" fill="#8b3df2"/><path class="wv d" fill="#2272ff"/><rect width="640" height="190" fill="url(#gl)"/></g>
+    </svg>
+  </h1>
+  <div class="hero-gap"></div>
+  <div class="foot">
+    <p class="place"><b id="placeName"></b><span id="placeNote"></span></p>
+    <div class="meter"><i id="placeBar"></i></div>
+    <button class="btn big" id="play"><span id="playLabel">Play</span></button>
+    <nav class="dock" aria-label="Menu"></nav>
+  </div>
+</section>
+
+<section id="game" class="screen" hidden>
+  <header class="bar"><button class="round" data-go="pause" aria-label="Pause"></button><div class="title"><b id="lvl"></b><span id="tag"></span></div><span class="purse"><i class="coin"></i><b data-coins>0</b></span></header>
+  <p id="coach" hidden></p>
+  <div id="nudge" role="status" hidden></div>
+  <div class="tray"></div>
+</section>
+
+<div id="hand" hidden><svg viewBox="0 0 64 72"><path d="M22 6c4-3 9 0 9 5v20l17 5c6 2 9 6 8 12l-3 14c-1 5-5 8-10 8H29c-4 0-7-2-9-5L7 46c-4-6 3-12 8-7l6 6V11c0-2 0-4 1-5z" fill="#fff" stroke="#1b1836" stroke-width="4" stroke-linejoin="round"/></svg></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<div id="veil" hidden><div id="sheet" role="dialog" aria-modal="true"></div></div>
+
+<script src="js/core.js"></script>
+<script src="js/shapes.js"></script>
+<script src="js/shaders.js"></script>
+<script src="js/gl.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/stage.js"></script>
+<script src="js/save.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+  "id": "/",
+  "name": "Games",
+  "short_name": "Games",
+  "description": "Rillwork, Huefall and Wishfall",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#21123f",
+  "theme_color": "#21123f",
+  "icons": [
+    {"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
+    {"src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [
+    {"name": "Rillwork", "url": "/rillwork/"},
+    {"name": "Huefall", "url": "/huefall/"},
+    {"name": "Wishfall", "url": "/wishfall/"}
+  ]
+}

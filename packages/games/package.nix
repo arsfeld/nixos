@@ -1,0 +1,39 @@
+# The games at games.arsfeld.one: a homepage, the games and a small server that keeps their
+# saves (modules/hosts/galactica/services/games.nix).
+#
+#   library/<name>/  a game, copied unchanged from where it was made (Claude artifacts). To
+#                    update one, replace its files.
+#   web/            the homepage and the installable app; sync.js, which the server puts in
+#                    every game's page; games.js, what is known about each game
+#   server.py        serves both and stores saves
+#
+# To add a game: its files in library/, an entry in web/games.js, a panel in web/index.html
+# and art in web/art/. It works if it keeps its progress under one localStorage key.
+#
+# Try it: python3 server.py --web web --library library --saves /tmp/saves --dev-user me
+{
+  lib,
+  python3,
+  runCommand,
+  makeWrapper,
+}: let
+  src = lib.fileset.toSource {
+    root = ./.;
+    fileset = lib.fileset.unions [./server.py ./test_server.py ./web ./library];
+  };
+in
+  runCommand "games" {
+    nativeBuildInputs = [makeWrapper python3];
+    meta = {
+      description = "Homepage, games and save server for games.arsfeld.one";
+      mainProgram = "games";
+    };
+  } ''
+    cd ${src}
+    PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_server
+
+    mkdir -p $out/share/games
+    cp -r server.py web library $out/share/games/
+    makeWrapper ${python3}/bin/python3 $out/bin/games \
+      --add-flags "-I $out/share/games/server.py --web $out/share/games/web --library $out/share/games/library"
+  ''

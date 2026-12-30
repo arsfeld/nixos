@@ -40,6 +40,10 @@
       category = "Media";
       icon = "di:radio";
     };
+    games = {
+      category = "Media";
+      icon = "di:retroarch";
+    };
     mydia = {
       category = "Media";
       icon = "di:plex";

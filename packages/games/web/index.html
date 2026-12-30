@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Games</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f2a62b" media="(max-aspect-ratio:1/1)">
+<meta name="theme-color" content="#21123f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Games">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<style>
+@font-face{font-family:Caprasimo;src:url(/fonts/caprasimo.woff2) format("woff2");font-display:swap}
+@font-face{font-family:"Titan One";src:url(/fonts/titan-one.woff2) format("woff2");font-display:swap}
+@font-face{font-family:Fraunces;src:url(/wishfall/fonts/fraunces.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Figtree;src:url(/wishfall/fonts/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#21123f}
+body{font:600 16px/1.35 Figtree,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+main{display:flex;min-height:100%;height:100dvh}
+a{position:relative;flex:1 1 0;min-width:0;min-height:190px;overflow:hidden;color:var(--ink);background:var(--bg);text-decoration:none;transition:flex-grow .5s cubic-bezier(.2,.8,.2,1)}
+img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--at,50% 50%);transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+.t{position:absolute;inset:0;padding:clamp(28px,7vh,72px) 20px;text-align:center}
+h2{font:400 clamp(40px,5.4vw,92px)/1 var(--face);letter-spacing:var(--ls,0)}
+.p{margin-top:12px;font-size:17px}
+.m{width:min(200px,60%);height:6px;margin:10px auto 0;border-radius:3px;background:color-mix(in srgb,var(--ink) 22%,transparent);overflow:hidden}
+.m i{display:block;height:100%;border-radius:3px;background:var(--ink)}
+[hidden]{display:none}
+#rillwork{--ink:#33210a;--bg:#f2a62b;--face:Caprasimo,Georgia,serif;--ls:-.02em}
+#huefall{--ink:#fff;--bg:#59586f;--face:"Titan One",Nunito,sans-serif}
+#wishfall{--ink:#fff8ee;--bg:#4d1d63;--face:Fraunces,Georgia,serif;--ls:-.03em}
+#huefall .t{text-shadow:0 2px 10px #1b183699}
+#wishfall h2{font-weight:700;font-variation-settings:"SOFT" 100}
+@media(hover:hover){a:hover{flex-grow:1.18}}
+a:active img{transform:scale(1.03)}
+a:focus-visible{outline:4px solid var(--ink);outline-offset:-10px}
+/* Upright screens: three bands, the title on the left and the game on the right. */
+@media(max-aspect-ratio:1/1){
+  main{flex-direction:column}
+  .t{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;text-align:left;padding:0 max(22px,5vw)}
+  a:first-child .t{padding-top:env(safe-area-inset-top,0px)}
+  h2{font-size:clamp(34px,10.6vw,92px)}
+  .p{margin-top:7px;font-size:clamp(17px,2.6vw,26px)}.m{margin-left:0;width:120px}
+  img{--at:100% 50%}
+}
+@media(prefers-reduced-motion:reduce){a,img{transition:none}}
+</style>
+</head>
+<body>
+<h1>Games</h1>
+<main>
+<a id="rillwork" href="/rillwork/"><picture><source media="(max-aspect-ratio:1/1)" srcset="/art/rillwork-wide.webp"><img src="/art/rillwork-tall.webp" alt=""></picture><div class="t"><h2>Rillwork</h2><p class="p">Marble machines</p><div class="m" hidden><i></i></div></div></a>
+<a id="huefall" href="/huefall/"><picture><source media="(max-aspect-ratio:1/1)" srcset="/art/huefall-wide.webp"><img src="/art/huefall-tall.webp" alt=""></picture><div class="t"><h2>Huefall</h2><p class="p">Water sorting</p><div class="m" hidden><i></i></div></div></a>
+<a id="wishfall" href="/wishfall/"><picture><source media="(max-aspect-ratio:1/1)" srcset="/art/wishfall-wide.webp"><img src="/art/wishfall-tall.webp" alt=""></picture><div class="t"><h2>Wishfall</h2><p class="p">Falling-star pegs</p><div class="m" hidden><i></i></div></div></a>
+</main>
+<script src="/games.js"></script>
+<script>
+{
+  const meta = (g) => { try { return JSON.parse(localStorage.getItem('sync.' + g)); } catch { return null; } };
+  const show = (g, data) => {
+    let p; try { p = data && GAMES[g].progress(JSON.parse(data)); } catch {}
+    if (!p) return;
+    const el = document.getElementById(g), bar = el.querySelector('.m');
+    el.querySelector('.p').textContent = p[0];
+    bar.hidden = p[1] === null;
+    bar.firstChild.style.width = (p[1] || 0) * 100 + '%';
+  };
+  // This browser's copy at once, then the server's where it is newer.
+  async function draw() {
+    for (const g in GAMES) try { show(g, localStorage.getItem(GAMES[g].key)); } catch {}
+    try {
+      const r = await fetch('/api/saves', { redirect: 'manual' });
+      if (r.type === 'opaqueredirect' || r.status === 401) return location.reload();
+      if (!r.ok) return;
+      const { user, saves } = await r.json();
+      for (const g in saves) { const m = meta(g); if (m?.user !== user || !m.dirty) show(g, saves[g].data); }
+    } catch {} // offline: what is on screen is this browser's own copy
+  }
+  draw();
+  addEventListener('pageshow', (e) => e.persisted && draw());
+  document.addEventListener('visibilitychange', () => document.hidden || draw());
+  navigator.serviceWorker?.register('/sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>

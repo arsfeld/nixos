@@ -1,0 +1,47 @@
+// Makes the games installable and playable offline. The network always goes first, so a deploy
+// shows on the next visit and an expired login reaches the login page; the cache answers only
+// when galactica cannot.
+const CACHE = 'games-1';
+const SHELL = ['/', '/games.js', '/sync.js', '/manifest.webmanifest', '/icons/icon.svg',
+  ...['caprasimo', 'titan-one'].map((f) => `/fonts/${f}.woff2`), '/wishfall/fonts/fraunces.woff2', '/wishfall/fonts/figtree.woff2',
+  ...['rillwork', 'huefall', 'wishfall'].flatMap((g) => [`/art/${g}-tall.webp`, `/art/${g}-wide.webp`])];
+const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
+
+self.addEventListener('install', (e) => {
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)));
+});
+self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
+
+self.addEventListener('fetch', (e) => {
+  const { request } = e, url = new URL(request.url);
+  if (request.method !== 'GET' || url.pathname.startsWith('/api/')) return;
+  if (url.origin !== location.origin) {
+    if (FONTS.includes(url.origin)) e.respondWith(font(request));
+    return;
+  }
+  e.respondWith(fresh(e, request));
+});
+
+async function fresh(e, request) {
+  const cache = await caches.open(CACHE);
+  const saved = () => cache.match(request, { ignoreSearch: true, ignoreVary: true });
+  try {
+    const r = await fetch(request);
+    if (r.ok && !r.redirected) e.waitUntil(cache.put(request, r.clone()));
+    else if (r.status >= 500) return (await saved()) || r;
+    return r;
+  } catch (err) {
+    const hit = await saved();
+    if (hit) return hit;
+    throw err;
+  }
+}
+
+async function font(request) {
+  const cache = await caches.open(CACHE), hit = await cache.match(request);
+  if (hit) return hit;
+  const r = await fetch(request);
+  if (r.ok || r.type === 'opaque') cache.put(request, r.clone());
+  return r;
+}

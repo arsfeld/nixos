@@ -1,0 +1,52 @@
+// What the homepage and sync.js need to know about each game: where it keeps its save, how
+// far a save has got, and how to join two saves made apart (one browser was offline).
+// Adding a game: put its files in library/<name>/, add it here, and add its panel to index.html.
+{
+  const max = (a, b) => Math.max(a || 0, b || 0);
+  const best = (a = {}, b = {}) => ({ score: max(a.score, b.score), moons: max(a.moons, b.moons) });
+  const union = (a = {}, b = {}, join) => {
+    const out = {};
+    for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) out[k] = join(a[k], b[k]);
+    return out;
+  };
+  const count = (o) => Object.keys(o || {}).length;
+
+  // merge(mine, theirs): settings come from `mine`, progress from both.
+  globalThis.GAMES = {
+    rillwork: {
+      key: 'rillwork.v1',
+      merge: (a, b) => ({ ...b, ...a, done: union(a.done, b.done, max) }),
+      progress: (s) => count(s.done) && [`${count(s.done)} of 36 machines`, count(s.done) / 36],
+      home: 'body[data-s=title]',
+    },
+    huefall: {
+      key: 'huefall.v1',
+      // Coins and levels move together, so one save wins whole: the later reset, then the
+      // most wins, then the most recent. The same rule the game uses for its own cloud copy.
+      merge: (a, b) => {
+        const by = (s) => [s.wiped || 0, s.stats?.wins || 0, s.ts || 0];
+        const [x, y] = [by(a), by(b)], i = x.findIndex((v, n) => v !== y[n]);
+        return i >= 0 && y[i] > x[i] ? b : a;
+      },
+      progress: (s) => s.stats?.pours > 0 && [`Level ${s.level}`, null],
+      home: 'body:has(#home:not([hidden]))',
+    },
+    wishfall: {
+      key: 'wishfall.v1',
+      merge: (a, b) => {
+        const daily = union(a.daily, b.daily, best), last = Object.keys(daily).sort().pop();
+        return { ...b, ...a, done: union(a.done, b.done, best), seen: { ...b.seen, ...a.seen }, daily: last ? { [last]: daily[last] } : {} };
+      },
+      progress: (s) => count(s.done) && [`${count(s.done)} of 40 boards`, count(s.done) / 40],
+      home: 'body:has(#title:not([hidden]))',
+    },
+  };
+
+  // Both sides are save strings. An unreadable one loses to the other.
+  globalThis.mergeSaves = (name, mine, theirs) => {
+    const read = (s) => { try { const v = JSON.parse(s); return v && typeof v === 'object' ? v : null; } catch { return null; } };
+    const a = read(mine), b = read(theirs);
+    if (!a) return b ? theirs : mine;
+    return b ? JSON.stringify(GAMES[name].merge(a, b)) : mine;
+  };
+}

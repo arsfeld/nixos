@@ -81,6 +81,13 @@
               policy = "bypass";
               resources = ["^/fever/.*$" "^/accounts/ClientLogin(\\?.*)?$" "^/reader/api/0/.*$"];
             }
+            {
+              # Browsers fetch an installable app's manifest and icons without the
+              # login cookie (games.nix).
+              domain = ["games.${domain}"];
+              policy = "bypass";
+              resources = ["^/manifest\\.webmanifest$" "^/icons/[a-z0-9.-]+$"];
+            }
           ];
         };
         notifier = {
