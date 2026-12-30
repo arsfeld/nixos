@@ -16,6 +16,14 @@
     then osConfig.networking.hostName
     else "";
   isG14 = hostname == "blackbird";
+
+  # blackbird's dGPU can get stuck at 30 W (modules/hosts/blackbird/nvidia.nix).
+  # The tell under load is the memory clock: 810 MHz stuck, 6000 MHz healthy.
+  # Not gpu_power_limit: NVML does not support that query on this GPU, and
+  # MangoHud 0.8.4 ignores the error and prints an uninitialised number.
+  # gpu_mem_clock is drawn on the vram row, so a preset needs vram too.
+  # throttling_status adds a row only while the driver throttles (power, temp).
+  clampStats = lib.optionalString isG14 "gpu_mem_clock\nthrottling_status";
 in {
   config = lib.mkIf gamingEnabled {
     programs.mangohud = {
@@ -69,6 +77,8 @@ in {
       cpu_temp
       gpu_power
       cpu_power
+      ${lib.optionalString isG14 "vram"}
+      ${clampStats}
       frametime=0
       frame_timing=1
 
@@ -88,6 +98,7 @@ in {
       frametime=1
       frame_timing=1
       ${lib.optionalString isG14 "battery"}
+      ${clampStats}
     '';
   };
 }
