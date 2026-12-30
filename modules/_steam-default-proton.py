@@ -23,6 +23,8 @@ from pathlib import Path
 # The priorities Steam itself writes for the global default and a game's own setting.
 DEFAULT_PRIORITY = "75"
 GAME_PRIORITY = "250"
+# Prefix directories that are not a game's: none, and Proton Experimental's own.
+NOT_GAMES = {"0", "1493710"}
 
 TOKEN = re.compile(r'\s*(?:"((?:[^"\\]|\\.)*)"|([{}]))', re.S)
 
@@ -119,7 +121,7 @@ def prefixed_games(root):
             names = os.listdir(library / "steamapps/compatdata")
         except OSError:
             continue  # not mounted, or no Windows game there
-        ids.update(name for name in names if name.isdigit() and name != "0")
+        ids.update(name for name in names if name.isdigit() and name not in NOT_GAMES)
     return sorted(ids, key=int)
 
 
