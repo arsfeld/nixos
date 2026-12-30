@@ -70,7 +70,9 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(self.ask("PUT", "/api/saves/demo", body)[0], 400, body)
         plain = {"Content-Type": "text/plain"}
         self.assertEqual(self.ask("PUT", "/api/saves/demo", {"rev": 0, "data": ""}, **plain)[0], 415)
-        self.assertEqual(self.ask("PUT", "/api/saves/demo", "x" * (server.MAX_BODY + 1))[0], 413)
+        # Only announced, not sent: the server hangs up without reading it, mid-send if it can.
+        size = {"Content-Length": str(server.MAX_BODY + 1)}
+        self.assertEqual(self.ask("PUT", "/api/saves/demo", "", **size)[0], 413)
 
     def test_page_carries_the_save_safely(self):
         self.put(0, '{"a":"</script><b>"}')
