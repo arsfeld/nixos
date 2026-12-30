@@ -322,6 +322,9 @@ public class PantheonSearch.Window : Gtk.ApplicationWindow {
     }
 
     private void set_mode (Mode wanted) {
+        if (visible && mode != wanted) {
+            message ("Tab: %s", wanted.to_string ());
+        }
         mode = wanted;
         for (int i = 0; i < mode_buttons.length; i++) {
             mode_buttons[i].active = (int) mode == i + 1;
@@ -362,23 +365,25 @@ public class PantheonSearch.Window : Gtk.ApplicationWindow {
         found = items;
         drawn = false;
 
-        if (mode == ALL || mode == APPS) {
+        // A tab says what comes first, not what can be found. Only the clipboard history is a list of its own.
+        bool everything = query != "" && mode != CLIPBOARD;
+        if (everything) {
             apps.search (query, items);
         }
-        if (mode == ALL || mode == ACTIONS) {
+        if (everything || mode == ACTIONS) {
             system.search (query, items);
         }
-        if (mode == CLIPBOARD || (mode == ALL && query.length > 2)) {
+        if (mode == CLIPBOARD || (everything && query.length > 2)) {
             add_clips (query, items);
         }
         if (mode == FILES && query == "") {
             files.recent (30, items);
         }
-        if (mode == ALL) {
+        if (everything) {
             TextItems.address (entry.text, items);
             TextItems.look_up (entry.text, settings, items);
         }
-        if (mode == CLIPBOARD || mode == APPS || mode == ACTIONS || query == "") {
+        if (!everything) {
             draw ();
             return;
         }
@@ -389,12 +394,9 @@ public class PantheonSearch.Window : Gtk.ApplicationWindow {
             return Source.REMOVE;
         });
         // A lambda at each call: a delegate in a variable would not keep what it captures alive until the answer.
-        waiting = 1;
-        if (mode == ALL) {
-            waiting = 3;
-            TextItems.calculate.begin (entry.text, items, cancellable, () => part_done (cancellable));
-            add_windows.begin (query, items, cancellable, () => part_done (cancellable));
-        }
+        waiting = 3;
+        TextItems.calculate.begin (entry.text, items, cancellable, () => part_done (cancellable));
+        add_windows.begin (query, items, cancellable, () => part_done (cancellable));
         files.search.begin (query, mode == FILES ? 50 : 8, items, cancellable, () => part_done (cancellable));
     }
 
@@ -460,11 +462,13 @@ public class PantheonSearch.Window : Gtk.ApplicationWindow {
         }
         ordered.sort_with_data ((a, b) => a.score == b.score ? strcmp (a.title, b.title) : (a.score < b.score ? 1 : -1));
 
-        // The best result on its own, then every kind of result by its best.
-        Section[] sections = {};
+        // The best result on its own, then every kind of result by its best, the open tab's own kind before the others.
+        Section[] sections = mode.own ();
         var shown = new HashTable<int, int> (direct_hash, direct_equal);
-        Item? top = mode == ALL && ordered.length > 0 && ordered[0].section != MORE || (ordered.length > 0 && ordered[0].score > 100)
-            ? ordered[0] : null;
+        Item? best = ordered.length > 0 && mode != CLIPBOARD ? ordered[0] : null;
+        // Above 100: an address or a command, typed as such.
+        Item? top = best != null && (((mode == ALL || mode == APPS) && best.section != MORE) || (best.section == MORE && best.score > 100))
+            ? best : null;
         foreach (unowned var item in ordered) {
             if (item != top && !(item.section in sections) && item.section != MORE) {
                 sections += item.section;
@@ -478,7 +482,7 @@ public class PantheonSearch.Window : Gtk.ApplicationWindow {
         }
         foreach (var section in sections) {
             foreach (unowned var item in ordered) {
-                if (item == top || item.section != section || (mode == ALL && shown[section] >= section.limit ())) {
+                if (item == top || item.section != section || (!(section in mode.own ()) && shown[section] >= section.limit ())) {
                     continue;
                 }
                 shown[section] = shown[section] + 1;

@@ -13,6 +13,17 @@ namespace PantheonSearch {
             }
         }
 
+        /** What this tab lists first and in full. */
+        public Section[] own () {
+            switch (this) {
+                case APPS: return {Section.APPS};
+                case FILES: return {Section.FILES};
+                case ACTIONS: return {Section.ACTIONS, Section.SETTINGS};
+                case CLIPBOARD: return {Section.CLIPBOARD};
+                default: return {};
+            }
+        }
+
         public static Mode from_name (string name) {
             switch (name) {
                 case "apps": return APPS;

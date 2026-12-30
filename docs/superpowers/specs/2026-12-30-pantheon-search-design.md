@@ -50,6 +50,9 @@ expires or is deleted (Delete on the entry).
 | Delete | forget the selected clip |
 | Escape | clear, then close |
 
+A tab chooses what is listed first and in full, not what can be found: typing in apps, files or actions
+searches everything. Only the clipboard is a list of its own.
+
 On raider Vicinae moves from Super+Space to Super+Shift+Space.
 
 ## Not done
