@@ -27,7 +27,8 @@ panel button and its keys.
 - **Files by name from an index in memory**, walked again when older than two minutes and the
   window opens. No indexing daemon, no search in contents: Vicinae's indexer cost raider 10% of
   a CPU for days.
-- **The stock menu is hidden, not removed**, so it returns if this package goes.
+- **The stock menu is not installed**: the module takes it out of Wingpanel's indicators, so it
+  returns if this feature goes.
 
 ## Privacy
 

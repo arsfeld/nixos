@@ -1,8 +1,7 @@
 /*
- * "Applications" at the left of Wingpanel, opening the launcher instead of
- * elementary's applications menu. It has the same code name, which puts it in
- * the same place. The stock menu is still loaded, only hidden, so
- * `io.elementary.wingpanel --toggle-indicator=app-launcher` still opens it.
+ * "Search" at the left of Wingpanel, opening the launcher. It has the code name
+ * of elementary's Applications menu, which it replaces: that puts it in the
+ * same place. The NixOS module leaves the stock menu out of the panel.
  */
 public class PantheonSearch.Indicator : Wingpanel.Indicator {
     private Gtk.EventBox? display_widget = null;
@@ -13,35 +12,15 @@ public class PantheonSearch.Indicator : Wingpanel.Indicator {
 
     construct {
         visible = true;
-        var manager = Wingpanel.IndicatorManager.get_default ();
-        manager.indicator_added.connect (hide_stock);
-        foreach (var indicator in manager.get_indicators ()) {
-            hide_stock (indicator);
-        }
-    }
-
-    /* Hidden rather than removed: it is back as soon as this package is gone. */
-    private void hide_stock (Wingpanel.Indicator indicator) {
-        if (indicator == this || indicator.code_name != Wingpanel.Indicator.APP_LAUNCHER) {
-            return;
-        }
-        // It shows itself whenever the panel asks for its widget.
-        indicator.notify["visible"].connect (() => {
-            if (indicator.visible) {
-                indicator.visible = false;
-            }
-        });
-        indicator.visible = false;
-        message ("Search: hid the applications menu");
     }
 
     public override Gtk.Widget get_display_widget () {
         if (display_widget == null) {
             var box = new Gtk.Box (Gtk.Orientation.HORIZONTAL, 0);
             box.add (new Gtk.Image.from_icon_name ("system-search-symbolic", Gtk.IconSize.MENU));
-            box.add (new Gtk.Label ("Applications") { vexpand = true });
+            box.add (new Gtk.Label ("Search") { vexpand = true });
             display_widget = new Gtk.EventBox () {
-                child = box, visible_window = false, tooltip_text = "Search apps, files and the clipboard"
+                child = box, visible_window = false, tooltip_text = "Apps, files and the clipboard"
             };
             display_widget.show_all ();
             // Handled here, the press never reaches the panel, which would open an empty popover for it.

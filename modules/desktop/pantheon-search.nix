@@ -13,7 +13,7 @@
 # database still wins.
 #
 # Wingpanel loads indicators only when it starts, so the panel button changes at
-# the next login. The stock menu stays installed, hidden by the new indicator.
+# the next login. The stock Applications menu is left out of it.
 {
   flake.modules.nixos.pantheon-search = {
     key = "modules/desktop/pantheon-search";
@@ -32,6 +32,15 @@
           # Also what makes the service known to D-Bus.
           environment.systemPackages = [search];
           services.desktopManager.pantheon.extraWingpanelIndicators = [search.indicator];
+          nixpkgs.overlays = [
+            (_final: prev: {
+              pantheon = prev.pantheon.overrideScope (_pfinal: pprev: {
+                wingpanelIndicators =
+                  lib.filter (indicator: lib.getName indicator != "wingpanel-applications-menu")
+                  pprev.wingpanelIndicators;
+              });
+            })
+          ];
           systemd.packages = [search];
           systemd.user.services.pantheon-search = {
             wantedBy = ["graphical-session.target"];
