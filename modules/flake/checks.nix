@@ -28,6 +28,13 @@
             python3 -m unittest discover -v -s . -p 'test_*.py'
             touch $out
           '';
+        steam-default-proton-test =
+          inputs.nixpkgs.legacyPackages.${system}.runCommand "steam-default-proton-test" {
+            nativeBuildInputs = [inputs.nixpkgs.legacyPackages.${system}.python3];
+          } ''
+            SCRIPT=${../_steam-default-proton.py} python3 ${../../tests/test_steam_default_proton.py} -v
+            touch $out
+          '';
         raider-fan-control-test =
           inputs.nixpkgs.legacyPackages.${system}.runCommand "raider-fan-control-test" {
             nativeBuildInputs = [inputs.nixpkgs.legacyPackages.${system}.python3];

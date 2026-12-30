@@ -181,6 +181,21 @@
             '';
           };
 
+          waylandByDefault = lib.mkOption {
+            type = lib.types.bool;
+            default = false;
+            description = ''
+              Run every Windows game as a Wayland client. PROTON_ENABLE_WAYLAND only
+              reaches games that run on GE-Proton, and Steam prefers Valve's own
+              per-game pin over its global default, so each Steam start (while Steam
+              is not running) makes GE-Proton the global default and the tool of
+              every game with a Proton prefix that has none chosen by hand. To keep
+              one game on another tool, choose that tool in its Compatibility
+              settings. Also sets the variable for the whole session, for Heroic,
+              Lutris and umu. Native Linux games are unaffected.
+            '';
+          };
+
           wineTuning = {
             enable = lib.mkOption {
               type = lib.types.bool;
@@ -375,14 +390,17 @@
             # (on the fast NVMe), raise size limits so AAA titles don't thrash, and
             # tell Proton to use ntsync. 1777 sticky mode matches /tmp's trust model
             # so multiple users can populate caches without cross-user delete.
-            environment.sessionVariables = lib.mkIf config.constellation.gaming.wineTuning.enable {
-              DXVK_STATE_CACHE_PATH = "/var/cache/dxvk";
-              DXVK_STATE_CACHE_MAX_ENTRIES = "2000000";
-              __GL_SHADER_DISK_CACHE_PATH = "/var/cache/gl-shaders";
-              MESA_SHADER_CACHE_DIR = "/var/cache/mesa-shaders";
-              MESA_SHADER_CACHE_MAX_SIZE = "2G";
-              PROTON_USE_NTSYNC = "1";
-            };
+            environment.sessionVariables = lib.mkMerge [
+              (lib.mkIf cfg.waylandByDefault {PROTON_ENABLE_WAYLAND = "1";})
+              (lib.mkIf config.constellation.gaming.wineTuning.enable {
+                DXVK_STATE_CACHE_PATH = "/var/cache/dxvk";
+                DXVK_STATE_CACHE_MAX_ENTRIES = "2000000";
+                __GL_SHADER_DISK_CACHE_PATH = "/var/cache/gl-shaders";
+                MESA_SHADER_CACHE_DIR = "/var/cache/mesa-shaders";
+                MESA_SHADER_CACHE_MAX_SIZE = "2G";
+                PROTON_USE_NTSYNC = "1";
+              })
+            ];
 
             systemd.tmpfiles.rules = lib.mkIf config.constellation.gaming.wineTuning.enable [
               "d /var/cache/dxvk 1777 root root - -"
@@ -445,7 +463,8 @@
                         # fullscreen backdrop window could end up on top of the game.
                         # Honoured by GE-Proton (in extraCompatPackages below), not by
                         # Valve's Proton Experimental, so it takes effect for games set to
-                        # GE-Proton (Steam's default compatibility tool, or per game).
+                        # GE-Proton (Steam's default compatibility tool, or per game;
+                        # constellation.gaming.waylandByDefault does that for all games).
                         PROTON_ENABLE_WAYLAND = "1";
                       }
                       // lib.optionalAttrs config.constellation.gaming.performanceOsd {
@@ -456,6 +475,10 @@
                         adwsteamgtk # Adwaita theme manager for Steam
                       ];
                     extraLibraries = pkgs: [];
+                    # Runs before each start of Steam; see waylandByDefault.
+                    extraPreBwrapCmds = lib.optionalString cfg.waylandByDefault ''
+                      ${lib.getExe pkgs.python3} ${./_steam-default-proton.py} ${lib.escapeShellArg pkgs.proton-ge-bin.steamDisplayName} || true
+                    '';
                   };
                 };
 

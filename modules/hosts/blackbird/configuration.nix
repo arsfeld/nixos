@@ -43,6 +43,7 @@
       };
       gaming = {
         cpuVendor = "amd";
+        waylandByDefault = true;
       };
     };
 
