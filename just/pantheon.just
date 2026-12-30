@@ -125,6 +125,21 @@ panel-run indicator="gamemode" log="/tmp/io.elementary.wingpanel.log" *env:
     pgrep -fa "$pattern" >&2 || true
     exit 1
 
+# Draw the Control Center indicator to OUT (PNG) on a virtual X display with
+# simulated services, touching no session. PAGE is wifi, bluetooth, profiles,
+# sound or session, "" the home page; VAR=value: see its tests/preview.sh.
+[no-cd]
+[positional-arguments]
+control-center-preview out page="" *env:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    tests='{{ justfile_directory() }}/packages/wingpanel-indicator-control-center/tests'
+    out=$(realpath "$1")
+    page="${2:-}"
+    shift $(( $# < 2 ? $# : 2 ))
+    exec nix develop --impure --expr "import $tests/preview.nix {pkgs = {{ PYTHON_EXPR }};}" \
+        -c env "$@" bash "$tests/preview.sh" "$out" "$page"
+
 # The pantheon-paper Gala plugin (github.com/arsfeld/pantheon-paper) is tested
 # in a private, headless Gala with its own session bus and in-memory
 # GSettings, so nothing touches the live session (a plugin cannot be swapped

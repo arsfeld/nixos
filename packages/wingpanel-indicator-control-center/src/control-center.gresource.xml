@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/io/elementary/wingpanel/control-center">
+    <file>style.css</file>
+  </gresource>
+  <gresource prefix="/io/elementary/wingpanel/control-center/icons">
+    <file alias="control-center-awake-symbolic.svg">icons/control-center-awake-symbolic.svg</file>
+    <file alias="control-center-balanced-symbolic.svg">icons/control-center-balanced-symbolic.svg</file>
+    <file alias="control-center-dark-symbolic.svg">icons/control-center-dark-symbolic.svg</file>
+    <file alias="control-center-night-symbolic.svg">icons/control-center-night-symbolic.svg</file>
+    <file alias="control-center-performance-symbolic.svg">icons/control-center-performance-symbolic.svg</file>
+    <file alias="control-center-power-saver-symbolic.svg">icons/control-center-power-saver-symbolic.svg</file>
+    <file alias="control-center-suspend-symbolic.svg">icons/control-center-suspend-symbolic.svg</file>
+    <file alias="control-center-symbolic.svg">icons/control-center-symbolic.svg</file>
+    <file alias="control-center-wifi-excellent-symbolic.svg">icons/control-center-wifi-excellent-symbolic.svg</file>
+    <file alias="control-center-wifi-good-symbolic.svg">icons/control-center-wifi-good-symbolic.svg</file>
+    <file alias="control-center-wifi-ok-symbolic.svg">icons/control-center-wifi-ok-symbolic.svg</file>
+    <file alias="control-center-wifi-weak-symbolic.svg">icons/control-center-wifi-weak-symbolic.svg</file>
+  </gresource>
+</gresources>

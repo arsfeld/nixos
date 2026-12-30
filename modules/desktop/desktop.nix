@@ -10,6 +10,7 @@ in {
   flake.modules.nixos.desktop = {
     key = "modules/desktop/desktop";
     imports = [
+      features.pantheon-control-center
       features.pantheon-dock
       features.pantheon-gamemode
       features.pantheon-tailscale

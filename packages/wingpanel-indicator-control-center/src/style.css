@@ -1,0 +1,126 @@
+/* Everything sits under #control-center: the panel's other popovers share this screen-wide sheet. */
+#control-center .cc-home {
+    padding: 9px 12px 6px;
+}
+
+#control-center button {
+    background: none;
+    border: none;
+    box-shadow: none;
+    text-shadow: none;
+    -gtk-icon-shadow: none;
+    min-height: 0;
+    min-width: 0;
+}
+
+#control-center .cc-tile,
+#control-center .cc-card {
+    background-color: alpha(@text_color, 0.08);
+    border-radius: 12px;
+    transition: background-color 150ms ease-out;
+}
+
+#control-center .cc-tile.active {
+    background-color: @selected_bg_color;
+    color: @selected_fg_color;
+}
+
+#control-center .cc-tile.active button,
+#control-center .cc-tile.active image {
+    color: @selected_fg_color;
+    /* The power mode icons are green and orange, which this background swallows. */
+    -gtk-icon-palette: success @selected_fg_color, warning @selected_fg_color;
+}
+
+#control-center .cc-main {
+    border-radius: 12px;
+    padding: 8px 6px 8px 12px;
+}
+
+#control-center .cc-card .cc-main {
+    padding: 8px;
+}
+
+#control-center .cc-split .cc-main {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+#control-center .cc-arrow {
+    border-radius: 0 12px 12px 0;
+    padding: 0 7px;
+}
+
+#control-center .cc-title {
+    font-weight: 600;
+}
+
+#control-center .cc-detail {
+    font-size: 0.85em;
+    opacity: 0.8;
+}
+
+#control-center .cc-icon {
+    border-radius: 9px;
+    padding: 7px;
+}
+
+#control-center .cc-round {
+    background-color: alpha(@text_color, 0.08);
+    border-radius: 99px;
+    padding: 8px;
+}
+
+#control-center .cc-slider scale {
+    padding: 9px 6px;
+}
+
+#control-center .cc-footer {
+    margin-top: 3px;
+    padding-bottom: 3px;
+}
+
+#control-center .cc-header {
+    padding: 6px 12px 6px 9px;
+}
+
+#control-center .cc-heading {
+    font-weight: 600;
+}
+
+#control-center .cc-row {
+    border-radius: 0;
+    font-weight: normal;
+    padding: 9px 15px;
+}
+
+#control-center .cc-placeholder {
+    padding: 24px 12px;
+}
+
+#control-center .cc-main:hover,
+#control-center .cc-arrow:hover,
+#control-center .cc-icon:hover:not(image),
+#control-center .cc-row:hover {
+    background-color: alpha(currentColor, 0.08);
+}
+
+#control-center .cc-round:hover {
+    background-color: alpha(@text_color, 0.16);
+}
+
+#control-center .cc-main:active,
+#control-center .cc-arrow:active,
+#control-center .cc-icon:active:not(image),
+#control-center .cc-round:active,
+#control-center .cc-row:active {
+    background-color: alpha(currentColor, 0.2);
+}
+
+#control-center button:focus {
+    box-shadow: inset 0 0 0 2px alpha(currentColor, 0.4);
+}
+
+#control-center button:disabled {
+    opacity: 0.5;
+}

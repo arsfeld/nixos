@@ -45,6 +45,9 @@
           '';
       }
       // inputs.nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
+        pantheon-control-center-test = inputs.nixpkgs.legacyPackages.${system}.testers.nixosTest (
+          import ../../tests/pantheon-control-center-test.nix
+        );
         pantheon-dock-test = inputs.nixpkgs.legacyPackages.${system}.testers.nixosTest (
           import ../../tests/pantheon-dock-test.nix
         );
