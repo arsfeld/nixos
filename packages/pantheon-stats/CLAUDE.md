@@ -22,9 +22,14 @@ Rules:
 - **Reading happens on a thread:** this runs inside the panel.
 - **A widget's width never depends on its value,** or its neighbours would shift.
 - **Network counts hardware only.** A VPN's or container's traffic crosses the same card and would count twice.
+- **Nix wraps programs,** so the kernel's name for all of elementary's apps is `.io.elementary.`:
+  `name_of` takes names from the command line. `Processes.vala` is twice in the repo (here and in
+  `modules/desktop/pantheon-power`); fix both.
+- Processor time needs two readings, so the second comes half a second after opening, with
+  "Measuring…" until then.
 - An app's memory is what its processes have to themselves (resident less shared).
 
-Look at it with `just pantheon::stats-preview out.png panel processor` (or `app`, and `PREVIEW_DARK=1`), on a made-up
+Look at it with `just pantheon::stats-preview out.png panel processor` (or `app`, with `PREVIEW_MODE=settings` for its settings, and `PREVIEW_DARK=1`), on a made-up
 computer whose clock runs ten times as fast (`STATS_PREVIEW_ROOT`). A new build shows in the panel after a new login.
 
 `debian/` and `ci/` make the package for elementary OS 8; `.github/workflows/pantheon-stats-deb.yml` checks it in

@@ -14,6 +14,11 @@ should not need touching. elementary's master is on GTK 4 for its next release a
 - **An NVIDIA card that is asleep is not asked anything:** `nvidia-smi` would wake it.
 - **"Busiest Apps" is processor time, not energy,** and says so: Linux has no per-app energy figure.
   A process counts for the app that started it.
+- **Nix wraps programs,** so the kernel's name for all of elementary's apps is `.io.elementary.`:
+  `name_of` takes names from the command line. `Processes.vala` is twice in the repo (here and in
+  `packages/pantheon-stats/src/core`); fix both.
+- Processor time needs two readings, so the second comes half a second after opening, with
+  "Measuring…" until then.
 - The watts next to the battery icon come from UPower, which refreshes them by itself, so they lag the
   popover's by up to half a minute and cost nothing.
 - **Whole-laptop power is known only on battery,** where it is what the battery gives. On the
