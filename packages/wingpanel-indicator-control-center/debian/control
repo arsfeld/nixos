@@ -37,6 +37,7 @@ Description: Control Center for Pantheon's top bar
  awake and microphone tiles, brightness and volume sliders, the media player
  and the session buttons.
  .
- It sits beside the other indicators and replaces none. What the computer
- does not have, it does not show. Wingpanel loads indicators at startup, so
- log out and back in after installing.
+ It takes the place of elementary's Quick Settings icon, which comes back
+ when this package is removed. What the computer does not have, it does not
+ show. Wingpanel loads indicators at startup, so log out and back in after
+ installing.

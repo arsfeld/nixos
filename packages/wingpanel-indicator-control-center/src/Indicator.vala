@@ -18,6 +18,23 @@ public class ControlCenter.Indicator : Wingpanel.Indicator {
     construct {
         Gtk.IconTheme.get_default ().add_resource_path ("/io/elementary/wingpanel/control-center/icons");
         visible = true;
+
+        var manager = Wingpanel.IndicatorManager.get_default ();
+        manager.indicator_added.connect (hide_stock);
+        foreach (var indicator in manager.get_indicators ()) {
+            hide_stock (indicator);
+        }
+    }
+
+    /*
+     * This one replaces elementary's Quick Settings. That plugin also owns the
+     * log-out and shut-down dialogs, so it stays loaded and only its icon goes.
+     */
+    private void hide_stock (Wingpanel.Indicator indicator) {
+        if (indicator.code_name == Wingpanel.Indicator.QUICKSETTINGS) {
+            indicator.visible = false;
+            message ("Control Center: hid Quick Settings");
+        }
     }
 
     public override Gtk.Widget get_display_widget () {

@@ -12,8 +12,8 @@ Wired in by `modules/desktop/pantheon-control-center.nix` on every Pantheon host
   `buildInputs` in `package.nix`, through nixpkgs' Wingpanel wrapper.
 - **The code name is `session`,** not `control-center`: Wingpanel orders by a fixed list of
   names, and that unused one is rightmost. `open-indicator` takes `<'session'>`.
-- The log-out and shut-down dialogs belong to the stock Quick Settings indicator. Removing that
-  one would leave these buttons doing nothing.
+- **It replaces elementary's Quick Settings by hiding its icon** (`hide_stock`), at run time, so the
+  `.deb` does it too. That plugin must stay installed: it owns the log-out and shut-down dialogs.
 - `src/icons` other than `control-center`, `-night` and `-awake` are elementary's (GPL-3), from
   its own indicators, which bundle them, so no icon theme has them.
 

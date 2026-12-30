@@ -5,9 +5,9 @@
 # Package: packages/wingpanel-indicator-control-center (its CLAUDE.md says how
 # to look at it without a Pantheon session).
 #
-# It adds to the stock indicators and replaces none. Quick Settings above all
-# has to stay: its plugin owns the log-out and shut-down dialogs, which this
-# one's session buttons bring up.
+# It hides the icon of elementary's own Quick Settings, but that indicator has
+# to stay installed: its plugin owns the log-out and shut-down dialogs, which
+# this one's session buttons bring up.
 #
 # Gated on the upstream option rather than constellation.*, so the VM test
 # (tests/pantheon-control-center-test.nix) can import this module alone;

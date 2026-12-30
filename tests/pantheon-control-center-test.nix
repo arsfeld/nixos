@@ -57,6 +57,7 @@ in {
     with subtest("Wingpanel loads the indicator"):
         machine.wait_until_succeeds("${panel}")
         machine.wait_until_succeeds("journalctl -b -q ${domain} | grep -q 'Control Center: ready'", timeout=120)
+        machine.succeed("journalctl -b -q ${domain} | grep -q 'Control Center: hid Quick Settings'")
         panel_pid = machine.succeed("${panel}").strip()
 
     with subtest("The popover opens with its tiles"):
