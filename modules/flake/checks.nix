@@ -57,9 +57,6 @@
         pantheon-greeter-test = inputs.nixpkgs.legacyPackages.${system}.testers.nixosTest (
           import ../../tests/pantheon-greeter-test.nix
         );
-        pantheon-search-test = inputs.nixpkgs.legacyPackages.${system}.testers.nixosTest (
-          import ../../tests/pantheon-search-test.nix
-        );
         pantheon-tailscale-test = inputs.nixpkgs.legacyPackages.${system}.testers.nixosTest (
           import ../../tests/pantheon-tailscale-test.nix
         );

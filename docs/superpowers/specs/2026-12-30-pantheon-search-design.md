@@ -21,7 +21,7 @@ panel button and its keys.
   does not tile it.
 - **The clipboard is watched over X11.** Wayland shows it only to the focused window and Gala
   has no data-control protocol, but Mutter mirrors it to XWayland whatever has the focus. This
-  rests on Mutter's behaviour; the VM test would notice a change.
+  rests on Mutter's behaviour, so check copying after a Mutter update.
 - **Pasting is a real Ctrl+V** (Ctrl+Shift+V in terminals) through Mutter's RemoteDesktop API,
   sent once the previous window has the focus back.
 - **Files by name from an index in memory**, walked again when older than two minutes and the

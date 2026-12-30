@@ -67,6 +67,22 @@ public class PantheonSearch.Grid : Gtk.Box {
         select (0, 0);
     }
 
+    /** Draw every icon once, unseen, so that each is loaded before the grid is first shown. */
+    public void draw_icons (Gsk.Renderer renderer) {
+        var theme = Gtk.IconTheme.get_for_display (get_display ());
+        var snapshot = new Gtk.Snapshot ();
+        foreach (unowned var app in apps.all) {
+            var icon = theme.lookup_by_gicon (
+                apps.item (app).icon ?? new ThemedIcon ("application-default-icon"), 48, scale_factor,
+                get_direction (), 0);
+            icon.snapshot (snapshot, 48, 48);
+        }
+        var node = snapshot.to_node ();
+        if (node != null) {
+            renderer.render_texture (node, null);
+        }
+    }
+
     private void add_section (string heading, GenericArray<Apps.App> members) {
         append (new Gtk.Label (heading) { xalign = 0, css_classes = {"heading"} });
         Line? line = null;

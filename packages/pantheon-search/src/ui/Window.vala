@@ -192,6 +192,25 @@ public class PantheonSearch.Window : Gtk.ApplicationWindow {
         show_launcher (wanted);
     }
 
+    /**
+     * Do the slow parts of the first opening ahead of it: starting the renderer, the styles and the icons.
+     * It took half a second, in which what was typed went to the window behind.
+     */
+    public void warm_up () {
+        int natural;
+        measure (Gtk.Orientation.HORIZONTAL, -1, null, out natural, null, null);
+        measure (Gtk.Orientation.VERTICAL, natural, null, null, null, null);
+        // GTK shares what a renderer has compiled and uploaded with the others on the display.
+        var surface = new Gdk.Surface.toplevel (get_display ());
+        var renderer = Gsk.Renderer.for_surface (surface);
+        if (renderer != null) {
+            grid.draw_icons (renderer);
+            renderer.unrealize ();
+        }
+        surface.destroy ();
+        debug ("Warm");
+    }
+
     public void show_launcher (Mode wanted) {
         if (visible) {
             set_mode (wanted);
@@ -216,6 +235,7 @@ public class PantheonSearch.Window : Gtk.ApplicationWindow {
         add_tick_callback (() => {
             place_card ();
             if (!visible || (is_active && card_shown.width > 0) || frames++ > 60) {
+                debug ("Ready to type after %d ms", (int) ((get_monotonic_time () - opened_at) / 1000));
                 return Source.REMOVE;
             }
             shell.focus ();

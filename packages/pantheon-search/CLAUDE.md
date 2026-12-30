@@ -37,9 +37,9 @@ view's menu has the history, its retention and Clear; the rest are dconf keys, f
 
 ## Checking it
 
-`nix build .#checks.x86_64-linux.pantheon-search-test -L` boots Pantheon, opens it with the real
-shortcuts and leaves screenshots in `result/`. On a host: `journalctl --user -u pantheon-search`
+`nix build .#pantheon-search` runs the unit tests; there is no VM test. On a host: `journalctl --user -u pantheon-search`
 (it logs opening, closing and pasting, and the address of anything that failed to open, never what was copied);
-`G_MESSAGES_DEBUG=pantheon-search` in the unit's environment adds why a copy was not kept.
+`G_MESSAGES_DEBUG=pantheon-search` in the unit's environment adds why a copy was not kept and
+how long each opening took to have the keyboard.
 A new build of the service needs `systemctl --user restart pantheon-search`; the panel
 button, a new login.

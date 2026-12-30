@@ -46,6 +46,11 @@ public class PantheonSearch.Service : Gtk.Application {
         hide.activate.connect (() => window.hide_launcher ());
         add_action (hide);
         message ("Ready");
+        // At login everything else is starting too, so this waits for a quiet moment.
+        Idle.add (() => {
+            window.warm_up ();
+            return Source.REMOVE;
+        }, Priority.LOW);
     }
 
     public override void activate () {

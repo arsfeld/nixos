@@ -14,9 +14,6 @@
 #
 # Wingpanel loads indicators only when it starts, so the panel button changes at
 # the next login. The stock menu stays installed, hidden by the new indicator.
-#
-# Gated on the upstream option rather than constellation.*, so the VM test
-# (tests/pantheon-search-test.nix) can import this module alone.
 {
   flake.modules.nixos.pantheon-search = {
     key = "modules/desktop/pantheon-search";
