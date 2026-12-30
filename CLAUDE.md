@@ -893,6 +893,7 @@ Sunholm's rules (`library/sunholm/js/sim.js`) run without a page, so balance cha
 from Node; an island's shape comes from its seed, so changing `world.js` breaks towns already built.
 Hairpin's circuits (`library/hairpin/js/tracks.js`) are rings of corners from which the road, scenery,
 rivals' line and star times are all worked out; saves are keyed by event number, so never reorder them.
+How fast its rivals are, and what a result pays, is `js/rules.js`; with `js/sim.js` it runs from Node, so balance can be measured.
 
 ### Codeman (agent dashboard on raider)
 

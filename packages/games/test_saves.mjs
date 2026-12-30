@@ -73,5 +73,8 @@ test('signing in never lowers an account, in any game', () => {
   assert.deepEqual([town.towns[0].p, town.towns[1].p, town.stars[0], town.cur], [500, 4, 7, 0]);
   assert.equal(join('catchwork', { scraps: 1, done: {} }, { scraps: 8, done: { 3: { t: 40 } } }).done[3].t, 40);
   assert.equal(join('hairpin', { done: { 1: { t: 60, s: 1 } } }, { done: { 1: { t: 50, s: 3 } } }).done[1].t, 50);
+  // Parts and prize money come from both, and a part is never paid for twice.
+  const car = join('hairpin', { won: 300, parts: { pip: [1, 0, 0, 0] }, done: { 2: { s: 3, w: 1 } } }, { won: 900, parts: { pip: [0, 2, 0, 0], kite: [1, 1, 0, 0] }, done: { 2: { s: 2, w: 2 } } });
+  assert.deepEqual([car.won, car.parts.pip, car.parts.kite, car.done[2]], [900, [1, 2, 0, 0], [1, 1, 0, 0], { s: 3, w: 2 }]);
   assert.equal(join('wishfall', { done: { 1: { score: 5 } } }, { done: { 1: { score: 9, moons: 3 } } }).done[1].score, 9);
 });

@@ -86,11 +86,13 @@
       key: 'hairpin.v1',
       // Best result per event from either side; a ghost (g) belongs to the time (t) it was set in.
       merge: (a, b) => {
-        const join = (x = {}, y = {}) => { const [p, q] = (y.t || Infinity) < (x.t || Infinity) ? [y, x] : [x, y]; return { ...q, ...p, s: max(x.s, y.s), ...(x.p || y.p ? { p: max(x.p, y.p) } : {}) }; };
+        const join = (x = {}, y = {}) => { const [p, q] = (y.t || Infinity) < (x.t || Infinity) ? [y, x] : [x, y]; return { ...q, ...p, s: max(x.s, y.s), ...(x.p || y.p ? { p: max(x.p, y.p) } : {}), ...(x.w || y.w ? { w: max(x.w, y.w) } : {}) }; };
         const daily = union(a.daily, b.daily, join), last = Object.keys(daily).sort().pop();
-        return { ...b, ...a, done: union(a.done, b.done, join), seen: { ...b.seen, ...a.seen }, days: max(a.days, b.days), daily: last ? { [last]: daily[last] } : {} };
+        return { ...b, ...a, done: union(a.done, b.done, join), seen: { ...b.seen, ...a.seen }, days: max(a.days, b.days), daily: last ? { [last]: daily[last] } : {},
+          // Money is what was won less what the parts cost, so neither side can spend it twice.
+          ...(a.won || b.won ? { won: max(a.won, b.won) } : {}), parts: union(a.parts, b.parts, (x = [], y = []) => [0, 1, 2, 3].map((i) => max(x[i], y[i]))) };
       },
-      progress: (s) => { const n = Object.values(s.done || {}).filter((d) => d.s).length; return n && [`${n} of 36 events`, n / 36]; },
+      progress: (s) => { const n = Object.values(s.done || {}).filter((d) => d.s).length; return n && [`${n} of 42 events`, n / 42]; },
       home: 'body[data-s=title]',
     },
   };

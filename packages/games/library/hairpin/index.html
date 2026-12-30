@@ -27,19 +27,19 @@
 </section>
 
 <section id="places" class="scr">
-  <header class="bar"><button class="ic" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button><p id="total" class="stars-total"></p><button class="ic" data-garage aria-label="Garage"><svg viewBox="0 0 24 24"><path d="M4 15v-3l2.2-4.6A2 2 0 0 1 8 6.2h8a2 2 0 0 1 1.8 1.2L20 12v3M4 15h16M4 15v2.5M20 15v2.5M5 11.5h14"/></svg></button></header>
+  <header class="bar"><button class="ic" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button><div class="tot"><p id="total" class="stars-total"></p><p class="stars-total" aria-label="Prize money"><svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 17V7l8 10V7"/></svg><span id="cash"></span></p></div><button class="ic" data-garage aria-label="Garage"><svg viewBox="0 0 24 24"><path d="M4 15v-3l2.2-4.6A2 2 0 0 1 8 6.2h8a2 2 0 0 1 1.8 1.2L20 12v3M4 15h16M4 15v2.5M20 15v2.5M5 11.5h14"/></svg></button></header>
   <div id="cards"></div>
   <div id="dots"></div>
   <button class="ic side" id="prev" aria-label="Previous place"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button><button class="ic side" id="nxt" aria-label="Next place"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
 </section>
 
 <section id="garage" class="scr">
-  <header class="bar"><button class="ic" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button></header>
+  <header class="bar"><button class="ic" data-back aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button><p class="stars-total" aria-label="Prize money"><svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 17V7l8 10V7"/></svg><span id="gcash"></span></p></header>
   <div class="swipe" id="swipe"></div>
   <button class="ic side" id="carp" aria-label="Previous car"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button><button class="ic side" id="carn" aria-label="Next car"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
   <div class="spec">
     <h2 id="carName"></h2><p id="carAbout"></p>
-    <dl id="stats"></dl>
+    <div id="stats"></div>
     <div id="paints" role="radiogroup" aria-label="Paint"></div>
     <button class="big" id="take"></button>
   </div>
@@ -55,11 +55,13 @@
   </div>
   <div id="pop" aria-live="polite"></div>
   <div id="note"></div>
-  <div id="speed"><b>0</b><i>km/h</i></div>
+  <div id="speed"><b>0</b><i>km/h</i><div id="tyre"><i>Tyres</i><span></span></div></div>
   <button id="boost" aria-label="Boost"><svg viewBox="0 0 100 100" aria-hidden="true"><g id="pips"></g></svg><span>Boost</span></button>
   <div class="pad l" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></div><div class="pad r" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></div>
   <div id="lights"><i></i><i></i><i></i></div>
-  <div id="brief"><p id="bk"></p><h2 id="bt"></h2><p id="bb"></p></div>
+  <div id="brief"><p id="bk"></p><h2 id="bt"></h2><p id="bb"></p>
+    <div class="ask"><div class="opt"><div id="blevel" class="seg" role="radiogroup" aria-label="Class"></div><p id="blsay"></p></div><div class="opt"><div id="btyre" class="seg" role="radiogroup" aria-label="Tyres"></div><p id="btsay"></p></div><p id="bsay"></p>
+    <div class="row"><button class="ic" id="bback" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button><button class="big" id="ready">To the grid</button></div></div></div>
   <div id="coach"></div>
 </section>
 
@@ -68,6 +70,7 @@
     <p id="rk"></p><h2 id="rt"></h2>
     <div id="rs"></div>
     <p id="rb"></p>
+    <p class="won"><svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M8 17V7l8 10V7"/></svg><b id="rwon"></b></p>
     <ol id="rl"></ol>
     <p id="ru"></p>
     <div class="row"><button class="big" id="rnext"></button><button class="ic" id="ragain" aria-label="Race again"><svg viewBox="0 0 24 24"><path d="M5.5 12a6.5 6.5 0 1 0 2.2-4.9M5.5 4.5v4h4"/></svg></button><button class="ic" id="rplaces" aria-label="Places"><svg viewBox="0 0 24 24"><rect x="3.5" y="6" width="17" height="12" rx="1.5"/><path d="M13 6v12M16 10h2M16 13h2"/></svg></button></div>
@@ -81,6 +84,7 @@
     <label>Music<input type="range" id="music" min="0" max="100"></label>
     <label>Sound<input type="range" id="sound" min="0" max="100"></label>
     <label class="sw">Brake for corners and steady the wheel for me<input type="checkbox" id="help"></label>
+    <label class="sw">Show where to brake on the road<input type="checkbox" id="marks"></label>
     <label class="sw touch">Steer by sliding a thumb<input type="checkbox" id="slide"></label>
     <label class="sw">Calmer camera<input type="checkbox" id="calm"></label>
     <p class="keys">Arrows or A and D steer, down brakes, space boosts. On a touch screen, hold a side to steer and both sides to brake.</p>

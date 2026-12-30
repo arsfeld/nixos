@@ -39,6 +39,8 @@ export const PLACES = [
   { id: 'bay', name: 'Lantern Bay', from: 'Good night from', need: 66, tracks: ['n1', 'n2', 'n3'], boss: 'The Heron' },
 ];
 
-// Six events a place. An event's id is place * 6 + n, and saves are keyed by it: never reorder.
+// Six events a place, and a Grand Prix over all three of its circuits. An event's id is
+// place * 6 + n, or 36 + place for a Grand Prix, and saves are keyed by it: never reorder.
 const MODES = [['race', 0], ['time', 0], ['race', 1], ['rush', 1], ['last', 2], ['duel', 2]];
-export const EVENTS = PLACES.flatMap((p, i) => MODES.map(([mode, t], n) => ({ id: i * 6 + n, place: i, n, mode, track: p.tracks[t] })));
+export const EVENTS = PLACES.flatMap((p, i) => [...MODES.map(([mode, t], n) => ({ id: i * 6 + n, place: i, n, mode, track: p.tracks[t] })), { id: 36 + i, place: i, n: 6, mode: 'cup', track: p.tracks[0] }]);
+export const POINTS = [10, 7, 5, 3, 2, 1];
