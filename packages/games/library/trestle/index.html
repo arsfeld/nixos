@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trestle</title>
+<meta name="description" content="Design bridges out of timber, steel and cable, then send the traffic over them.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#16262b">
+<link rel="preload" href="fonts/national-park.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-s="title">
+<canvas id="stage" aria-label="The crossing"></canvas>
+<div id="veil"></div>
+<div id="shadeTop"></div>
+
+<section id="title" class="scr">
+  <div class="mark"><h1>Trestle</h1><p id="tally"></p></div>
+  <div class="menu">
+    <button id="go" class="big"><b></b><span></span></button>
+    <button id="toMap" class="btn"><b>All crossings</b><span id="starCount"></span></button>
+    <button id="toDaily" class="btn"><b>Today's crossing</b><span id="dayBest"></span></button>
+  </div>
+  <button class="ic" id="toSet" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></svg></button>
+</section>
+
+<section id="map" class="scr" hidden>
+  <header><button class="ic" data-home aria-label="Back"><svg viewBox="0 0 24 24"><path d="M14.500 5.500 8 12l6.500 6.500"/></svg></button><p id="total"></p></header>
+  <div class="place"><button class="ic" id="prev" aria-label="Previous region"><svg viewBox="0 0 24 24"><path d="M14.500 5.500 8 12l6.500 6.500"/></svg></button><div><h2 id="placeName"></h2><p id="placeWord"></p></div><button class="ic" id="next" aria-label="Next region"><svg viewBox="0 0 24 24"><path d="M9.500 5.500 16 12l-6.500 6.500"/></svg></button></div>
+  <div id="tiles"></div>
+</section>
+
+<section id="build" class="scr" hidden>
+  <div id="top">
+    <button class="ic" id="menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+    <button id="bill" aria-label="Cost and stars"><b>$0</b><span id="goals"></span></button>
+    <button class="ic" id="hint" aria-label="Show one way to do it"><svg viewBox="0 0 24 24"><path d="M9.500 17.500h5M10.500 20.500h3M12 3.500a6 6 0 0 0-3.600 10.800c.7.6 1.100 1.200 1.100 2h5c0-.8.4-1.400 1.100-2A6 6 0 0 0 12 3.500Z"/></svg></button>
+  </div>
+  <p id="coach" hidden></p>
+  <div id="bar">
+    <div id="edits"><button class="ic" id="undo" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 5 4.500 9.500 9 14M5 9.500h9a5 5 0 0 1 0 10h-3"/></svg></button><button class="ic" id="redo" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="M15 5l4.500 4.500L15 14M19 9.500h-9a5 5 0 0 0 0 10h3"/></svg></button><button class="ic" id="fit" aria-label="See the whole crossing" hidden><svg viewBox="0 0 24 24"><path d="M4 9V5h4M20 9V5h-4M4 15v4h4M20 15v4h-4"/></svg></button></div>
+    <div id="tools" role="toolbar" aria-label="Materials and tools"></div>
+    <button id="drive"><svg viewBox="0 0 24 24"><path d="M8 5.500 18 12 8 18.500Z"/></svg><b>Drive</b></button>
+  </div>
+</section>
+
+<section id="run" class="scr" hidden>
+  <div id="rtop"><button class="ic" id="stop" aria-label="Back to building"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button><p id="who"></p><button class="ic" id="xray" aria-label="Show the load on every piece" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 18 9 7l6 11 5-11M4 18h11M9 7h11"/></svg></button><button class="ic" id="fast" aria-label="Twice the speed" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 6l8 6-8 6ZM12.500 6l8 6-8 6Z"/></svg></button></div>
+  <div id="key" hidden><i></i><span>Easy</span><span>Breaking</span></div>
+</section>
+
+<div id="finger" hidden></div>
+<div id="intro" hidden></div>
+<div id="toast" role="status"></div>
+<div id="shade" hidden><div id="card" role="dialog" aria-modal="true"></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

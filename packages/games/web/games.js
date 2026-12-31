@@ -120,6 +120,16 @@
       progress: (s) => { const n = Object.values(s.best || {}).reduce((k, c) => k + (c.k || 0), 0); return (count(s.best) > 0 || s.cur) && [`${n} of 24 stars`, n / 24]; },
       home: 'body[data-s=title]',
     },
+    trestle: {
+      key: 'trestle.v1',
+      // The cheapest crossing and the most stars from either side; each bridge as it was last built.
+      merge: (a, b) => {
+        const last = (x, y) => ((y?.t || 0) > (x?.t || 0) ? y : x) || {}, join = (x = {}, y = {}) => ({ ...last(x, y), ...(x.c || y.c ? { c: Math.min(x.c || 1e9, y.c || 1e9), s: max(x.s, y.s) } : {}) });
+        return { ...b, ...a, done: union(a.done, b.done, join), designs: union(a.designs, b.designs, last), daily: union(a.daily, b.daily, join), seen: { ...b.seen, ...a.seen }, ts: max(a.ts, b.ts) };
+      },
+      progress: (s) => count(s.done) > 0 && [`${count(s.done)} of 36 crossings`, count(s.done) / 36],
+      home: 'body[data-s=title]',
+    },
     nds: {
       key: 'nds.v1',
       // One .sav per game code; each browser keeps its newest save of each game.
