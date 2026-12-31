@@ -105,7 +105,7 @@
         for (const k in cur) if ((k[0] === 'r' && over(k, done, a.done)) || (k[0] === 'd' && over(k, daily, a.daily))) delete cur[k];
         return { ...b, ...a, done, daily, cur, made: max(a.made, b.made), seen: { ...b.seen, ...a.seen } };
       },
-      progress: (s) => count(s.done) + count(s.daily) + (s.made || 0) > 0 && [`${count(s.done)} of 60 pictures`, count(s.done) / 60],
+      progress: (s) => count(s.done) + count(s.daily) + (s.made || 0) > 0 && [`${count(s.done)} of 100 pictures`, count(s.done) / 100],
       home: 'body:has(#home:not([hidden]))',
     },
   };

@@ -17,8 +17,9 @@ function byHints(p, name) {
 }
 
 test('the pictures', () => {
-  assert.deepEqual(WALLS.map((w) => w.pics.length), [10, 10, 10, 10, 10, 10]);
-  assert.equal(new Set(WALLS.flatMap((w) => w.pics.map((p) => p.name))).size, 60);
+  assert.deepEqual(WALLS.map((w) => w.pics.length), Array(10).fill(10));
+  assert.equal(new Set(WALLS.flatMap((w) => w.pics.map((p) => p.name))).size, 100);
+  assert.match(readFileSync(new URL('web/games.js', import.meta.url), 'utf8'), /of 100 pictures`, count\(s\.done\) \/ 100/);
   for (const p of WALLS.flatMap((w) => w.pics)) {
     assert.ok(p.rows.every((r) => r.length === p.w), `${p.name}: uneven rows`); assert.ok(p.ink.every(Boolean), `${p.name}: unknown colour`);
     const q = puzzle(p.w, p.h, p.sol), s = solve(q); assert.equal(s.left, 0, `${p.name}: needs guessing`); byHints(q, p.name);
