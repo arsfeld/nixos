@@ -28,7 +28,6 @@
     check: '<path d="M5 12.5l4.5 4.5L19 7.5" stroke-width="3.4"/>', skip: '<path d="M5 5.5l8 6.5-8 6.5zM18 5.5v13"/>',
   };
   const ic = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n]}</svg>`;
-  const EVERY = 5; // a bonus round follows every fifth level, so one always comes right after a hard level
   const makeFor = (o) => (o.daily ? HF.makeDaily(o.daily) : o.bonus ? HF.makeBonus(o.bonus) : HF.makeLevel(o.level));
   const COIN = '<i class="coin"></i>';
   const fmt = (n) => n.toLocaleString('en-US');
@@ -72,7 +71,7 @@
     $('veil').hidden = false;
     if (!opts.still) { s.scrollTop = 0; s.querySelector(opts.focus || 'button')?.focus({ preventScroll: true }); }
   }
-  const closeSheet = () => { if (sheetName === 'stuck' && G && G.dead) setTimeout(() => { if (G && G.dead && !G.won && !sheetName) nudge('dead'); }, 50); $('veil').hidden = true; sheetName = ''; lastFocus?.focus?.({ preventScroll: true }); };
+  const closeSheet = () => { $('veil').hidden = true; sheetName = ''; lastFocus?.focus?.({ preventScroll: true }); };
 
   // ---------- screens ----------
   const swap = (to) => {
@@ -94,7 +93,7 @@
   const relayout = (snap) => { areas(); stage.layout(snap); placeKeys(); };
 
   function goHome() {
-    swap('home'); G = null; $('keys').innerHTML = '';
+    swap('home'); G = null; dress(); $('keys').innerHTML = '';
     if (!$('veil').hidden) closeSheet();
     A.world(worldOf(D.level)); stage.setWorld(worldOf(D.level));
     const done = (D.level - 1) % PER;
@@ -129,12 +128,12 @@
     d.held = false; d.i++; d.at = stage.time + 1.1;
     const n = HF.pourCount(d.board[f], d.board[t]), c = d.board[f].slice(-1);
     d.board = HF.applyMove(d.board, f, t);
-    const now = d.board[t], order = d.board.filter(HF.isDone).length;
+    const now = d.board[t], order = d.board.filter((b) => HF.isDone(b)).length;
     stage.pour(f, t, n, c, { landed: () => HF.isDone(now) && stage.complete(t, order) });
   }
 
   // ---------- levels ----------
-  const special = { hard: 'A tough one. Take your time.', expert: 'Expert level. Plan a few pours ahead.', mystery: 'Murky layers show their colour once they reach the top.', bonus: 'A quiet one. Undo is free, so just enjoy the pouring.' };
+  const special = { hard: 'A tough one. Take your time.', expert: 'Expert level. Plan a few pours ahead.', mystery: 'Murky layers show their colour once they reach the top.', bonus: 'Small bottles, easy pours. Undo is free.' };
   function begin(opts) { // opts: {level}, {daily} or {bonus}
     const L = makeFor(opts);
     G = { ...opts, L, dead: false, back: 0, board: L.board.slice(), hidden: L.hidden.slice(), hist: [], sel: -1, undos: UNDOS, used: false, extra: opts.extra || 0, restarts: opts.restarts || 0, pours: 0, order: 0, won: false };
@@ -145,13 +144,14 @@
   }
   function resume(cur) {
     const L = makeFor(cur);
-    G = { ...cur, L, sel: -1, order: cur.board.filter(HF.isDone).length, won: false };
+    G = { ...cur, L, sel: -1, order: cur.board.filter((b) => HF.isDone(b, L.size)).length, won: false };
     open(true);
   }
   const nameOf = () => (G.daily ? 'Daily puzzle' : G.bonus ? 'Bonus round' : 'Level ' + G.level);
   function open(intro) {
     $('toast').classList.remove('on'); demo = null; G.coach = !G.daily && G.level <= 3;
     if (!$('veil').hidden) closeSheet();
+    dress();
     const w = G.daily ? Math.abs(+G.daily.slice(-2)) % WORLDS.length : worldOf(G.level || D.level);
     swap('game'); A.world(w); stage.setWorld(w);
     stage.cam.fill = G.bonus ? 1.08 : G.daily ? 0.75 : fillOf((G.level - 1) % PER); stage.goal = G.bonus ? { blur: 0.8, dark: 0.42 } : { ...cam.game };
@@ -162,10 +162,11 @@
     coach(); paintTools(); shown = D.coins; paintCoins(shown);
     areas(); stage.setBoard(G.board, G.hidden, { intro }); buildKeys();
   }
-  const keep = () => { D.cur = G && !G.won ? { level: G.level, daily: G.daily, bonus: G.bonus, board: G.board, hidden: G.hidden, hist: G.hist.slice(-60), undos: G.undos, used: G.used, extra: G.extra, restarts: G.restarts, pours: G.pours } : null; SV.write(); };
+  const keep = () => { D.cur = G && !G.won ? { level: G.level, daily: G.daily, bonus: G.bonus, size: G.L.size, board: G.board, hidden: G.hidden, hist: G.hist.slice(-60), undos: G.undos, used: G.used, extra: G.extra, restarts: G.restarts, pours: G.pours } : null; SV.write(); };
 
-  const can = (a, b) => Math.min(HF.pourCount(G.board[a], G.board[b]), G.board[a].length - G.hidden[a]);
-  const movable = (i) => G.board[i] && !HF.isDone(G.board[i]);
+  const can = (a, b) => Math.min(HF.pourCount(G.board[a], G.board[b], G.L.size), G.board[a].length - G.hidden[a]);
+  const full = (b) => HF.isDone(b, G.L.size);
+  const movable = (i) => G.board[i] && !full(G.board[i]);
 
   let later = [];
   const when = (test, fn) => later.push({ test, fn, g: G });
@@ -195,44 +196,29 @@
     const board = G.board.slice(), hidden = G.hidden.slice();
     board[to] += c.repeat(n); board[from] = board[from].slice(0, -n);
     if (hidden[from] >= board[from].length) hidden[from] = Math.max(0, board[from].length - 1);
-    if (HF.isDone(board[to])) hidden[to] = 0;
+    if (full(board[to])) hidden[to] = 0;
     G.board = board; G.hidden = hidden; G.sel = -1; G.hintOn = null; G.pours++; D.stats.pours++;
     stage.hint(-1, -1); stage.select(-1); buzz(12);
-    const won = HF.isWon(board);
+    const won = HF.isWon(board, G.L.size);
     if (won) { G.won = true; }
     stage.pour(from, to, n, c, {
       emptied: () => { if (g === G) stage.setHidden(from, G.hidden[from]); },
       landed: () => {
         if (g !== G) return;
-        if (HF.isDone(G.board[to]) && !stage.busyIn(to) && !stage.bottles[to].capGoal) { stage.complete(to, G.order++); D.stats.sorted++; buzz([15, 40, 25]); }
-        if (won) when(stage.settled, win); else checkStuck();
+        if (full(G.board[to]) && !stage.busyIn(to) && !stage.bottles[to].capGoal) { stage.complete(to, G.order++); D.stats.sorted++; buzz([15, 40, 25]); }
+        if (won) when(stage.settled, win);
       },
     });
     const left = HF.blocks(board); if (left < G.least) { G.least = left; G.wait = 0; }
     paintTools(); labelKeys(); coach(); if (won) nudge(''); else { keep(); judge(); }
   }
 
-  function checkStuck() {
-    if (!G || G.won || !stage.settled() && stage.jobs.some((j) => !j.full)) return;
-    const b = G.board;
-    let open = false;
-    for (let i = 0; i < b.length && !open; i++) for (let j = 0; j < b.length; j++) if (i !== j && can(i, j) > 0 && (b[j] || !HF.isUniform(b[i]))) { open = true; break; }
-    if (!open) { const g = G; when(stage.settled, () => { if (g === G && !G.won && b === G.board) stuck(); }); return; }
-  }
-  function stuck(again) {
-    nudge(''); if (!again) { A.fail(); buzz([20, 60, 20]); }
-    const cost = G.bonus || G.undos > 0 ? 'Undo' : `Undo ${COIN}${COST.undo}`;
-    sheet('stuck', `<h2>No pours left</h2><p>Nothing here can be poured. Step back, or make some room.</p><div class="stack">
-      ${G.back ? `<button class="btn" data-do="rewind">Go back ${G.back} pour${G.back > 1 ? 's' : ''}</button>` : ''}${G.extra < 2 ? `<button class="btn ok" data-do="bottle">Add a bottle ${COIN}${COST.bottle}</button>` : ''}<div class="pair"><button class="btn alt" data-do="undo">${cost}</button><button class="btn alt" data-do="restart">Restart</button></div>
-      ${skippable() ? '<button class="btn alt" data-do="skip">Skip this level</button>' : ''}</div>`, { still: !!again });
-  }
   const skippable = () => G && !G.daily && (G.bonus || G.restarts >= 4);
 
   function undo() {
     if (!G || G.won || !G.hist.length) return;
     if (!stage.settled()) { const g = G; if (!G.undoWait) { G.undoWait = true; when(stage.settled, () => { g.undoWait = false; if (g === G) undo(); }); } return; }
     if (G.bonus); else if (G.undos > 0) G.undos--; else if (!pay(COST.undo)) return;
-    if (sheetName === 'stuck') closeSheet();
     const h = G.hist.pop();
     G.sel = -1; stage.select(-1); stage.hint(-1, -1); G.hintOn = null;
     stage.unpour(h.f, h.t, h.n, h.b[h.f].slice(-1));
@@ -241,29 +227,29 @@
     paintTools(); labelKeys(); keep(); judge();
   }
   // ---------- help when stuck ----------
-  // A background check looks at the board after every pour and says so if it has become impossible.
+  // A background check looks at the board after every pour. Whether no pour is left or the pours that are left lead
+  // nowhere, the answer is the same quiet bar above the tools.
   let ref = null, asked = 0, heard = false;
   try { ref = new Worker('js/referee.js'); ref.onmessage = (e) => { heard = true; ruling(e.data); }; ref.onerror = () => { ref = null; judge(); }; } catch {}
   function judge() {
     const id = ++asked;
     if (!G || G.won) return;
     if (ref) {
-      ref.postMessage({ id, board: G.board, past: G.hist.map((h) => h.b) });
+      ref.postMessage({ id, size: G.L.size, board: G.board, past: G.hist.map((h) => h.b) });
       if (!heard) setTimeout(() => { if (!heard && ref) { ref = null; judge(); } }, 4000);
       return;
     }
     // No background worker in this browser: do a shorter check right here.
-    const dead = !!HF.solve(G.board, 4000, 3).dead; let back = 0;
-    if (dead) for (let k = 1; k <= G.hist.length && !back; k++) if (HF.solve(G.hist[G.hist.length - k].b, 6000, 3).moves) back = k;
+    const dead = !!HF.solve(G.board, 4000, 3, G.L.size).dead; let back = 0;
+    if (dead) for (let k = 1; k <= G.hist.length && !back; k++) if (HF.solve(G.hist[G.hist.length - k].b, 6000, 3, G.L.size).moves) back = k;
     ruling({ id, dead, back });
   }
   function ruling(r) {
     if (r.id !== asked || !G || G.won) return;
     const news = r.dead && !G.dead;
     G.dead = r.dead; G.back = r.back;
-    if (sheetName === 'stuck') { if (r.dead) stuck(true); return; }
     if (!r.dead) { if (nudged === 'dead') nudge(''); return; }
-    const g = G; when(stage.settled, () => { if (g === G && G.dead && !G.won && sheetName !== 'stuck') { nudge('dead'); if (news) { A.nope(); buzz([20, 50, 20]); } } });
+    const g = G; when(stage.settled, () => { if (g === G && G.dead && !G.won) { nudge('dead'); if (news) { A.nope(); buzz([20, 50, 20]); } } });
   }
   let nudged = '';
   function nudge(kind) {
@@ -300,8 +286,8 @@
     if (!G || G.won) return;
     if (G.hintOn) { stage.hint(...G.hintOn); return; }
     if (!stage.settled()) { when(stage.settled, () => hint(free)); return; }
-    let r = HF.solve(G.board, 30000), k = 0;
-    if (!r.moves) for (k = 1; k <= G.hist.length; k++) { r = HF.solve(G.hist[G.hist.length - k].b, 12000); if (r.moves) break; }
+    let r = HF.solve(G.board, 30000, 2.2, G.L.size), k = 0;
+    if (!r.moves) for (k = 1; k <= G.hist.length; k++) { r = HF.solve(G.hist[G.hist.length - k].b, 12000, 2.2, G.L.size); if (r.moves) break; }
     if (!r.moves) { toast('No hint found for this board. Try a restart.'); return; }
     if (!free && !pay(COST.hint)) return;
     G.wait = free ? -PATIENCE / 2 : 0; if (nudged === 'offer') nudge(''); $('game').querySelector('.tray').children[1].classList.remove('call');
@@ -344,7 +330,7 @@
       if (D.streak > 1) { const s = Math.min(20, (D.streak - 1) * 4); coins += s; lines.push(`${D.streak} in a row +${s}`); }
       if (L.kind === 'hard' || L.kind === 'expert') st.hard++; if (L.kind === 'mystery') st.mystery++;
       D.level = old + 1;
-      if (old % EVERY === 0) D.bonus = old;
+      if (HF.bonusAfter(old)) D.bonus = old;
     }
     st.wins++; if (clean && !G.bonus) st.clean++;
     const side = G.daily || G.bonus, done = side ? 0 : ((old - 1) % PER) + 1, whole = done === PER, w = side ? null : WORLDS[worldOf(old)];
@@ -397,7 +383,7 @@
   const spell = (i) => {
     const b = G.board[i], names = [];
     for (let k = b.length - 1; k >= 0; k--) names.push(k < G.hidden[i] ? 'hidden' : HF.INK_NAMES[b[k]]);
-    return `Bottle ${i + 1}: ` + (b ? (HF.isDone(b) ? 'finished, ' + names[0] : names.join(', ') + ', top first') : 'empty');
+    return `Bottle ${i + 1}: ` + (b ? (full(b) ? 'finished, ' + names[0] : names.join(', ') + ', top first') : 'empty');
   };
   function buildKeys() { $('keys').innerHTML = G.board.map((_, i) => `<button data-b="${i}"></button>`).join(''); labelKeys(); placeKeys(); }
   function labelKeys() { [...$('keys').children].forEach((e, i) => e.setAttribute('aria-label', spell(i))); }
@@ -468,7 +454,7 @@
     dress(); SV.write(); MENUS.shop(true);
     if (mode === 'home') newDemo();
   }
-  const dress = () => { stage.shape = HF.shape(D.skin); stage.style = D.ink; stage.symbols = D.symbols; };
+  const dress = () => { stage.size = G?.L.size || HF.CAP; stage.ring = !!G?.bonus; stage.shape = HF.shape(D.skin, stage.size); stage.style = D.ink; stage.symbols = D.symbols; };
 
   const DO = {
     close: closeSheet, undo, hint: () => hint(), freeHint: () => hint(true), rewind: () => rewind(), bottle, restart, skip, next, home: goHome, play: () => startPlay(),
@@ -476,12 +462,12 @@
   };
   function startPlay() {
     const c = D.cur, want = D.bonus ? { bonus: D.bonus } : { level: D.level };
-    if (c && !c.daily && (D.bonus ? c.bonus === D.bonus : !c.bonus && c.level === D.level)) resume(c); else begin(want);
+    if (c && !c.daily && (D.bonus ? c.bonus === D.bonus && c.size === 3 : !c.bonus && c.level === D.level)) resume(c); else begin(want);
   }
 
   document.addEventListener('click', (e) => {
     const b = e.target.closest('button');
-    if (e.target === $('veil') && !['win', 'stuck'].includes(sheetName)) return closeSheet();
+    if (e.target === $('veil') && sheetName !== 'win') return closeSheet();
     if (!b) return;
     const d = b.dataset;
     if (d.b) return tap(+d.b);

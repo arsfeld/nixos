@@ -2,7 +2,7 @@
 // A bottle is a string of colour letters from bottom to top, for example "aabc". A board is an array of them.
 {
   const HF = (globalThis.HF = globalThis.HF || {});
-  const CAP = 4;
+  const CAP = 4; // layers in a full bottle; bonus rounds use smaller ones, so every rule takes the size
 
   function rng(seed) {
     let a = seed >>> 0;
@@ -28,17 +28,17 @@
     return n;
   };
   const isUniform = (b) => b.length > 0 && topRun(b) === b.length;
-  const isDone = (b) => b.length === CAP && topRun(b) === CAP;
-  const isWon = (board) => board.every((b) => !b || isDone(b));
+  const isDone = (b, size = CAP) => b.length === size && topRun(b) === size;
+  const isWon = (board, size = CAP) => board.every((b) => !b || isDone(b, size));
 
   // How many units would move from a to b. 0 means the pour is not allowed.
-  function pourCount(a, b) {
-    if (!a || b.length >= CAP || isDone(a)) return 0;
+  function pourCount(a, b, size = CAP) {
+    if (!a || b.length >= size || isDone(a, size)) return 0;
     if (b && b[b.length - 1] !== a[a.length - 1]) return 0;
-    return Math.min(topRun(a), CAP - b.length);
+    return Math.min(topRun(a), size - b.length);
   }
-  function applyMove(board, from, to) {
-    const n = pourCount(board[from], board[to]);
+  function applyMove(board, from, to, size = CAP) {
+    const n = pourCount(board[from], board[to], size);
     const next = board.slice();
     next[to] = board[to] + board[from].slice(-n);
     next[from] = board[from].slice(0, -n);
@@ -46,13 +46,13 @@
   }
 
   // Moves worth making: skips moving a one-colour bottle into an empty one, and repeats of the same idea.
-  function usefulMoves(board) {
+  function usefulMoves(board, size = CAP) {
     const out = [];
     let emptySeen;
     const fromSeen = new Set();
     for (let i = 0; i < board.length; i++) {
       const a = board[i];
-      if (!a || isDone(a) || fromSeen.has(a)) continue;
+      if (!a || isDone(a, size) || fromSeen.has(a)) continue;
       fromSeen.add(a);
       emptySeen = false;
       const uni = isUniform(a);
@@ -64,7 +64,7 @@
           if (emptySeen || uni) continue;
           emptySeen = true;
           out.push([i, j]);
-        } else if (pourCount(a, b) > 0) {
+        } else if (pourCount(a, b, size) > 0) {
           if (toSeen.has(b)) continue;
           toSeen.add(b);
           out.push([i, j]);
@@ -83,8 +83,8 @@
 
   // Weighted best-first search. Every pour removes at most one block, so (blocks - colours) never overestimates.
   // Returns {moves} when solved, {dead:true} when the whole space was searched, {} when the budget ran out.
-  function solve(board, budget = 30000, weight = 2.2) {
-    if (isWon(board)) return { moves: [], nodes: 0 };
+  function solve(board, budget = 30000, weight = 2.2, size = CAP) {
+    if (isWon(board, size)) return { moves: [], nodes: 0 };
     const colours = new Set(board.join('')).size;
     const heap = [];
     const push = (item) => {
@@ -121,11 +121,11 @@
     while (heap.length) {
       const cur = pop();
       if (++nodes > budget) return { nodes };
-      for (const m of usefulMoves(cur.b)) {
-        const b = applyMove(cur.b, m[0], m[1]);
+      for (const m of usefulMoves(cur.b, size)) {
+        const b = applyMove(cur.b, m[0], m[1], size);
         const h = blocks(b) - colours;
         const node = { b, g: cur.g + 1, f: cur.g + 1 + weight * h, p: cur, m };
-        if (h === 0 && isWon(b)) {
+        if (h === 0 && isWon(b, size)) {
           const moves = [];
           for (let n = node; n.p; n = n.p) moves.push(n.m);
           return { moves: moves.reverse(), nodes };
@@ -140,19 +140,19 @@
   }
 
   // Share of careless playthroughs that get stuck: a stand-in for how hard a deal feels.
-  function trapRate(board, rand, runs = 24) {
+  function trapRate(board, rand, runs = 24, size = CAP) {
     let stuck = 0;
     for (let r = 0; r < runs; r++) {
       let b = board, last = '';
       for (let step = 0; step < 160; step++) {
-        if (isWon(b)) break;
-        const ms = usefulMoves(b).filter((m) => m[1] + '>' + m[0] !== last);
+        if (isWon(b, size)) break;
+        const ms = usefulMoves(b, size).filter((m) => m[1] + '>' + m[0] !== last);
         if (!ms.length) { stuck++; break; }
         const good = ms.filter((m) => b[m[1]]);
         const pick = good.length && rand() < 0.8 ? good : ms;
         const m = pick[Math.floor(rand() * pick.length)];
         last = m[0] + '>' + m[1];
-        b = applyMove(b, m[0], m[1]);
+        b = applyMove(b, m[0], m[1], size);
       }
     }
     return stuck / runs;
@@ -179,39 +179,39 @@
     return { colours: c, empties: 2, kind: expert ? 'expert' : hard ? 'hard' : mystery ? 'mystery' : 'normal' };
   }
 
-  function deal(colours, empties, letters, rand) {
+  function deal(colours, empties, letters, rand, size) {
     for (;;) {
-      const units = shuffle(letters.slice(0, colours).join('').repeat(CAP).split(''), rand);
+      const units = shuffle(letters.slice(0, colours).join('').repeat(size).split(''), rand);
       const board = [];
-      for (let i = 0; i < colours; i++) board.push(units.slice(i * CAP, i * CAP + CAP).join(''));
-      if (board.some(isDone) || board.some((b) => topRun(b) > 2)) continue;
+      for (let i = 0; i < colours; i++) board.push(units.slice(i * size, i * size + size).join(''));
+      if (board.some((b) => topRun(b) > size - 2)) continue;
       for (let i = 0; i < empties; i++) board.push('');
       return board;
     }
   }
 
   function build(seed, cfg) {
-    const rand = rng(seed);
+    const rand = rng(seed), size = cfg.size || CAP;
     const near = shuffle(LETTERS.slice(0, 8).split(''), rand);
     const letters = near.concat(shuffle(LETTERS.slice(8).split(''), rand));
     const want = cfg.kind === 'bonus' ? 0 : cfg.kind === 'expert' ? 1 : cfg.kind === 'hard' ? 0.8 : cfg.colours <= 5 ? 0.05 : 0.4;
     let best = null;
     for (let tries = 0, found = 0; found < 5 && tries < 60; tries++) {
-      const board = deal(cfg.colours, cfg.empties, letters, rand);
-      const res = solve(board, 6000, 3);
+      const board = deal(cfg.colours, cfg.empties, letters, rand, size);
+      const res = solve(board, 6000, 3, size);
       if (!res.moves) continue;
       found++;
-      const trap = trapRate(board, rand);
+      const trap = trapRate(board, rand, 24, size);
       const miss = Math.abs(trap - want);
       if (!best || miss < best.miss) best = { board, par: res.moves.length, trap, miss };
     }
     // Mystery boards hide every unit except the top one of each bottle.
     const hidden = best.board.map((b) => (cfg.kind === 'mystery' ? Math.max(0, b.length - 1) : 0));
-    return { board: best.board, hidden, par: best.par, trap: best.trap, kind: cfg.kind, colours: cfg.colours };
+    return { board: best.board, hidden, par: best.par, trap: best.trap, kind: cfg.kind, colours: cfg.colours, size };
   }
 
   function makeLevel(n) {
-    if (n === 1) return { board: ['hhcc', 'cchh', ''], hidden: [0, 0, 0], par: 3, trap: 0, kind: 'normal', colours: 2, fixed: true };
+    if (n === 1) return { board: ['hhcc', 'cchh', ''], hidden: [0, 0, 0], par: 3, trap: 0, kind: 'normal', colours: 2, size: CAP, fixed: true };
     return build(Math.imul(n, 7919) + 104729, config(n));
   }
   function makeDaily(key) {
@@ -222,10 +222,12 @@
     return build(h, { colours: 8 + Math.floor(r() * 2), empties: 2, kind: kinds[Math.floor(r() * 3)] });
   }
 
-  // Bonus rounds: few colours and an extra empty bottle, so careless pouring still works out.
+  // Bonus rounds: small bottles of three layers and few colours, so careless pouring still works out.
+  // One follows about every third level (after 3, 7, 10, 13, ...), so one always comes right after a hard level.
+  const bonusAfter = (n) => [0, 3, 7].includes(n % 10);
   function makeBonus(n) {
-    return build(Math.imul(n, 6101) + 7, { colours: n < 20 ? 3 : 4, empties: 3, kind: 'bonus' });
+    return build(Math.imul(n, 6101) + 7, { colours: n < 10 ? 3 : n < 40 || n % 10 === 0 ? 4 : 5, empties: n < 10 || n >= 40 && n % 10 ? 3 : 2, kind: 'bonus', size: 3 });
   }
 
-  Object.assign(HF, { makeBonus, blocks, CAP, rng, shuffle, topRun, isUniform, isDone, isWon, pourCount, applyMove, usefulMoves, solve, trapRate, config, makeLevel, makeDaily, keyOf });
+  Object.assign(HF, { makeBonus, bonusAfter, blocks, CAP, rng, shuffle, topRun, isUniform, isDone, isWon, pourCount, applyMove, usefulMoves, solve, trapRate, config, makeLevel, makeDaily, keyOf });
 }

@@ -120,6 +120,5 @@
     coin(k = 0) { if (!ready()) return; const t = ac.currentTime; tone(1320 * Math.pow(2, (k % 6) / 24), t, 0.09, 0.09, 'square', sfx, 0.2); tone(1760 * Math.pow(2, (k % 6) / 24), t + 0.05, 0.24, 0.075, 'square', sfx, 0.3); },
     tap() { if (!ready()) return; const t = ac.currentTime; tone(520, t, 0.07, 0.13, 'sine', sfx, 0.05); tone(780, t + 0.018, 0.06, 0.06, 'sine', sfx, 0.05); },
     whoosh() { if (!ready()) return; noise(ac.currentTime, 0.42, 300, 0.7, 0.1, 'bandpass', 1800); },
-    fail() { if (!ready()) return; const t = ac.currentTime; [7, 5, 3, 0].forEach((d, k) => tone(hz(root + d), t + k * 0.13, 0.5, 0.13, 'triangle', sfx, 0.4)); },
   };
 }

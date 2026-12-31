@@ -7,12 +7,14 @@
   const roundBottom = (y, q, k = 2) => (y >= q ? 1 : Math.pow(1 - Math.pow((q - y) / q, k), 1 / k));
   const lip = (y, H, amt = 0.045) => amt * smooth(H - 0.17, H - 0.09, y);
 
+  // A bottle for three layers loses one layer's height. Shapes with a straight body lose a slice of it (cut), so
+  // their neck and base stay as they are; the others are squeezed a little.
   const DEFS = {
-    tube: { name: 'Test tube', H: 3.35, fill: 2.86, r: (y, H) => 0.5 * roundBottom(y, 0.5) + lip(y, H) },
-    flask: { name: 'Apothecary', H: 3.45, fill: 2.72, r: (y, H) => (0.5 - 0.2 * smooth(2.42, 2.98, y)) * roundBottom(y, 0.24, 2.4) + lip(y, H, 0.06) },
+    tube: { name: 'Test tube', cut: 1, H: 3.35, fill: 2.86, r: (y, H) => 0.5 * roundBottom(y, 0.5) + lip(y, H) },
+    flask: { name: 'Apothecary', cut: 1, H: 3.45, fill: 2.72, r: (y, H) => (0.5 - 0.2 * smooth(2.42, 2.98, y)) * roundBottom(y, 0.24, 2.4) + lip(y, H, 0.06) },
     gourd: { name: 'Twin moon', H: 3.4, fill: 2.88, r: (y, H) => (0.425 + 0.085 * Math.cos(((y - 0.72) * Math.PI * 2) / 1.42)) * roundBottom(y, 0.5) + lip(y, H, 0.05) },
     ribbed: { name: 'Honeycomb', H: 3.35, fill: 2.84, r: (y, H) => (0.478 + 0.026 * Math.cos((y * Math.PI * 2) / 0.46)) * roundBottom(y, 0.3, 2.6) + lip(y, H) },
-    crystal: { name: 'Cut crystal', H: 3.4, fill: 2.78, facet: 1, r: (y, H) => Math.min(0.5, 0.34 + y * 0.8, 0.5 - (y - 2.5) * 0.28) * roundBottom(y, 0.05) + lip(y, H, 0.03) },
+    crystal: { name: 'Cut crystal', cut: 1, H: 3.4, fill: 2.78, facet: 1, r: (y, H) => Math.min(0.5, 0.34 + y * 0.8, 0.5 - (y - 2.5) * 0.28) * roundBottom(y, 0.05) + lip(y, H, 0.03) },
     vase: { name: 'Lily vase', H: 3.35, fill: 2.82, r: (y, H) => (0.4 + 0.1 * smooth(0.2, 1.5, y) - 0.07 * smooth(1.8, 2.8, y) + 0.09 * smooth(2.8, H, y)) * roundBottom(y, 0.42) + lip(y, H, 0.02) },
   };
 
@@ -32,9 +34,9 @@
     return Math.sqrt(best);
   }
 
-  function build(id) {
-    const def = DEFS[id], H = def.H;
-    const r = (y) => def.r(Math.max(0, Math.min(H, y)), H);
+  function build(id, size) {
+    const def = DEFS[id], less = (def.fill / 4) * (4 - size), H = def.H - less, fill = def.fill - less;
+    const r = (y) => { y = Math.max(0, Math.min(H, y)); return def.r(!less ? y : def.cut ? (y < 1 ? y : y + less) : (y * def.H) / H, def.H); };
     const dr = (y) => (r(y + 0.01) - r(y - 0.01)) / 0.02;
     const base = WALL * 1.7;
     const outer = [0, 0], inner = [0, base];
@@ -79,7 +81,7 @@
     for (let y = base; y < H; y += STEP) for (let x = STEP / 2; x < 0.6; x += STEP) if (x < ri(y)) pts.push(x, y, -x, y);
     const n = pts.length / 2;
     let full = 0;
-    for (let i = 0; i < n; i++) if (pts[2 * i + 1] < def.fill) full++;
+    for (let i = 0; i < n; i++) if (pts[2 * i + 1] < fill) full++;
     const mouth = ri(H);
     const lipPt = [mouth + WALL * 0.5, H];
     const level = new Float32Array(ANGLES * VOLS), hold = new Float32Array(ANGLES);
@@ -89,7 +91,7 @@
       const lp = ux * mouth + uy * H;
       let c = 0;
       for (let i = 0; i < n; i++) { proj[i] = ux * pts[2 * i] + uy * pts[2 * i + 1]; if (proj[i] < lp) c++; }
-      hold[a] = (4 * c) / full;
+      hold[a] = (size * c) / full;
       proj.sort();
       for (let v = 0; v < VOLS; v++) {
         const q = Math.min(n - 1, (full * v) / (VOLS - 1)), i = q | 0, f = q - i;
@@ -99,7 +101,7 @@
     for (let a = 1; a < ANGLES; a++) hold[a] = Math.min(hold[a], hold[a - 1]);
     const levelAt = (g, vol) => {
       g = Math.min(ANGMAX - 1e-4, Math.abs(g));
-      const fa = (g / ANGMAX) * (ANGLES - 1), fv = Math.max(0, Math.min(VOLS - 1.001, (vol / 4) * (VOLS - 1)));
+      const fa = (g / ANGMAX) * (ANGLES - 1), fv = Math.max(0, Math.min(VOLS - 1.001, (vol / size) * (VOLS - 1)));
       const a = fa | 0, v = fv | 0, p = fa - a, q = fv - v, L = level;
       return (L[a * VOLS + v] * (1 - q) + L[a * VOLS + v + 1] * q) * (1 - p) + (L[(a + 1) * VOLS + v] * (1 - q) + L[(a + 1) * VOLS + v + 1] * q) * p;
     };
@@ -130,9 +132,9 @@
       }
       if (bestE < bestS) { out[0] = 0; out[1] = 0.02; } else { out[0] = (bestS + bestE) / 2; out[1] = Math.max(0.02, (bestE - bestS) / 2); }
     };
-    return { id, name: def.name, H, facet: def.facet || 0, tex, TW, TH, XMAX, YMIN, ySpan, lipPt, mouth, levelAt, pourAngle, chord, r };
+    return { id: id + size, name: def.name, H, facet: def.facet || 0, tex, TW, TH, XMAX, YMIN, ySpan, lipPt, mouth, levelAt, pourAngle, chord, r };
   }
   const cache = {};
-  HF.shape = (id) => cache[id] || (cache[id] = build(DEFS[id] ? id : 'tube'));
+  HF.shape = (id, size = 4) => cache[id + size] || (cache[id + size] = build(DEFS[id] ? id : 'tube', size));
   HF.SHAPES = DEFS;
 }

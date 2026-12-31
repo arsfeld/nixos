@@ -12,7 +12,7 @@
   HF.createStage = (gfx) => {
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const S = {
-      bottles: [], jobs: [], parts: [], motes: [], rows: [], time: 0, shape: HF.shape('tube'), style: 0, symbols: false, world: 0,
+      bottles: [], jobs: [], parts: [], motes: [], rows: [], time: 0, shape: HF.shape('tube'), size: 4, ring: false, style: 0, symbols: false, world: 0,
       cam: { blur: 1, dark: 0.5, fill: 0.3, rim: 0 }, goal: { blur: 1, dark: 0.5 }, par: [0, 0], parGoal: [0, 0], flood: null, area: { x: 0, y: 0, w: 1, h: 1 }, timers: [], shelf: 1,
     };
     const after = (t, fn) => S.timers.push({ at: S.time + t, fn });
@@ -37,6 +37,7 @@
     S.layout = (snap) => {
       const n = S.bottles.length, a = S.area, H = S.shape.H;
       if (!n) return;
+      if (S.ring) return ringLayout(snap);
       let best = null;
       for (let rows = 1; rows <= 4; rows++) {
         const cols = Math.ceil(n / rows), gap = rows > 1 ? 1.05 : 0.7;
@@ -55,20 +56,40 @@
         const pitch = Math.min(a.w / k, s * 1.78), x0 = a.x + a.w / 2 - (pitch * (k - 1)) / 2;
         S.rows.push({ x: a.x + a.w / 2, y, w: (pitch * (k - 1)) / 2 + s * 0.85 });
         for (let c = 0; c < k; c++, i++) {
-          const b = S.bottles[i];
-          b.hx = x0 + pitch * c; b.hy = y; b.pitch = pitch;
-          if (snap || b.fresh) { b.x = b.px = b.hx; b.y = b.hy; b.s = s; b.fresh = false; }
-          b.sGoal = s;
+          place(S.bottles[i], x0 + pitch * c, y, pitch, s, snap);
         }
         y += (H + gap) * s;
       }
+    };
+    const place = (b, x, y, pitch, s, snap) => {
+      b.hx = x; b.hy = y; b.pitch = pitch; b.sGoal = s;
+      if (snap || b.fresh) { b.x = b.px = x; b.y = y; b.s = s; b.fresh = false; }
+    };
+    // Bonus rounds stand in a ring. Bottles stay upright, so neighbours must clear each other sideways or up and down:
+    // take the largest bottles that do, preferring a round ring over a stretched one.
+    const ringLayout = (snap) => {
+      const n = S.bottles.length, a = S.area, H = S.shape.H, top = gfx.W < 700 ? Math.min(54, gfx.W * 0.138) : 74;
+      let best = null;
+      for (const ratio of [1, 0.85, 1.2, 0.7, 1.5, 2, 2.8, 4]) for (const turn of [0, 0.5]) for (let s = top; s > 14; s -= 1) {
+        const rx0 = (a.w - 1.5 * s) / 2, ry0 = (a.h - (H + 0.95) * s) / 2, rx = Math.min(rx0, ry0 * ratio, s * 3.6), ry = rx / ratio;
+        if (rx < s) continue;
+        const at = Array.from({ length: n }, (_, i) => { const t = ((i + turn) / n) * Math.PI * 2; return [Math.sin(t) * rx, -Math.cos(t) * ry]; });
+        if (at.some((p, i) => at.some((q, j) => j > i && Math.abs(p[0] - q[0]) < s * 1.4 && Math.abs(p[1] - q[1]) < s * (H + 0.5)))) continue;
+        const score = s * Math.pow(Math.max(ratio, 1 / ratio), -0.4);
+        if (!best || score > best.score + 0.01) best = { score, s, at, rx, ry };
+        break;
+      }
+      if (!best) { S.ring = false; S.layout(snap); S.ring = true; return; }
+      const { s, at, rx, ry } = best, ys = at.map((p) => p[1]), mid = a.y + a.h / 2 + (0.35 + H / 2) * s - (Math.min(...ys) + Math.max(...ys)) / 2;
+      S.unit = s; S.rows = []; S.hoop = { x: a.x + a.w / 2, y: mid, rx, ry };
+      at.forEach(([x, y], i) => place(S.bottles[i], a.x + a.w / 2 + x, mid + y, s * 1.6, s, snap));
     };
     S.setBoard = (board, hidden, opts = {}) => {
       S.jobs = []; S.timers = []; S.flood = null; S.lerps = []; S.shelfGoal = 1;
       S.bottles = board.map((b, i) => makeBottle(b, hidden[i]));
       S.layout(true);
       S.bottles.forEach((b, i) => {
-        if (HF.isDone(board[i])) { b.cap = b.capGoal = 1; b.capCol = HF.RGB[board[i][0]]; b.segs.forEach((s) => (s.hid = s.goalHid = 0)); }
+        if (HF.isDone(board[i], S.size)) { b.cap = b.capGoal = 1; b.capCol = HF.RGB[board[i][0]]; b.segs.forEach((s) => (s.hid = s.goalHid = 0)); }
         if (opts.intro) { b.drop = 1; b.dropAt = S.time + 0.05 + i * 0.045; b.alpha = 0; }
       });
       if (opts.intro) after(0.3, () => HF.audio.whoosh());
@@ -84,7 +105,8 @@
       let best = -1, bd = 1e9;
       S.bottles.forEach((b, i) => {
         const dx = Math.abs(x - b.hx), top = b.hy - S.unit * (S.shape.H + 0.45), bot = b.hy + S.unit * 0.42;
-        if (dx < Math.max(b.pitch / 2, 22) && y > top && y < bot && dx < bd) { bd = dx; best = i; }
+        const d = dx + Math.max(0, b.hy - S.unit * S.shape.H - y, y - b.hy);
+        if (dx < Math.max(b.pitch / 2, 22) && y > top && y < bot && d < bd) { bd = d; best = i; }
       });
       return best;
     };
@@ -195,7 +217,7 @@
     };
     S.complete = (i, order) => {
       const b = S.bottles[i], c = HF.RGB[b.segs[0].c];
-      b.segs = [{ c: b.segs[0].c, v: 4, hid: b.segs[0].hid, goalHid: 0 }];
+      b.segs = [{ c: b.segs[0].c, v: S.size, hid: b.segs[0].hid, goalHid: 0 }];
       b.capCol = c; b.capGoal = 1; b.glowCol = c; b.glow = 1.3; b.glowGoal = 0; b.flash = 0.5; b.hopV = 4.4;
       HF.audio.done(order);
       after(0.17, () => {
@@ -335,6 +357,7 @@
       }
       const s = S.unit || 1;
       if (S.shelf) for (const r of S.rows) gfx.sprite(r.x, r.y + s * 0.06, r.w, s * 0.34, 0, 8, 0, 0.72, 0.78, 0.98, 0.42 * S.shelfA);
+      if (S.ring && S.hoop) for (const [k, al] of [[1.19, 0.5], [1.25, 0.2]]) gfx.sprite(S.hoop.x, S.hoop.y, S.hoop.rx * k, S.hoop.ry * k, 0, 5, 0, 0.86, 0.9, 1, al * S.shelfA);
       for (const b of S.bottles) {
         const up = clamp(1 - (b.hy - b.y) / (b.s * 2.4), 0, 1) * (b.out ? 0.25 : 1) * b.alpha;
         gfx.sprite(b.hx, b.hy + s * 0.0, s * 0.62, s * 0.15, 0, 7, 0, 0.02, 0.02, 0.10, 0.62 * up);
