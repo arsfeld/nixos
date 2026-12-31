@@ -50,3 +50,27 @@ test('a city comes back from its save as it was', () => {
 test('the cities behind the title screen still load', () => {
   for (const d of DEMO) { const sim = Sim.load(CITIES[0], d); sim.relaxed = true; const s = sim.score; play(sim, sim.t / WEEK + 1); assert.ok(sim.score > s + 20); }
 });
+
+test('the lesson can hold the calendar while cars drive on', () => {
+  const sim = new Sim(CITIES[0], { seed: 5, lesson: true }), bot = new Bot(sim); while (sim.t < 24) { sim.tick(); bot.tick(); }
+  const t = sim.t, score = sim.score; sim.held = true; for (let i = 0; i < 3000; i++) sim.tick();
+  assert.equal(sim.t, t); assert.ok(sim.score > score); assert.equal(sim.over, null);
+});
+
+test('a building has one entrance, and it never moves', () => {
+  const sim = new Sim(CITIES[2], { seed: 4 }), was = new Map(), bot = new Bot(sim);
+  while (sim.t < WEEK * 5) { sim.tick(); bot.tick(); for (const s of sim.shops) { if (!was.has(s)) was.set(s, [...s.gate]); assert.deepEqual([s.node, s.door], was.get(s)); } }
+  sim.own.roads += 99;
+  for (const s of sim.shops) {
+    const [t, u] = s.gate, used = sim.usedRoads(); assert.ok(sim.link(t, u)); assert.ok(!sim.at.has(u) && !sim.kind[u]);
+    for (const a of s.tiles) for (let d = 0; d < 8; d++) { const b = sim.step(a, d); if (b < 0 || s.tiles.includes(b) || (a === t && b === u)) continue; assert.notEqual(sim.lay(b, a), ''); assert.notEqual(sim.lay(a, b), ''); }
+    assert.equal(sim.erase(t), ''); assert.equal(sim.usedRoads(), used); sim.erase(u); assert.ok(sim.link(t, u) && !sim.link(t, u).dying);
+  }
+});
+
+test('a city kept before entrances were fixed keeps the ones it was using', () => {
+  const sim = new Sim(CITIES[1], { seed: 6 }); play(sim, 5); const d = JSON.parse(JSON.stringify(sim.save()));
+  d.links.push(...d.shops.map((q) => [Math.min(q[14], q[15]), Math.max(q[14], q[15])])); d.shops = d.shops.map((q) => q.slice(0, 14)); d.shops[0][2] = -1;
+  const back = Sim.load(CITIES[1], d); back.shops.forEach((s, i) => { assert.ok(s.gate); if (i) assert.deepEqual(s.gate, sim.shops[i].gate); });
+  play(back, 6); assert.ok(back.score > sim.score);
+});

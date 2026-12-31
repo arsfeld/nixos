@@ -14,8 +14,8 @@ export class Bot {
   connect(b) {
     const s = this.s, own = this.owner(), left = s.left('roads'), goal = new Set();
     // Joining any street that already leads to the right place is as good as going all the way.
-    for (const o of b.big ? s.houses : s.shops) if (o.color === b.color) { if (o.door >= 0) { const q = [o.node], seen = new Set(q); while (q.length) { const t = q.pop(); if (!s.at.has(t) && !s.kind[t]) goal.add(t); if (t !== o.node && s.at.has(t)) continue; for (const l of s.arms[t]) { const u = s.other(l, t); if (l.from === undefined && !seen.has(u)) { seen.add(u); q.push(u); } } } } else for (const t of o.big ? o.lot : [o.t]) goal.add(t); }
-    const from = b.big ? b.lot : [b.t]; let best = null;
+    for (const o of b.big ? s.houses : s.shops) if (o.color === b.color) { if (o.door >= 0) { const q = [o.node], seen = new Set(q); while (q.length) { const t = q.pop(); if (!s.at.has(t) && !s.kind[t]) goal.add(t); if (t !== o.node && s.at.has(t)) continue; for (const l of s.arms[t]) { const u = s.other(l, t); if (l.from === undefined && !seen.has(u)) { seen.add(u); q.push(u); } } } } else goal.add(o.node); }
+    const from = [b.node]; let best = null;
     for (const f of from) {
       const cost = new Map([[f, 0]]), prev = new Map(), open = [f];
       while (open.length) {
@@ -35,7 +35,7 @@ export class Bot {
       }
     }
     if (!best) return false;
-    let need = 0; for (const t of best.path) if (!s.at.has(t) && !s.paved(t)) need++; if (need > left) return false;
+    let need = 0; for (const t of best.path) if (!s.at.has(t) && !s.ringOf.has(t) && !s.costs(t)) need++; if (need > left) return false;
     for (let i = 1; i < best.path.length; i++) if (!s.link(best.path[i - 1], best.path[i]) || s.link(best.path[i - 1], best.path[i]).dying) { const why = s.lay(best.path[i - 1], best.path[i]); if (why && why !== 'there') return false; }
     return true;
   }

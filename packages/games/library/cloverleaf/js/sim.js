@@ -61,7 +61,9 @@ export class Sim {
   deg(t) { let n = 0; for (const l of this.arms[t]) if (!l.dying) n++; return n; }
   other(l, t) { return l.a === t ? l.b : l.a; }
   paved(t) { return this.arms[t].length > 0; }
-  usedRoads() { let n = 0; for (let t = 0; t < this.n; t++) if (!this.at.has(t) && !this.ringOf.has(t) && this.arms[t].some((l) => l.kind === 'road')) n++; return n; }
+  // A building's own driveway costs nothing; the tile it comes out on is only paid for once a road joins it.
+  costs(t) { return !this.at.has(t) && !this.ringOf.has(t) && this.arms[t].some((l) => l.kind === 'road' && !l.fixed); }
+  usedRoads() { let n = 0; for (let t = 0; t < this.n; t++) if (this.costs(t)) n++; return n; }
   // One bridge (or tunnel) covers one stretch of road over water (or through a hill), however long.
   spans(kind) {
     const seen = new Map(); let n = 0;
@@ -85,7 +87,7 @@ export class Sim {
     const had = this.link(a, b); if (had && !had.dying) return 'there';
     if (this.at.has(a) && this.at.has(b)) return 'building';
     for (const t of [a, b]) {
-      const s = this.at.get(t); if (s && s.big && !s.lot.includes(t)) return 'building';
+      const s = this.at.get(t); if (s && s.big && (s.gate || !s.lot.includes(t))) return 'building';
       const r = this.ringOf.get(t); if (r && (r.mid === t || r.dying)) return 'ring';
       if (this.ringOf.has(t) && this.kind[t]) return 'ring';
     }
@@ -95,7 +97,7 @@ export class Sim {
       if (this.at.has(u)) return 'span'; // a building cannot open straight onto a bridge
       if (this.arms[t].filter((l) => !l.dying).length >= 2) return 'span';
     }
-    let need = 0; for (const t of [a, b]) if (!this.at.has(t) && !this.ringOf.has(t) && !this.arms[t].some((l) => l.kind === 'road')) need++;
+    let need = 0; for (const t of [a, b]) if (!this.at.has(t) && !this.ringOf.has(t) && !this.costs(t)) need++;
     if (need > this.left('roads')) return 'roads';
     for (const k of [1, 2]) if (this.kind[a] === k || this.kind[b] === k) {
       const { n, seen } = this.spans(k), A = seen.get(a), B = seen.get(b);
@@ -104,7 +106,7 @@ export class Sim {
     }
     return '';
   }
-  // A driveway moves instead of multiplying: joining a building again lets go of the old one.
+  // A house's driveway moves instead of multiplying: joining it again lets go of the old one.
   lay(a, b) {
     const why = this.cannot(a, b); if (why) return why;
     for (const [t, u] of [[a, b], [b, a]]) { const s = this.at.get(t); if (!s) continue; if (s.door >= 0) this.cut(s.node, s.door); s.node = t; s.door = u; }
@@ -117,19 +119,19 @@ export class Sim {
     this.links.delete(this.key(l.a, l.b)); this.dying.delete(l);
     for (const t of [l.a, l.b]) { this.arms[t].splice(this.arms[t].indexOf(l), 1); const s = this.at.get(t); if (s && s.node === t && s.door === this.other(l, t)) s.door = -1; }
   }
-  cut(a, b) { const l = this.link(a, b); if (!l || l.dying) return; l.dying = true; this.dying.add(l); for (const t of [a, b]) { const s = this.at.get(t); if (s && s.node === t) s.door = -1; } this.note('-', a, b); }
+  cut(a, b) { const l = this.link(a, b); if (!l || l.dying || l.fixed) return; l.dying = true; this.dying.add(l); for (const t of [a, b]) { const s = this.at.get(t); if (s && s.node === t) s.door = -1; } this.note('-', a, b); }
 
   // Rub out whatever is on a tile. Answers what came up, or '' if there was nothing.
   erase(t) {
     if (t < 0) return '';
     const ring = this.ringOf.get(t); let what = '';
     const s = this.at.get(t);
-    if (s) { if (s.door < 0 || (s.big && !s.lot.includes(t))) return ''; this.cut(s.node, s.door); this.changed(); return 'road'; }
+    if (s) { if (s.door < 0 || s.gate || (s.big && !s.lot.includes(t))) return ''; this.cut(s.node, s.door); this.changed(); return 'road'; }
     if (ring) { if (ring.dying) return ''; this.unring(ring); this.changed(); return 'ring'; }
     const way = this.ways.find((w) => (w.a === t || w.b === t) && !w.dying);
     if (way) { this.cut(way.a, way.b); way.dying = true; this.changed(); return 'way'; }
-    if (this.kind[t]) { const { seen } = this.spans(this.kind[t]), k = seen.get(t); if (k !== undefined) for (const [u, j] of seen) if (j === k) for (const l of this.arms[u]) if (!l.dying) { this.cut(l.a, l.b); what = 'road'; } }
-    else for (const l of [...this.arms[t]]) if (!l.dying && l.kind === 'road') { this.cut(l.a, l.b); what = 'road'; }
+    if (this.kind[t]) { const { seen } = this.spans(this.kind[t]), k = seen.get(t); if (k !== undefined) for (const [u, j] of seen) if (j === k) for (const l of this.arms[u]) if (!l.dying && !l.fixed) { this.cut(l.a, l.b); what = 'road'; } }
+    else for (const l of [...this.arms[t]]) if (!l.dying && l.kind === 'road' && !l.fixed) { this.cut(l.a, l.b); what = 'road'; }
     if (what) this.changed();
     return what;
   }
@@ -385,7 +387,7 @@ export class Sim {
 
   tick() {
     if (this.over || this.offer) return;
-    this.t += STEP;
+    if (!this.held) this.t += STEP; // the lesson holds the calendar, never the traffic
     for (const c of this.cars) { c.px = c.piece; c.ps = c.s; }
     for (const w of this.waits.values()) for (const c of w) if (!c.asked) w.delete(c);
     for (const L of this.lights.values()) {
@@ -402,7 +404,7 @@ export class Sim {
     for (const c of this.cars) if (c.state === 'park' || c.state === 'idle') { c.wait -= STEP; if (c.state === 'park' && c.wait <= 0) this.collect(c); }
     if (this.dying.size) this.clear();
     if ((this.beat = (this.beat || 0) + 1) % 6 === 0) this.dispatch();
-    this.demand(); this.settle();
+    this.demand(); if (!this.held) this.settle();
     const day = Math.floor(this.t / DAY); if (day !== this.day) { this.day = day; this.say('day', { day }); }
     if (Math.floor(this.t / WEEK) > this.week) { this.week++; this.offer = this.gifts(); this.say('week', { week: this.week }); }
   }
@@ -451,7 +453,7 @@ export class Sim {
       const w = age / WEEK, W = this.t / WEEK; s.rate = Math.min(.6, (.072 + .0165 * Math.min(w, 9) + .0085 * W + .012 * Math.max(0, W - 11)) * (this.lesson && this.t < 50 ? .7 : 1));
       const level = w > 6 ? 2 : w > 2.6 ? 1 : 0; if (level > s.level) { s.level = level; this.say('grew', { shop: s }); }
       s.acc += s.rate * STEP * (.6 + this.rnd() * .8);
-      if (s.acc >= 1) { s.acc -= 1; if (!(this.relaxed && s.pins >= CAPS[s.level] + 1)) { s.pins++; this.say('pin', { shop: s }); } }
+      if (s.acc >= 1) { s.acc -= 1; if (!(this.held && s.pins > 1) && !(this.relaxed && s.pins >= CAPS[s.level] + 1)) { s.pins++; this.say('pin', { shop: s }); } }
       if (s.pins > CAPS[s.level] && !this.relaxed) { if (!s.full) this.say('full', { shop: s }); s.full += STEP / OVER; if (s.full >= 1) { this.over = s; this.say('over', { shop: s }); return; } }
       else if (s.full) s.full = Math.max(0, s.full - STEP / 14);
       worst = Math.max(worst, s.full);
@@ -500,7 +502,7 @@ export class Sim {
     for (let i = 0; i < 90; i++) {
       const t = want ?? this.tile(R.x + this.rnd() * R.w, R.z + this.rnd() * R.h); if (!this.bare(t)) { if (want !== undefined) return null; continue; }
       let free = 0, near = 0, foes = 0, side = 0, by = false;
-      for (let d = 0; d < 8; d++) { const u = this.step(t, d); if (u < 0) continue; if (!this.at.has(u) && !this.kind[u]) free++; const b = this.at.get(u); if (b?.big) by = true; else if (b) { if (b.color === color) near += d & 1 ? .4 : 1; else foes++; } if (!(d & 1) && this.arms[u].length) side++; }
+      for (let d = 0; d < 8; d++) { const u = this.step(t, d); if (u < 0) continue; if (!this.at.has(u) && !this.kind[u]) free++; const b = this.at.get(u); if (b?.big || this.arms[u].some((l) => l.fixed)) by = true; else if (b) { if (b.color === color) near += d & 1 ? .4 : 1; else foes++; } if (!(d & 1) && this.arms[u].length) side++; }
       if (want === undefined && (by || free < 3)) continue;
       const D = Math.min(...mine.map((s) => this.gap(t, s.lot[0]) + (this.linked(this.isle[t], this.isle[s.lot[0]]) ? 0 : 99) + (this.isle[t] !== this.isle[s.lot[0]] ? 3 : 0)));
       if (D > 60 && want === undefined) continue;
@@ -526,7 +528,7 @@ export class Sim {
       let ok = true, roads = 0;
       for (let j = -1; j <= h && ok; j++) for (let k = -1; k <= w && ok; k++) { const t = this.tile(x + k, z + j), inside = j >= 0 && j < h && k >= 0 && k < w; if (inside ? !this.bare(t) : t >= 0 && this.at.has(t)) ok = false; else if (!inside && t >= 0 && this.paved(t)) roads++; }
       if (!ok) { if (want) return null; continue; }
-      const p = this.plan(x, z, wide, flip); let free = 0; for (const t of p.lot) for (let d = 0; d < 8; d++) { const u = this.step(t, d); if (u >= 0 && !p.tiles.includes(u) && !this.kind[u]) free++; } if (free < 4 && !want) continue;
+      const p = this.plan(x, z, wide, flip); p.gate = this.gateFor(color, p, want ? 1 : 3); if (!p.gate) { if (want) return null; continue; }
       const m = p.lot[0], D = homes.length ? homes.reduce((q, o) => q + this.gap(o.t, m), 0) / homes.length : 6.5, other = this.shops.length ? Math.min(...this.shops.map((s) => this.gap(s.lot[0], m))) : 6;
       if (!want && homes.length && !homes.some((o) => this.linked(this.isle[o.t], this.isle[m]))) continue;
       if (!want && !homes.length && this.houses.length && this.t < WEEK * 1.5 && this.isle[m] !== this.isle[this.houses[0].t]) continue;
@@ -537,14 +539,30 @@ export class Sim {
     return best && this.open(color, best);
   }
   plan(x, z, wide, flip) { // six tiles: a building of four, and a car park of two on one side
-    const tiles = [], lot = [], w = wide ? 3 : 2, h = wide ? 2 : 3; for (let j = 0; j < h; j++) for (let k = 0; k < w; k++) { const t = this.tile(x + k, z + j); tiles.push(t); if ((wide ? k : j) === (flip ? 0 : 2)) lot.push(t); } return { tiles, lot };
+    const tiles = [], lot = [], w = wide ? 3 : 2, h = wide ? 2 : 3; for (let j = 0; j < h; j++) for (let k = 0; k < w; k++) { const t = this.tile(x + k, z + j); tiles.push(t); if ((wide ? k : j) === (flip ? 0 : 2)) lot.push(t); } return { tiles, lot, wide, flip };
+  }
+  // Where cars get in and out: one tile of the car park and the open tile outside it. It is chosen
+  // when the building goes up, with room in front and facing its people, and it never moves.
+  gateFor(color, p, room = 1) {
+    const R = this.region(), homes = this.houses.filter((h) => h.color === color), inside = (t) => { const m = this.mid(t); return m.x > R.x && m.z > R.z && m.x < R.x + R.w && m.z < R.z + R.h; };
+    const c = this.mid(p.lot[0]), g = { x: R.x + R.w / 2, z: R.z + R.h / 2 }; if (homes.length) { g.x = g.z = 0; for (const h of homes) { const m = this.mid(h.t); g.x += m.x / homes.length; g.z += m.z / homes.length; } }
+    const far = hyp(g.x - c.x, g.z - c.z) || 1; let best = null, top = -Infinity;
+    for (const t of p.lot) for (let d = 0; d < 8; d += 2) {
+      const u = this.step(t, d); if (u < 0 || p.tiles.includes(u) || !this.bare(u) || !inside(u)) continue;
+      let free = 0; for (let e = 0; e < 8; e++) { const v = this.step(u, e); if (v >= 0 && !p.tiles.includes(v) && !this.at.has(v) && !this.kind[v] && inside(v)) free++; }
+      const front = p.wide === !(d & 2); if (free < room) continue;
+      const score = Math.min(free, 5) * .4 + (front ? homes.length ? .7 : 2 : 0) + ((g.x - c.x) * DX[d] + (g.z - c.z) * DZ[d]) / far * 1.5; if (score > top) { top = score; best = [t, u]; }
+    }
+    return best;
   }
   open(color, p) {
     const s = { id: this.ids++, color, x: p.x, z: p.z, wide: p.wide, flip: p.flip, big: true, tiles: p.tiles, lot: p.lot, node: p.lot[0], door: -1, born: this.t, pins: 0, claimed: 0, served: 0, acc: .5, rate: .08, full: 0, level: 0, bays: [], look: Math.floor(this.rnd() * 3) };
     // Four bays along the wall of the building, noses in.
     const a = this.mid(p.lot[0]), b = this.mid(p.lot[1]), away = p.flip ? -1 : 1;
     for (let i = 0; i < 4; i++) { const f = -.2 + 1.4 * i / 3; s.bays.push({ x: a.x + (b.x - a.x) * f - (p.wide ? away * .27 : 0), z: a.z + (b.z - a.z) * f - (p.wide ? 0 : away * .27), a: p.wide ? (away > 0 ? 0 : Math.PI) : away * Math.PI / 2, car: null }); }
-    this.shops.push(s); for (const t of p.tiles) this.at.set(t, s); this.say('shop', { shop: s }); this.note('s', color, p.x, p.z, +p.wide, +p.flip, s.look); return s;
+    this.shops.push(s); for (const t of p.tiles) this.at.set(t, s); this.say('shop', { shop: s });
+    if (p.gate) { s.gate = p.gate; [s.node, s.door] = p.gate; this.put({ a: Math.min(...p.gate), b: Math.max(...p.gate), kind: 'road', fixed: true }); this.changed(); }
+    this.note('s', color, p.x, p.z, +p.wide, +p.flip, s.look, ...(p.gate || [])); return s;
   }
 
   // The first minute of the very first city is the same for everyone, so the lesson can point at it.
@@ -577,18 +595,23 @@ export class Sim {
     const b = (s) => [s.color, s.node, s.door, Math.round(s.born * 10) / 10, s.look];
     return {
       v: 1, id: this.city.id, seed: this.seed, up: +this.upright, relaxed: +this.relaxed, lesson: +this.lesson, ls: this.lessonStep, t: Math.round(this.t * 100) / 100, score: this.score, week: this.week, size: this.size, rand: this.rand, own: this.own, ns: this.nextShop, nh: this.nextHouse, last: this.lastOffer, offer: this.offer,
-      houses: this.houses.map((h) => [...b(h), h.t, Math.round(h.face * 4 / Math.PI)]), shops: this.shops.map((s) => [...b(s), s.x, s.z, +s.wide, +s.flip, s.pins, Math.round(s.full * 1000) / 1000, s.level, s.served, Math.round(s.acc * 100) / 100]),
-      links: [...this.links.values()].filter((l) => l.kind === 'road' && !l.dying).map((l) => [l.a, l.b]), rings: this.rings.filter((r) => !r.dying).map((r) => r.mid), ways: this.ways.filter((w) => !w.dying).map((w) => [w.a, w.b]), lights: [...this.lights.keys()], log: this.log,
+      houses: this.houses.map((h) => [...b(h), h.t, Math.round(h.face * 4 / Math.PI)]), shops: this.shops.map((s) => [...b(s), s.x, s.z, +s.wide, +s.flip, s.pins, Math.round(s.full * 1000) / 1000, s.level, s.served, Math.round(s.acc * 100) / 100, ...(s.gate || [])]),
+      links: [...this.links.values()].filter((l) => l.kind === 'road' && !l.dying && !l.fixed).map((l) => [l.a, l.b]), rings: this.rings.filter((r) => !r.dying).map((r) => r.mid), ways: this.ways.filter((w) => !w.dying).map((w) => [w.a, w.b]), lights: [...this.lights.keys()], log: this.log,
     };
   }
   static load(city, d) {
     const s = new Sim(city, { seed: d.seed, upright: !!d.up, relaxed: !!d.relaxed, lesson: !!d.lesson }), log = d.log || [];
     s.t = d.t; s.lessonStep = d.ls;
     for (const h of d.houses) { const o = s.moveIn(h[0], h[5], h[6]); Object.assign(o, { born: h[3], look: h[4] }); }
-    for (const q of d.shops) { const o = s.open(q[0], { x: q[5], z: q[6], wide: !!q[7], flip: !!q[8], ...s.plan(q[5], q[6], !!q[7], !!q[8]) }); Object.assign(o, { node: q[1], born: q[3], look: q[4], pins: q[9], full: q[10], level: q[11], served: q[12], acc: q[13] }); }
+    s.size = d.size;
+    for (const q of d.shops) {
+      const p = { x: q[5], z: q[6], wide: !!q[7], flip: !!q[8], ...s.plan(q[5], q[6], !!q[7], !!q[8]) };
+      // Cities kept before entrances were fixed: the one in use stays, and the others are given one.
+      if (q.length > 15) p.gate = [q[14], q[15]]; else if (q[2] >= 0) p.gate = [q[1], q[2]]; else { p.gate = s.gateFor(q[0], p, 0); if (p.gate) log.push([Math.round(d.t * 10) / 10, '+', ...p.gate]); }
+      const o = s.open(q[0], p); Object.assign(o, { born: q[3], look: q[4], pins: q[9], full: q[10], level: q[11], served: q[12], acc: q[13] }); }
     s.own = { ...s.own, ...d.own }; for (const m of d.rings) { s.own.ring++; s.putRing(m); s.own.ring--; }
     for (const [a, b] of d.links) if (!s.link(a, b)) s.put({ a, b, kind: 'road' });
-    for (const [i, q] of [...d.houses, ...d.shops].entries()) { const o = i < d.houses.length ? s.houses[i] : s.shops[i - d.houses.length]; if (q[2] >= 0 && s.link(q[1], q[2])) o.door = q[2]; }
+    for (const [i, q] of [...d.houses, ...d.shops].entries()) { const o = i < d.houses.length ? s.houses[i] : s.shops[i - d.houses.length]; if (!o.gate && q[2] >= 0 && s.link(q[1], q[2])) o.door = q[2]; }
     for (const [a, b] of d.ways) s.ways.push(s.put({ a, b, kind: 'way' }));
     for (const t of d.lights) s.lights.set(t, { t, on: 0, since: 0, groups: [] });
     for (const l of s.links.values()) l.born = -9;

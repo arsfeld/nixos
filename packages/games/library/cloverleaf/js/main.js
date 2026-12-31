@@ -85,7 +85,7 @@ function begin(c, date = 0, relaxed = false) {
 function resume() { const c = save.cur; let s; try { s = Sim.load(cityOf(c.id, c.day), c); } catch (e) { console.error(e); save.cur = null; store(); return title(); } enter(s, c.day || 0); }
 function enter(s, date) {
   sim = s; day = date; bot = null; replay = null; ending = 0; mode(''); acc = 0; stashed = 0; tool = 'road'; view.drift = null; view.zoom = 1; view.pan = { x: 0, z: 0 }; reached = starsFor(s.city, s.score);
-  show('hud'); speed = s.t > 1 ? 0 : 1; tools(); inset(); view.gridOn = 0; view.open(sim, paint(s.city)); view.aim(1); hud(true); coach.reset(); if (sim.offer) offer(); else if (speed === 0) toast('Paused where you left it. Press play when you are ready.', 4); setSpeed(speed);
+  show('hud'); speed = s.t > 1 ? 0 : 1; tools(); coach.reset(); inset(); view.gridOn = 0; view.open(sim, paint(s.city)); view.aim(1); hud(true); if (sim.offer) offer(); else if (speed === 0) toast('Paused where you left it. Press play when you are ready.', 4); setSpeed(speed);
 }
 function stash() { if (!sim || bot || replay || sim.over || screen !== 'hud') return; save.cur = { ...sim.save(), ...(day && { day }) }; save.ts = Date.now(); stashed = sim.t; store(); }
 // A city that is left for good still counts for what it did.
@@ -147,24 +147,31 @@ function hud(all) {
   set('dial', Math.round((s.t % WEEK) / WEEK * 200) / 2, (v) => $('#dial').setAttribute('stroke-dasharray', `${v} 100`) || ($('#dial').style.strokeDasharray = `${v} 100`)); $('#fit').hidden = view.zoom <= 1.02;
 }
 function setSpeed(v) { speed = v; $('#speed').classList.toggle('halt', !v); for (const b of $('#speed').children) b.classList.toggle('on', +b.dataset.v === v); }
-function inset() { const up = innerHeight > innerWidth, st = parseFloat(getComputedStyle($('#top')).top) || 10, r = $('#tools').getBoundingClientRect(); view.inset = { t: st + 46 + (up ? 12 : 6), b: innerHeight - (r.height ? r.top : innerHeight - 80) + (up ? 8 : 4), l: 6, r: 6 }; }
+function inset() { const up = innerHeight > innerWidth, st = parseFloat(getComputedStyle($('#top')).top) || 10, r = $('#tools').getBoundingClientRect(); const sign = coach.step ? (up ? 104 : 70) : 0; /* the lesson's sign never covers the map */ view.inset = { t: st + 46 + (up ? 12 + sign : 6), b: innerHeight - (r.height ? r.top : innerHeight - 80) + (up ? 8 : 4 + sign), l: 6, r: 6 }; }
 
 // ------------------------------------------------------------------ the first lesson, and tips when they matter
 
 const coach = {
-  step: 0, since: 0, reset() { this.step = sim.lesson && sim.t < 60 ? 1 : 0; this.since = 0; this.say(null); },
+  step: 0, since: 0, rubbing: 0, blue: false, reset() { this.step = sim.lesson && sim.t < 60 ? 1 : 0; this.since = this.rubbing = this.joined = 0; this.blue = false; this.say(null); },
   say(t) { const c = $('#coach'); if (t === this.text) return; this.text = t; c.hidden = !t; if (t) { c.textContent = t; c.style.animation = 'none'; void c.offsetWidth; c.style.animation = ''; } },
-  // The clock waits for the first road, so nobody is late before they have begun.
-  get waiting() { return (this.step === 1 && sim.t > .5) || (this.step === 3 && sim.t > 21) || (this.step === 5 && sim.t > 38); },
+  // The calendar waits for the road being asked for, so nobody is late before they have begun. Cars drive on.
+  get waiting() { return (this.step === 1 && sim.t > .5) || (this.step === 3 && sim.t > 21) || (this.step === 5 && sim.t > 38 && !this.blue); },
   frame(dt) {
+    // The nearest road that leads where this house wants to go, or failing that the nearest road.
+    const nearestRoad = (h) => { const l = []; for (let t = 0; t < sim.n; t++) if (sim.paved(t) && !sim.at.has(t)) l.push(t); l.sort((a, b) => sim.gap(a, h.t) - sim.gap(b, h.t)); return l.find((t) => sim.shops.some((b) => b.color === h.color && b.door >= 0 && sim.route(t, b.node))) ?? l[0] ?? -1; };
     if (!this.step || bot) { $('#finger').hidden = true; return; } this.since += dt; const s = sim, red = s.houses.filter((h) => h.color === 0), blue = s.houses.filter((h) => h.color === 1), next = () => { this.step++; this.since = 0; }, ok = (h) => h && h.door >= 0 && s.shops.some((b) => b.color === h.color && b.door >= 0 && s.route(h.node, b.node)); let show = null;
-    if (this.step === 1) { this.say('Draw a road from the red house to the red car park.'); if (red[0] && s.shops[0]) show = [red[0].t, s.shops[0].lot[+(!s.upright)]]; if (ok(red[0])) { next(); Sound.star(); } }
+    if (this.step === 1) { this.say('Draw a road from the red house to the driveway of the red building.'); if (red[0] && s.shops[0]) show = [red[0].t, s.shops[0].door]; if (ok(red[0])) { next(); Sound.star(); } }
     else if (this.step === 2) { this.say('Each pin is someone waiting. A red car drives over, picks it up and goes home. That is one trip.'); if (red.length > 1 && this.since > 7) next(); }
-    else if (this.step === 3) { this.say('Another red house. Join it to your road and its two cars will help.'); const h = red[1]; if (h && !stroke) { let b = -1, d = 99; for (let t = 0; t < s.n; t++) if (s.paved(t) && !s.at.has(t)) { const q = s.gap(t, h.t); if (q < d) { d = q; b = t; } } show = [h.t, b]; } if (ok(h)) next(); }
+    else if (this.step === 3) { this.say('Another red house. Join it to your road and its two cars will help.'); const h = red[1]; if (h) show = [h.t, nearestRoad(h)]; if (ok(h)) next(); }
     else if (this.step === 4) { this.say(blue.length ? null : 'Roads cost one for each tile. The count is at the bottom, and more comes every week.'); if (blue.length && s.shops.length > 1) next(); }
-    else if (this.step === 5) { this.say('Blue cars only go to blue buildings, so blue needs a road of its own.'); if (blue.length > 1 && blue.every(ok)) next(); else if (blue[0] && !stroke && this.since > 4 && !blue.some((h) => h.door >= 0)) show = [blue[0].t, s.shops[1].lot[0]]; }
+    else if (this.step === 5) {
+      this.blue = blue.some(ok); const rest = blue.find((h) => !ok(h)); this.say(this.blue ? 'Good. Join the other blue house to that road too.' : 'Blue cars only go to blue buildings, so blue needs a road of its own.');
+      if (blue.length > 1 && !rest) next(); else if (this.blue) { if (rest) show = [rest.t, nearestRoad(rest)]; if ((this.joined += dt) > 14) next(); } else if (blue[0] && this.since > 4) show = [blue[0].t, s.shops[1].door];
+    }
     else if (this.step === 6) { this.say('Cars slow down wherever roads meet. Fewer junctions, faster trips.'); if (this.since > 8) next(); }
-    else if (this.step === 7) { this.say('If too many pins wait at one building, a red ring starts to close round it. When it closes, the city stops.'); if (this.since > 10) { next(); this.step = 0; this.say(null); save.seen.lesson = 1; store(); } }
+    else if (this.step === 7) { this.say('If too many pins wait at one building, a red ring starts to close round it. When it closes, the city stops.'); if (this.since > 10) { next(); this.step = 0; this.say(null); inset(); save.seen.lesson = 1; store(); } }
+    // Asked for a road with the eraser in hand: say how to get back to drawing.
+    this.rubbing = show && tool === 'rub' && !stroke ? this.rubbing + dt : 0; if (show && tool === 'rub') { if (this.rubbing > 3) this.say('You are erasing. Tap the road button at the bottom to draw again.'); show = null; }
     const f = $('#finger'); f.hidden = !show || show[1] < 0 || !!stroke; if (show && !f.hidden) { const a = s.mid(show[0]), b = s.mid(show[1]), k = (this.since % 2.4) / 2.4, q = clamp((k - .12) / .66, 0, 1), e = q * q * (3 - 2 * q), p = view.screen(a.x + (b.x - a.x) * e, a.z + (b.z - a.z) * e); f.style.left = p.x + 'px'; f.style.top = p.y + 'px'; f.style.opacity = Math.min(1, k * 9, (1 - k) * 6); f.style.scale = 1 + Math.max(0, .12 - k) * 3; }
   },
 };
@@ -175,15 +182,21 @@ function once(k, t, s = 5) { if (save.seen[k] || coach.step) return; save.seen[k
 const touches = new Map(); let stroke = null, pinch = null, wayFrom = -1, denied = 0;
 const at = (e) => view.ground2(e.clientX, e.clientY), tileAt = (e) => { const p = at(e); return sim.tile(p.x, p.z); };
 const near = (e, ok, far = 1.3) => { const p = at(e); let b = -1, d = far; for (let t = 0; t < sim.n; t++) if (ok(t)) { const m = sim.pos(t), q = hyp(m.x - p.x, m.z - p.z); if (q < d) { d = q; b = t; } } return b; };
-const WHY = { roads: 'You are out of road. Erase some you no longer need, or wait for Monday’s supplies.', bridge: 'Crossing water takes a bridge, and yours are all in use.', tunnel: 'Going through a hill takes a tunnel, and yours are all in use.', span: 'Roads cannot meet or start on a bridge or in a tunnel.', ring: 'Roads join a roundabout from outside.', building: 'Cars get in through the car park.' };
+const WHY = { roads: 'You are out of road. Erase some you no longer need, or wait for Monday’s supplies.', bridge: 'Crossing water takes a bridge, and yours are all in use.', tunnel: 'Going through a hill takes a tunnel, and yours are all in use.', span: 'Roads cannot meet or start on a bridge or in a tunnel.', ring: 'Roads join a roundabout from outside.', building: 'Cars go in and out by the driveway. Bring the road there.' };
 function deny(why) { const now = performance.now(); if (now - denied < 700) return; denied = now; Sound.no(); if (why === 'roads') { const b = $('.tool[data-t=road]'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake'); } if (WHY[why]) toast(why === 'bridge' && !sim.own.bridge ? 'Crossing water takes a bridge. One may come with the week’s supplies.' : why === 'tunnel' && !sim.own.tunnel ? 'Going through a hill takes a tunnel. One may come with the week’s supplies.' : WHY[why], 3.2); }
 const settleRoads = () => { if (sim.dying.size) sim.clear(); };
 
+function walk(a, b, far = 3) { // the shortest way over open ground, if it is no more than a few tiles
+  const from = new Map([[a, -1]]); let edge = [a];
+  for (let n = 0; n < far && !from.has(b); n++) { const next = []; for (const t of edge) for (const d of [0, 2, 4, 6, 1, 3, 5, 7]) { const u = sim.step(t, d); if (u < 0 || from.has(u) || sim.at.has(u) || sim.kind[u] || !['', 'there', 'roads'].includes(sim.cannot(t, u))) continue; from.set(u, t); next.push(u); } edge = next; }
+  if (!from.has(b)) return null; const q = [b]; while (q[0] !== a) q.unshift(from.get(q[0])); return q;
+}
 function lay(a, b) { // one step of the finger, from tile a to its neighbour b
   const S = stroke, A = sim.at.get(a), B = sim.at.get(b);
   if (A && A === B) return true; // still over the building it set out from
-  if (B && B.big && !B.lot.includes(b)) { const l = B.lot.find((t) => sim.dir(a, t) >= 0); if (l === undefined || A) return false; b = l; }
-  if (A && A.big && !A.lot.includes(a)) { const l = A.lot.find((t) => sim.dir(t, b) >= 0); if (l === undefined) { S.trail = [b]; return true; } a = l; }
+  // A building has one driveway. A road brought to another side is led round to it if it is close.
+  if (B?.gate) { const [t, u] = B.gate; if (a !== u) { const q = !A && walk(a, u); if (!q) { if (!A) deny('building'); return false; } for (let i = 1; i < q.length; i++) if (!lay(q[i - 1], q[i])) return false; a = u; } b = t; }
+  if (A?.gate) { const [t, u] = A.gate; if (b !== u) { const q = walk(u, b); if (!q) { deny('building'); S.trail = [b]; return true; } S.trail = [t, u]; for (let i = 1; i < q.length; i++) if (!lay(q[i - 1], q[i])) return false; return true; } S.trail = [a = t]; }
   const n = S.trail.length, top = S.laid[S.laid.length - 1];
   if (n > 1 && S.trail[n - 2] === b && top && top[0] === b && top[1] === a) { sim.cut(a, b); sim.changed(); settleRoads(); S.laid.pop(); S.trail.pop(); Sound.rub(); return true; } // back the way it came: take it up again
   const why = sim.lay(a, b);
@@ -268,7 +281,7 @@ function film(c, r) {
   through(() => { sim = s; view.zoom = 1; view.pan = { x: 0, z: 0 }; view.open(sim, paint(sim.city)); mode('film'); inset(); view.aim(1); replay = { log: c.log, i: 0, t: 0, end: c.t, rate: c.t / clamp(c.t / 40, 9, 22), done: () => through(() => { replay = null; sim = over; mode('over'); const m = sim.mid(sim.over.lot[0]), R = sim.region(); view.open(sim, paint(sim.city)); view.pan = { x: m.x - R.x - R.w / 2, z: m.z - R.z - R.h / 2 }; ended(c, { ...r }); view.aim(1); }) }; toast('Tap to stop.', 2); });
 }
 function roll(dt) {
-  const R = replay, s = sim; if (R.over) return; R.t += dt * R.rate; let n = 0; const go = { '+': (a, b) => s.lay(a, b), '-': (a, b) => { s.cut(a, b); s.changed(); s.clear(); }, l: (t) => s.putLight(t), o: (m) => s.putRing(m), x: (m) => { const r = s.rings.find((q) => q.mid === m); if (r) { s.unring(r); s.changed(); s.clear(); } }, w: (a, b) => s.putWay(a, b), h: (c, t, f, l) => { s.moveIn(c, t, f).look = l; }, s: (c, x, z, w, f, l) => { s.open(c, { x, z, wide: !!w, flip: !!f, ...s.plan(x, z, !!w, !!f) }).look = l; }, g: (k) => { s.size = k; } };
+  const R = replay, s = sim; if (R.over) return; R.t += dt * R.rate; let n = 0; const go = { '+': (a, b) => s.lay(a, b), '-': (a, b) => { s.cut(a, b); s.changed(); s.clear(); }, l: (t) => s.putLight(t), o: (m) => s.putRing(m), x: (m) => { const r = s.rings.find((q) => q.mid === m); if (r) { s.unring(r); s.changed(); s.clear(); } }, w: (a, b) => s.putWay(a, b), h: (c, t, f, l) => { s.moveIn(c, t, f).look = l; }, s: (c, x, z, w, f, l, t, u) => { s.open(c, { x, z, wide: !!w, flip: !!f, ...s.plan(x, z, !!w, !!f), gate: u === undefined ? null : [t, u] }).look = l; }, g: (k) => { s.size = k; } };
   while (R.i < R.log.length && R.log[R.i][0] <= R.t) { const [, k, ...a] = R.log[R.i++]; try { go[k]?.(...a); } catch {} if (k === 'h') Sound.house(); else if (k === 's') Sound.shop(); else if (k === '+' && n++ < 1) Sound.step(R.i % 10); }
   s.t = Math.min(R.t, R.end); hud(); s.events.length = 0; if (R.t > R.end + R.rate * 1.8) { R.over = true; R.done(); }
 }
@@ -286,7 +299,7 @@ function hear() {
 function frame(ms) {
   requestAnimationFrame(frame); const dt = Math.min(.1, (ms - last) / 1000); last = ms; if (!sim || !view.scene || document.hidden) return; if (screen === 'cities' || dt <= 0) return;
   if (replay) { roll(dt); view.frame(dt); return; }
-  const hold = !bot && (!$('#shade').hidden || coach.waiting || ending), v = bot ? 1 : hold ? 0 : speed; acc += dt * v; let n = 0; while (acc >= STEP && n++ < 14) { sim.tick(); if (bot) bot.tick(); acc -= STEP; } if (acc > STEP) acc = 0; hear();
+  const hold = !bot && (!$('#shade').hidden || ending), v = bot ? 1 : hold ? 0 : speed; acc += dt * v; let n = 0; sim.held = !bot && !!coach.waiting; while (acc >= STEP && n++ < 14) { sim.tick(); if (bot) bot.tick(); acc -= STEP; } if (acc > STEP) acc = 0; hear();
   if (bot) { frameTitle(); if (sim.t > DEMO[0].t + 900) title(); } else { coach.frame(dt); hud(); if (sim.t - stashed > 15) { stash(); } if (sim.version !== shown.v) { shown.v = sim.version; tools(); } if (!coach.step && sim.left('roads') < 3) once('low', 'Road is running out. Straight lines and shared streets use less, and erased road comes back to you.', 6); }
   Sound.city(bot ? .25 : clamp(sim.cars.filter((c) => c.piece).length / 45, 0, 1), sim.worst && !bot ? sim.worst : 0); view.frame(dt, v ? acc / STEP : 1, Math.max(1, v));
   tune(dt);
