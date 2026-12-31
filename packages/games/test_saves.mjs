@@ -82,5 +82,10 @@ test('signing in never lowers an account, in any game', () => {
   // The best of each city, and the account's city under way stays under way.
   const roads = join('cloverleaf', { best: { marlow: { s: 300, w: 9, k: 1 } }, cur: { id: 'marlow' }, ts: 9 }, { best: { marlow: { s: 250, w: 11, k: 1 }, isles: { s: 500, w: 9, k: 2 } }, cur: { id: 'isles' }, ts: 1, trips: 4 });
   assert.deepEqual([roads.best.marlow, roads.best.isles.k, roads.cur.id, roads.trips], [{ s: 300, w: 11, k: 1 }, 2, 'isles', 4]);
+  // Each journey keeps its own place, and a guest's never pushes out one of the account's.
+  const trip = (id, when, lv) => ({ id, when, at: {}, f: {}, step: 3, heroes: { kes: { lv } } });
+  const trips = join('stillhour', { v: 1, slots: [trip('g', 9, 2), null, null] }, { v: 1, slots: [trip('a', 1, 8), null, trip('c', 2, 4)] });
+  assert.deepEqual(trips.slots.map((s) => s?.id), ['a', 'g', 'c']);
+  assert.deepEqual(join('stillhour', { v: 1, slots: [trip('g', 9, 2), null, null] }, { v: 1, slots: [trip('a', 1, 8), trip('b', 1, 8), trip('c', 2, 4)] }).slots.map((s) => s.id), ['a', 'b', 'c']);
   assert.equal(join('wishfall', { done: { 1: { score: 5 } } }, { done: { 1: { score: 9, moons: 3 } } }).done[1].score, 9);
 });

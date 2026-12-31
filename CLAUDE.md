@@ -876,7 +876,7 @@ and disks, system load, every service, activity, backups and jobs. Rust and Svel
 ### Games (galactica)
 
 `https://games.arsfeld.one` is an installable homepage for browser games made as Claude
-artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Trestle, building bridges and driving over them; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device).
+artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Trestle, building bridges and driving over them; Stillhour, an isometric role-playing game; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device).
 **Anyone can play**; signing in (Authelia, through `/login`) is optional and keeps progress on
 the server. Package `packages/games`, module
 `modules/hosts/galactica/services/games.nix`. Games are copied in unchanged under `library/`;
@@ -905,6 +905,8 @@ shape breaks games under way there, and Marlow Bend's also breaks the title scre
 Trestle's rules (`library/trestle/js/sim.js`) run without a page. Star goals and hints (`js/plans.js`) are found by
 `packages/games/tools/trestle-solve.mjs`: re-run it for any crossing you change (`node tools/trestle-solve.mjs 17`), and for
 all of them after changing the physics. Saves go by position in `js/levels.js`, so never reorder the crossings.
+Stillhour's story is `library/stillhour/js/story.js` (`STEPS` drives the goals; a save holds the step number, so only
+add steps at the end), places `js/maps.js`, numbers `js/data.js`; the battle rules (`js/fight.js`) run without a page.
 The DS emulator (`library/nds/`) lists the shared `.nds` ROMs in `/var/lib/games/roms` on galactica (copied there on
 the host, not from nix; served at `/api/nds/roms` and `/nds/roms/<name>`), still allows a local ROM or optional BIOS
 from the visitor's device, and keeps one `.sav` per game code per user in `nds.v1` (gzipped when possible). Fast resume

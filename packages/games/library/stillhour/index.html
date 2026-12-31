@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stillhour</title>
+<meta name="description" content="A role-playing game about the morning the day stopped.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#14132b">
+<link rel="preload" href="fonts/grenze.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/alegreya.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-s="title">
+<canvas id="stage" aria-label="The world of Stillhour"></canvas>
+<div id="bars" aria-hidden="true"><i></i><i></i></div>
+<div id="ui">
+  <div id="nums" aria-hidden="true"></div>
+  <div id="marks"></div>
+  <div id="hud" hidden>
+    <button class="ic" id="toMenu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
+    <button id="goal" hidden><svg viewBox="0 0 24 24"><path d="M12 3l3 7h6l-5 4.500 2 6.500-6-4-6 4 2-6.500L3 10h6Z"/></svg><span></span></button>
+  </div>
+  <button id="prompt" hidden><span></span></button>
+  <div id="stick" hidden><i></i></div>
+  <div id="place" role="status"></div>
+  <div id="fight" hidden>
+    <div id="banner" role="status"></div>
+    <button id="dial" aria-label="Hour dial"></button>
+    <p id="hint" hidden></p>
+    <div id="deck"><div id="sub" hidden></div><div id="cmd" hidden></div><div id="party"></div></div>
+  </div>
+  <div id="talk" class="win" hidden><img id="talkFace" alt=""><div class="tx"><b id="talkName"></b><p id="talkText" aria-live="polite"></p><div id="talkPick"></div></div><svg id="talkGo" viewBox="0 0 24 24"><path d="M5 8l7 8 7-8Z"/></svg></div>
+  <div id="toasts"></div>
+  <button id="skip" hidden>Skip</button>
+</div>
+<section id="title" hidden>
+  <h1>Stillhour</h1>
+  <p class="sub">The morning the day stopped</p>
+  <div class="menu"></div>
+</section>
+<div id="credits" hidden></div>
+<div id="veil"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

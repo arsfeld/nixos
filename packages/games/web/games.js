@@ -130,6 +130,22 @@
       progress: (s) => count(s.done) > 0 && [`${count(s.done)} of 36 crossings`, count(s.done) / 36],
       home: 'body[data-s=title]',
     },
+    stillhour: {
+      key: 'stillhour.v1',
+      // Three journeys, known by their id: the later copy of each, and a new one takes an empty place.
+      merge: (a, b) => {
+        const gone = [...new Set([...(b.gone || []), ...(a.gone || [])])].slice(-30), live = (s) => (s?.at && !gone.includes(s.id) ? s : null);
+        const theirs = (b.slots || []).map(live).filter(Boolean), slots = [0, 1, 2].map((i) => live(a.slots?.[i])).map((s) => { const t = s && theirs.find((q) => q.id === s.id); return t && t.when > s.when ? t : s; });
+        for (const t of theirs.sort((x, y) => y.when - x.when)) if (!slots.some((s) => s?.id === t.id)) {
+          let i = slots.indexOf(null); if (i < 0) { i = slots.reduce((k, s, n) => (s.when < slots[k].when ? n : k), 0); if (slots[i].when > t.when) continue; } slots[i] = t;
+        }
+        return { ...b, ...a, slots, gone };
+      },
+      // A guest's journeys go only where the account has room.
+      guest: (a, b) => { const has = (b.slots || []).filter((s) => s?.at), ids = has.map((s) => s.id); let room = 3 - has.length; return { ...a, gone: [], slots: (a.slots || []).map((s) => (s?.at && (ids.includes(s.id) || room-- > 0) ? s : null)) }; },
+      progress: (s) => { const j = (s.slots || []).filter((q) => q?.at).sort((x, y) => y.when - x.when)[0]; return j && (j.f?.end ? ['The day is moving', 1] : [`Level ${j.heroes.kes.lv}`, j.step / 19]); },
+      home: 'body[data-s=title]',
+    },
     nds: {
       key: 'nds.v1',
       // One .sav per game code; each browser keeps its newest save of each game.
