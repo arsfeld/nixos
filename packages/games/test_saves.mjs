@@ -79,5 +79,8 @@ test('signing in never lowers an account, in any game', () => {
   // A picture finished on either side is finished, with the better time, and not still half done.
   const tiles = join('tilewright', { done: { 0: { t: 40 } }, daily: {}, made: 1, cur: { r3: { s: '1' }, r5: { s: '1' } } }, { done: { 0: { t: 60, clean: 1 }, 3: { t: 90 } }, daily: {}, made: 4, cur: {} });
   assert.deepEqual([tiles.done[0], tiles.done[3].t, tiles.made, Object.keys(tiles.cur)], [{ t: 40, clean: 1 }, 90, 4, ['r5']]);
+  // The best of each city, and the account's city under way stays under way.
+  const roads = join('cloverleaf', { best: { marlow: { s: 300, w: 9, k: 1 } }, cur: { id: 'marlow' }, ts: 9 }, { best: { marlow: { s: 250, w: 11, k: 1 }, isles: { s: 500, w: 9, k: 2 } }, cur: { id: 'isles' }, ts: 1, trips: 4 });
+  assert.deepEqual([roads.best.marlow, roads.best.isles.k, roads.cur.id, roads.trips], [{ s: 300, w: 11, k: 1 }, 2, 'isles', 4]);
   assert.equal(join('wishfall', { done: { 1: { score: 5 } } }, { done: { 1: { score: 9, moons: 3 } } }).done[1].score, 9);
 });

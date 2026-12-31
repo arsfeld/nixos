@@ -108,6 +108,18 @@
       progress: (s) => count(s.done) + count(s.daily) + (s.made || 0) > 0 && [`${count(s.done)} of 100 pictures`, count(s.done) / 100],
       home: 'body:has(#home:not([hidden]))',
     },
+    cloverleaf: {
+      key: 'cloverleaf.v1',
+      merge: (a, b) => {
+        const join = (x = {}, y = {}) => ({ s: max(x.s, y.s), w: max(x.w, y.w), k: max(x.k, y.k) }), late = (b.ts || 0) > (a.ts || 0) ? b : a;
+        // One city is under way at a time: the one touched last, or none if it was finished since.
+        return { ...b, ...a, best: union(a.best, b.best, join), daily: union(a.daily, b.daily, join), cur: late.cur || null, ts: max(a.ts, b.ts), trips: max(a.trips, b.trips), seen: { ...b.seen, ...a.seen } };
+      },
+      // A city under way on the account is not swapped for one a guest began.
+      guest: (a, b) => (b.cur ? { ...a, cur: b.cur, ts: b.ts } : a),
+      progress: (s) => { const n = Object.values(s.best || {}).reduce((k, c) => k + (c.k || 0), 0); return (count(s.best) > 0 || s.cur) && [`${n} of 24 stars`, n / 24]; },
+      home: 'body[data-s=title]',
+    },
   };
 
   // Both sides are save strings. An unreadable one loses to the other. With `guest`, `mine` was
