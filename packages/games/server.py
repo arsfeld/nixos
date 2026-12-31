@@ -12,7 +12,8 @@ trusts the header, so Caddy must drop one that a visitor sends.
 /login is the one page Authelia guards: getting past it means being signed in.
 
 /roms, when given, holds shared .nds files anyone may download through /api/nds/roms
-and /nds/roms/<name>; only their saves belong to a user.
+and /nds/roms/<name>; only their saves belong to a user. Fast-resume emulator snapshots
+(gzipped by the browser) go to /api/nds/state/<game code>, one per signed-in user and game.
 
     server.py --web DIR --library DIR --saves DIR [--roms DIR] [--port N]
               [--logout-url URL] [--dev-user NAME]
@@ -33,7 +34,9 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 MAX_BODY = 4 << 20  # a DS save is 512 KiB, and an older browser stores it uncompressed
+MAX_STATE = 24 << 20  # gzipped melonDS savestate; a raw one is about 19 MiB
 USER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}")
+STATE_CODE = re.compile(r"[A-Za-z0-9_-]{1,16}")
 TYPES = {
     ".js": "text/javascript; charset=utf-8",
     ".css": "text/css; charset=utf-8",
@@ -114,6 +117,37 @@ class Saves:
                 raise
             return True, new
 
+    def state_path(self, user: str, code: str) -> Path:
+        return self.root / user / ".nds-resume" / f"{code}.bin"
+
+    def read_state(self, user: str, code: str) -> bytes | None:
+        try:
+            return self.state_path(user, code).read_bytes()
+        except FileNotFoundError:
+            return None
+
+    def write_state(self, user: str, code: str, data: bytes) -> None:
+        with self.lock:
+            target = self.state_path(user, code)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{code}.")
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(data)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, target)
+            except BaseException:
+                os.unlink(tmp)
+                raise
+
+    def delete_state(self, user: str, code: str) -> None:
+        with self.lock:
+            try:
+                self.state_path(user, code).unlink()
+            except FileNotFoundError:
+                pass
+
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
@@ -180,6 +214,23 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True
 
+    def get_state(self, code):
+        user = self.user()
+        if not user:
+            return self.reply(401, {"error": "not signed in"})
+        if not STATE_CODE.fullmatch(code):
+            return self.reply(404, {"error": "not found"})
+        data = self.server.saves.read_state(user, code)
+        if data is None:
+            return self.reply(404, {"error": "not found"})
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(data)
+
     def game_page(self, game):
         user = self.user()
         save = {"game": game, "user": user, "rev": 0, "data": None}
@@ -202,6 +253,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, {"roms": self.roms_list()})
         if path.startswith("/nds/roms/"):
             return self.rom(path[len("/nds/roms/"):])
+        if path.startswith("/api/nds/state/"):
+            return self.get_state(path[len("/api/nds/state/"):])
         if path == "/login":
             # Back to the page they came from, and never to another site.
             to = parse_qs(urlsplit(self.path).query).get("to", ["/"])[0]
@@ -224,14 +277,38 @@ class Handler(BaseHTTPRequestHandler):
 
     do_HEAD = do_GET
 
-    def do_PUT(self):
-        # Refusals below leave the body unread, so the connection cannot be reused.
+    def put_state(self, code):
         self.close_connection = True
-        prefix, _, game = urlsplit(self.path).path.rpartition("/")
         user = self.user()
         if not user:
             return self.reply(401, {"error": "not signed in"})
-        if prefix != "/api/saves" or game not in self.server.games:
+        if not STATE_CODE.fullmatch(code):
+            return self.reply(404, {"error": "not found"})
+        if self.headers.get_content_type() != "application/octet-stream":
+            return self.reply(415, {"error": "send binary"})
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            return self.reply(411, {"error": "length required"})
+        if not 0 < length <= MAX_STATE:
+            return self.reply(413, {"error": "too large"})
+        body = self.rfile.read(length)
+        if len(body) != length:
+            return self.reply(400, {"error": "bad state"})
+        self.close_connection = False
+        self.server.saves.write_state(user, code, body)
+        self.reply(200, {"size": len(body)})
+
+    def do_PUT(self):
+        # Refusals below leave the body unread, so the connection cannot be reused.
+        self.close_connection = True
+        prefix, _, leaf = urlsplit(self.path).path.rpartition("/")
+        if prefix == "/api/nds/state":
+            return self.put_state(leaf)
+        user = self.user()
+        if not user:
+            return self.reply(401, {"error": "not signed in"})
+        if prefix != "/api/saves" or leaf not in self.server.games:
             return self.reply(404, {"error": "not found"})
         # Another site cannot send JSON here without a preflight, which this never answers.
         if self.headers.get_content_type() != "application/json":
@@ -253,8 +330,19 @@ class Handler(BaseHTTPRequestHandler):
         # The page was opened by someone who has since signed out for someone else.
         if body.get("user", user) != user:
             return self.reply(401, {"error": "signed in as someone else"})
-        ok, save = self.server.saves.write(user, game, base, data, played)
+        ok, save = self.server.saves.write(user, leaf, base, data, played)
         self.reply(200, {"rev": save["rev"]}) if ok else self.reply(409, save)
+
+    def do_DELETE(self):
+        path = unquote(urlsplit(self.path).path)
+        prefix, _, code = path.rpartition("/")
+        user = self.user()
+        if not user:
+            return self.reply(401, {"error": "not signed in"})
+        if prefix != "/api/nds/state" or not STATE_CODE.fullmatch(code):
+            return self.reply(404, {"error": "not found"})
+        self.server.saves.delete_state(user, code)
+        self.reply(200, {"ok": True})
 
 
 class Server(ThreadingHTTPServer):

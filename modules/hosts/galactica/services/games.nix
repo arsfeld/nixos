@@ -6,7 +6,8 @@
 # is Authelia's Remote-User header, which the server trusts: it listens on loopback only, and
 # Caddy drops any such header a visitor sends. auth.nix lets everything through except /login;
 # on what it lets through, Authelia still names whoever is signed in. Shared DS ROMs live in
-# /var/lib/games/roms (copied there on the host, not from nix) and are public.
+# /var/lib/games/roms (copied there on the host, not from nix) and are public. Fast-resume
+# snapshots live in /var/lib/games/<login>/.nds-resume/.
 {
   configurations.nixos.galactica.module = {
     lib,

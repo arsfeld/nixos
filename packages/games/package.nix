@@ -24,7 +24,7 @@
 # earns by the clock should also set `live` there and handle `sync:newer` (see web/sync.js).
 #
 # Shared Nintendo DS ROMs live outside the package, in --roms (on galactica /var/lib/games/roms)
-# and are listed at /api/nds/roms; only saves are per user.
+# and are listed at /api/nds/roms; only saves and fast-resume snapshots are per user.
 #
 # Try it: python3 server.py --web web --library library --saves /tmp/saves --dev-user me
 {

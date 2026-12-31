@@ -1,0 +1,133 @@
+--- a/wasmelonDS/src/frontend/wasm/WasmPlatform.cpp
++++ b/wasmelonDS/src/frontend/wasm/WasmPlatform.cpp
+@@ -1,8 +1,9 @@
+ #include <emscripten/emscripten.h>
+ 
+ #include <thread>
+-#include <semaphore>
++#include <condition_variable>
+ #include <mutex>
++#include <chrono>
+ 
+ #include "frontend/wasm/WasmPlatformUtil.h"
+ #include "frontend/wasm/WasmEmulator.h"
+@@ -135,7 +136,39 @@
+ 
+   // Not sure what we should actually set the max of the sempahore to be,
+   // so I'm using this so we can change it later if necessary.
+-  using wasmelon_semaphore = std::counting_semaphore<0xfffffffL>;
++  /* libc++ under newer Emscripten does not ship <semaphore>, so keep the
++     same counting-semaphore behaviour with a mutex and condition variable. */
++  class wasmelon_semaphore {
++  public:
++    explicit wasmelon_semaphore(long count = 0) : count(count) {}
++
++    void acquire() {
++      std::unique_lock<std::mutex> lock(mutex);
++      ready.wait(lock, [&] { return count > 0; });
++      --count;
++    }
++
++    bool try_acquire_for(std::chrono::milliseconds timeout) {
++      std::unique_lock<std::mutex> lock(mutex);
++      if (!ready.wait_for(lock, timeout, [&] { return count > 0; }))
++        return false;
++      --count;
++      return true;
++    }
++
++    void release(long n = 1) {
++      {
++        std::lock_guard<std::mutex> lock(mutex);
++        count += n;
++      }
++      ready.notify_all();
++    }
++
++  private:
++    std::mutex mutex;
++    std::condition_variable ready;
++    long count;
++  };
+ 
+   Semaphore* Semaphore_Create() {
+     return (Semaphore*)new wasmelon_semaphore(0);
+--- a/wasmelonDS/src/frontend/wasm/WasmEmulator.h
++++ b/wasmelonDS/src/frontend/wasm/WasmEmulator.h
+@@ -45,6 +45,8 @@
+     void setFirmwareSettings(WasmFirmwareSettings settings);
+     bool loadRom(WasmNdsCart &cart, bool reset);
+     void setSavePath(std::string savePath);
++    bool saveState(std::string path);
++    bool loadState(std::string path);
+ 
+     uintptr_t getTopScreenFrameBuffer();
+     uintptr_t getBottomScreenFrameBuffer();
+--- a/wasmelonDS/src/frontend/wasm/WasmEmulator.cpp
++++ b/wasmelonDS/src/frontend/wasm/WasmEmulator.cpp
+@@ -135,6 +135,56 @@
+     this->savePath = savePath;
+   }
+ 
++  bool WasmEmulator::saveState(std::string path) {
++    Platform::FileHandle* file = Platform::OpenFile(path, Platform::FileMode::Write);
++    if (!file) {
++      Platform::Log(Platform::LogLevel::Error, "Failed to open savestate file \"%s\"\n", path.c_str());
++      return false;
++    }
++    melonDS::Savestate state;
++    if (state.Error) {
++      Platform::Log(Platform::LogLevel::Error, "Failed to allocate savestate buffer\n");
++      Platform::CloseFile(file);
++      return false;
++    }
++    nds->DoSavestate(&state);
++    if (state.Error) {
++      Platform::CloseFile(file);
++      return false;
++    }
++    bool written = Platform::FileWrite(state.Buffer(), state.Length(), 1, file) != 0;
++    Platform::CloseFile(file);
++    if (written) {
++      Platform::Log(Platform::LogLevel::Info, "Wrote %u-byte savestate to %s\n", state.Length(), path.c_str());
++    }
++    return written;
++  }
++
++  bool WasmEmulator::loadState(std::string path) {
++    Platform::FileHandle* file = Platform::OpenFile(path, Platform::FileMode::Read);
++    if (!file) {
++      Platform::Log(Platform::LogLevel::Error, "Failed to open savestate file \"%s\"\n", path.c_str());
++      return false;
++    }
++    size_t size = Platform::FileLength(file);
++    if (size < 16 || size > (64ull << 20)) {
++      Platform::Log(Platform::LogLevel::Error, "Invalid savestate size %u\n", (u32)size);
++      Platform::CloseFile(file);
++      return false;
++    }
++    std::vector<u8> buffer(size);
++    bool read = Platform::FileRead(buffer.data(), size, 1, file) != 0;
++    Platform::CloseFile(file);
++    if (!read) return false;
++    melonDS::Savestate state(buffer.data(), (u32)size, false);
++    if (state.Error) return false;
++    bool ok = nds->DoSavestate(&state) && !state.Error;
++    if (ok) {
++      Platform::Log(Platform::LogLevel::Info, "Loaded %u-byte savestate from %s\n", (u32)size, path.c_str());
++    }
++    return ok;
++  }
++
+   uintptr_t WasmEmulator::getTopScreenFrameBuffer() {
+     return reinterpret_cast<uintptr_t>(&videoBufferTop);
+   }
+@@ -228,6 +278,8 @@
+     .function("setFirmwareSettings", &wasmelon::WasmEmulator::setFirmwareSettings)
+     .function("loadRom", &wasmelon::WasmEmulator::loadRom)
+     .function("setSavePath", &wasmelon::WasmEmulator::setSavePath)
++    .function("saveState", &wasmelon::WasmEmulator::saveState)
++    .function("loadState", &wasmelon::WasmEmulator::loadState)
+     .function("processFrame", &wasmelon::WasmEmulator::processFrame)
+     .function("getTopScreen", &wasmelon::WasmEmulator::getTopScreenFrameBuffer, emscripten::allow_raw_pointers())
+     .function("getBottomScreen", &wasmelon::WasmEmulator::getBottomScreenFrameBuffer, emscripten::allow_raw_pointers())

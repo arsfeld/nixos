@@ -8,6 +8,7 @@ globalThis.localStorage = {
 };
 await import('./web/games.js');
 await import('./library/nds/js/saves.js');
+await import('./library/nds/js/resume.js');
 
 const dumps = (bytes) => Buffer.from(bytes).toString('hex');
 
@@ -57,6 +58,28 @@ test('put, get, list and remove keep saves in the shared game key', async () => 
   NdsSaves.remove('ADAE');
   assert.equal(NdsSaves.get('ADAE'), null);
   assert.equal(NdsSaves.list().length, 1);
+});
+
+test('fast-resume snapshots round-trip with their game, ROM size and time', async () => {
+  const raw = new Uint8Array(256 * 1024).fill(0xff);
+  for (let i = 0; i < raw.length; i += 4096) raw[i] = i & 0xff;
+  raw.set(crypto.getRandomValues(new Uint8Array(64)), 64);
+  const container = await NdsResume.pack(
+    { t: 1798730123456, code: 'ADAE', title: 'Pokémon HeartGold', romSize: 134217728 }, raw,
+  );
+  const meta = NdsResume.peek(container);
+  assert.deepEqual(
+    { t: meta.t, code: meta.code, title: meta.title, romSize: meta.romSize },
+    { t: 1798730123456, code: 'ADAE', title: 'Pokémon HeartGold', romSize: 134217728 },
+  );
+  const back = await NdsResume.unpack(container);
+  assert.equal(dumps(back.raw), dumps(raw));
+  assert.equal(back.code, 'ADAE');
+  const badMagic = container.slice();
+  badMagic[0] = 0;
+  assert.equal(NdsResume.peek(badMagic), null);
+  const short = container.slice(0, 20);
+  assert.equal(NdsResume.peek(short), null);
 });
 
 test('saves still work when the browser cannot compress', async () => {

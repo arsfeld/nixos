@@ -80,5 +80,5 @@
     write(store);
   }
 
-  globalThis.NdsSaves = { encode, decode, get, list, put, remove, read };
+  globalThis.NdsSaves = { encode, decode, get, list, put, remove, read, gzip, gunzip };
 }

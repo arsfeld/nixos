@@ -15,7 +15,7 @@
     <header class="brand">
       <p class="kicker">Dual screen · Pocket emulator</p>
       <h1><span>Nintendo</span> DS</h1>
-      <p class="tag">Pick a game from the library, or load your own ROM. Saves follow your login.</p>
+      <p class="tag">Pick a game from the library, or load your own ROM. Saves and fast resume follow your login.</p>
     </header>
 
     <div class="card">
@@ -116,6 +116,13 @@
     </section>
 
     <section>
+      <h3>Fast resume</h3>
+      <p class="muted">The emulator saves a snapshot while you play and when you stop or leave, so picking the game again resumes exactly where you were. Snapshots follow your login across browsers, with a copy in this browser for guests or offline.</p>
+      <p id="resumeInfo" class="muted small"></p>
+      <button id="restartFresh" class="btn small" hidden>Start fresh (clear fast resume)</button>
+    </section>
+
+    <section>
       <h3>BIOS (optional)</h3>
       <p class="muted">Most games run on the built-in FreeBIOS. To boot into the DS menu instead, add your own <code>bios7.bin</code>, <code>bios9.bin</code> and <code>firmware.bin</code>. They stay in this browser.</p>
       <div class="bios">
@@ -133,6 +140,7 @@
 <script src="vendor/wasmemulator.js"></script>
 <script src="vendor/webmelon.js"></script>
 <script src="js/saves.js"></script>
+<script src="js/resume.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

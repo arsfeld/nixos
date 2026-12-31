@@ -38,7 +38,7 @@ class ServerTest(unittest.TestCase):
             headers["Remote-User"] = user
         if body is not None:
             headers.setdefault("Content-Type", "application/json")
-            body = body if isinstance(body, str) else json.dumps(body)
+            body = body if isinstance(body, (str, bytes)) else json.dumps(body)
         c.request(method, path, body, headers)
         r = c.getresponse()
         out = r.read()
@@ -137,6 +137,26 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.ask("GET", "/nds/roms/notes.txt", user=None)[0], 404)
         self.assertEqual(self.ask("GET", "/nds/roms/%2e%2e/saves/x.nds", user=None)[0], 404)
         self.assertEqual(self.ask("GET", "/nds/roms/missing.nds", user=None)[0], 404)
+
+    def test_fast_resume_states_stay_per_user(self):
+        binary = {"Content-Type": "application/octet-stream"}
+        self.assertEqual(self.ask("PUT", "/api/nds/state/ADAE", b"saved-state", **binary)[0], 200)
+        status, headers, out = self.ask("GET", "/api/nds/state/ADAE")
+        self.assertEqual((status, out), (200, b"saved-state"))
+        self.assertEqual((headers["Content-Type"], headers["Cache-Control"]),
+                         ("application/octet-stream", "no-store"))
+        self.assertEqual(self.ask("GET", "/api/nds/state/ADAE", user="bo")[0], 404)
+        self.assertEqual(self.ask("GET", "/api/nds/state/ADAE", user=None)[0], 401)
+        self.assertEqual(self.ask("PUT", "/api/nds/state/ADAE", b"x", user=None, **binary)[0], 401)
+        self.assertEqual(self.ask("PUT", "/api/nds/state/ADAE", b"x")[0], 415)
+        self.assertEqual(self.ask("PUT", "/api/nds/state/..%2Fdemo", b"x", **binary)[0], 404)
+        self.assertEqual(self.ask("PUT", "/api/nds/state/ADAE", b"", **binary)[0], 413)
+        size = {"Content-Length": str(server.MAX_STATE + 1), **binary}
+        self.assertEqual(self.ask("PUT", "/api/nds/state/ADAE", "", **size)[0], 413)
+        self.assertEqual(self.ask("DELETE", "/api/nds/state/ADAE", user="bo")[0], 200)
+        self.assertEqual(self.ask("GET", "/api/nds/state/ADAE")[0], 200)
+        self.assertEqual(self.ask("DELETE", "/api/nds/state/ADAE")[0], 200)
+        self.assertEqual(self.ask("GET", "/api/nds/state/ADAE")[0], 404)
 
     def test_static(self):
         self.assertEqual(self.ask("GET", "/", user=None)[2], b"home")

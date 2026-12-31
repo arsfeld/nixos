@@ -904,9 +904,11 @@ can be measured from Node. A city's land is worked out from `js/cities.js` and a
 shape breaks games under way there, and Marlow Bend's also breaks the title screen (`js/demo.js`, two saved cities).
 The DS emulator (`library/nds/`) lists the shared `.nds` ROMs in `/var/lib/games/roms` on galactica (copied there on
 the host, not from nix; served at `/api/nds/roms` and `/nds/roms/<name>`), still allows a local ROM or optional BIOS
-from the visitor's device, and keeps one `.sav` per game code per user in `nds.v1` (gzipped when possible). `vendor/` is
-the prebuilt ds-anywhere melonDS WASM core (GPL-3.0, see its README). The core reserves 1 GiB of WebAssembly memory, so it
-is a desktop-class browser feature.
+from the visitor's device, and keeps one `.sav` per game code per user in `nds.v1` (gzipped when possible). Fast resume
+saves gzipped melonDS savestates every 20 s and on pause/stop/leave: per login and game in IndexedDB, plus on the server
+at `/api/nds/state/<code>` (`/var/lib/games/<login>/.nds-resume/`); "Start fresh" clears one. `vendor/` holds the
+ds-anywhere melonDS WASM core (GPL-3.0), rebuilt from source with savestate bindings; its README lists the source commit
+and `vendor/patches/` the changes. The core reserves 1 GiB of WebAssembly memory, so it is a desktop-class browser feature.
 
 ### Codeman (agent dashboard on raider)
 

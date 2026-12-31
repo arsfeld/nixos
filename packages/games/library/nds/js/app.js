@@ -7,8 +7,11 @@
   const dialog = $('settingsDialog'), toastEl = $('toast');
   const topScreen = $('top-screen'), bottomScreen = $('bottom-screen');
   const pauseBtn = $('pause'), ffBtn = $('ff'), stopBtn = $('stop');
+  const resumeInfo = $('resumeInfo'), restartFreshBtn = $('restartFresh');
 
   let file = null, busy = false, current = null, paused = false, fast = false;
+  const RESUME_PATH = '/resume/state.ss';
+  const RESUME_EVERY = 20000;
   let lastDigest = '';
   let vfsReady = null;
   let biosReady = false;
@@ -217,10 +220,52 @@
     } catch {}
   }
 
-  async function launch(firmwareBoot, source) {
+  function clock(t) {
+    try { return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); } catch { return ''; }
+  }
+
+  function updateResumeInfo() {
+    if (!current || current.firmwareBoot) {
+      resumeInfo.textContent = 'Open a game to manage its fast-resume snapshot.';
+      restartFreshBtn.hidden = true;
+      return;
+    }
+    resumeInfo.textContent = current.resumeT
+      ? `${current.title}: snapshot saved at ${clock(current.resumeT)}.`
+      : `${current.title}: a snapshot saves automatically while you play.`;
+    restartFreshBtn.hidden = false;
+  }
+
+  async function saveResume() {
+    if (!current || current.firmwareBoot || !WebMelon.emulator.hasEmulator() || busy) return false;
+    const { code, title, romSize } = current;
+    try {
+      WebMelon.storage.createDirectory('/resume');
+      if (!WebMelon.emulator.saveState(RESUME_PATH)) return false;
+      let raw = null;
+      try {
+        raw = WebMelon.storage.read(RESUME_PATH);
+      } finally {
+        try { WebMelon.storage.deleteFile(RESUME_PATH); } catch {}
+      }
+      if (!raw || raw.length < 16) return false;
+      const saved = await NdsResume.save(code, romSize, title, raw);
+      if (saved?.t && current?.code === code) {
+        current.resumeT = saved.t;
+        updateResumeInfo();
+      }
+      return !!saved;
+    } catch (err) {
+      console.warn('fast resume save failed', err);
+      return false;
+    }
+  }
+
+  async function launch(firmwareBoot, source, options = {}) {
     if (busy) return;
     if (!firmwareBoot && !source) return;
     if (firmwareBoot && !biosReady) return;
+    const fresh = !!options.fresh;
     setBusy(true);
     showError('');
     try {
@@ -228,7 +273,7 @@
       await prepareVfs();
       configureKeys();
 
-      let code = 'FW', title = 'Main Menu';
+      let code = 'FW', title = 'Main Menu', romSize = 0, resumeRaw = null, resumeT = 0;
       if (!firmwareBoot) {
         const label = formatRomName(source.name);
         const say = (text) => setStatus(text);
@@ -241,6 +286,7 @@
         if (data.length < 0x160) throw new Error('That file is not a Nintendo DS ROM.');
         const logoCrc = data[0x15c] | (data[0x15d] << 8);
         if (logoCrc !== 0xcf56) throw new Error('That file is not a Nintendo DS ROM (no DS header found).');
+        romSize = data.length;
         WebMelon.cart.createCart();
         WebMelon.storage.createDirectory('/roms');
         WebMelon.storage.write('/roms/game.nds', data);
@@ -256,6 +302,22 @@
         code = cleanCode(headerCode || sdkCode, fallback);
         title = cleanTitle(headerTitle, fallback);
         await restoreSave(code);
+        if (!fresh) {
+          say('Checking for fast resume…');
+          try {
+            const found = await NdsResume.load(code, romSize);
+            if (found) {
+              const decoded = await NdsResume.unpack(found.container);
+              if (decoded.code === code && decoded.romSize === romSize && decoded.raw?.length) {
+                resumeRaw = decoded.raw;
+                resumeT = found.meta.t;
+              }
+            }
+          } catch (err) {
+            console.warn('fast resume load failed', err);
+          }
+        }
+        say('Starting…');
       }
 
       if (WebMelon.emulator.hasEmulator()) WebMelon.emulator.shutdown();
@@ -272,7 +334,7 @@
         } catch {}
       }
 
-      current = { code, title, firmwareBoot };
+      current = { code, title, firmwareBoot, romSize, source, resumeT };
       lastDigest = '';
       paused = false;
       fast = false;
@@ -291,6 +353,40 @@
       releaseButtons();
 
       WebMelon.emulator.startEmulation('top-screen', 'bottom-screen');
+      if (resumeRaw) {
+        let loaded = false;
+        try {
+          WebMelon.storage.createDirectory('/resume');
+          WebMelon.storage.write(RESUME_PATH, resumeRaw);
+          loaded = WebMelon.emulator.loadState(RESUME_PATH);
+        } catch (err) {
+          console.warn('fast resume load failed', err);
+        } finally {
+          try { WebMelon.storage.deleteFile(RESUME_PATH); } catch {}
+        }
+        if (loaded) {
+          toast('Resumed where you left off');
+        } else {
+          console.warn('fast resume state did not load; starting fresh');
+          await NdsResume.clear(code).catch(() => {});
+          try { WebMelon.emulator.shutdown(); } catch {}
+          current = null;
+          paused = false;
+          fast = false;
+          releaseButtons();
+          stage.hidden = true;
+          titleScreen.hidden = false;
+          document.body.dataset.s = 'title';
+          document.title = 'Nintendo DS';
+          updateControls();
+          updateResumeInfo();
+          setBusy(false);
+          setStatus('');
+          setTimeout(() => launch(firmwareBoot, source, { fresh: true }), 0);
+          return;
+        }
+      }
+      updateResumeInfo();
     } catch (err) {
       console.error(err);
       try { if (WebMelon.emulator.hasEmulator()) WebMelon.emulator.shutdown(); } catch {}
@@ -299,6 +395,7 @@
       titleScreen.hidden = false;
       document.body.dataset.s = 'title';
       document.title = 'Nintendo DS';
+      updateResumeInfo();
       showError(err?.message || 'Could not start the emulator.');
     } finally {
       setBusy(false);
@@ -308,6 +405,7 @@
 
   async function stopEmulator() {
     if (!current) return;
+    await saveResume();
     await persistSave();
     try { WebMelon.storage.sync(); } catch {}
     try { WebMelon.emulator.shutdown(); } catch {}
@@ -321,6 +419,30 @@
     document.body.dataset.s = 'title';
     document.title = 'Nintendo DS';
     updateControls();
+    updateResumeInfo();
+  }
+
+  async function restartFresh() {
+    if (!current || current.firmwareBoot) return;
+    const { code, source } = current;
+    settingsPaused = false;
+    if (dialog.open) dialog.close();
+    await NdsResume.clear(code).catch(() => {});
+    await persistSave();
+    try { WebMelon.storage.sync(); } catch {}
+    try { WebMelon.emulator.shutdown(); } catch {}
+    current = null;
+    paused = false;
+    fast = false;
+    lastDigest = '';
+    releaseButtons();
+    stage.hidden = true;
+    titleScreen.hidden = false;
+    document.body.dataset.s = 'title';
+    document.title = 'Nintendo DS';
+    updateControls();
+    updateResumeInfo();
+    if (source) await launch(false, source, { fresh: true });
   }
 
   function updateControls() {
@@ -343,6 +465,7 @@
       paused = false;
     } else {
       persistSave();
+      saveResume();
       releaseButtons();
       WebMelon.emulator.pause();
       paused = true;
@@ -448,18 +571,28 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       releaseButtons();
-      if (current && !current.firmwareBoot) persistSave();
+      if (current && !current.firmwareBoot) {
+        persistSave();
+        saveResume();
+      }
     }
   });
   window.addEventListener('pagehide', () => {
-    if (current && !current.firmwareBoot) persistSave();
+    if (current && !current.firmwareBoot) {
+      persistSave();
+      saveResume();
+    }
   });
+  setInterval(() => {
+    if (!document.hidden && current && !current.firmwareBoot && !paused && !busy) saveResume();
+  }, RESUME_EVERY);
 
   // Settings, save files and optional BIOS.
   function openSettings() {
     if (dialog.open) return;
     if (current && !paused) {
       persistSave();
+      saveResume();
       releaseButtons();
       try { WebMelon.emulator.pause(); } catch {}
       paused = true;
@@ -469,6 +602,7 @@
     dialog.showModal();
     refreshSaves();
     updateBiosStatus();
+    updateResumeInfo();
   }
   function closeSettings() {
     dialog.close();
@@ -476,6 +610,7 @@
   $('settings').addEventListener('click', openSettings);
   $('settingsTop').addEventListener('click', openSettings);
   $('closeSettings').addEventListener('click', closeSettings);
+  restartFreshBtn.addEventListener('click', restartFresh);
   dialog.addEventListener('close', () => {
     if (settingsPaused && current) {
       paused = false;

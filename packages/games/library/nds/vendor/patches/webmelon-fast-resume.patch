@@ -1,0 +1,36 @@
+--- a/webmelon-sdk/webmelon.js
++++ b/webmelon-sdk/webmelon.js
+@@ -541,14 +541,15 @@
+           let audioQueue = WebMelon._internal.emulatorAudioQueue;
+ 
+           try {
++            const heapU8 = Module.HEAPU8 || new Uint8Array(wasmMemory.buffer);
+             let topScreenPtr = emulator.getTopScreen();
+             let bottomScreenPtr = emulator.getBottomScreen();
+             let audioBufferPtr = emulator.getAudioBuffer();
+             let audioSamples = emulator.getAudioSamples();
+ 
+-            let spuOutputArray = new Int16Array(Module.HEAPU8.buffer, audioBufferPtr, audioSamples * 2);
+-            let topScreenArray = new Uint8Array(Module.HEAPU8.buffer, topScreenPtr, 256 * 192 * 4);
+-            let bottomScreenArray = new Uint8Array(Module.HEAPU8.buffer, bottomScreenPtr, 256 * 192 * 4);
++            let spuOutputArray = new Int16Array(heapU8.buffer, audioBufferPtr, audioSamples * 2);
++            let topScreenArray = new Uint8Array(heapU8.buffer, topScreenPtr, 256 * 192 * 4);
++            let bottomScreenArray = new Uint8Array(heapU8.buffer, bottomScreenPtr, 256 * 192 * 4);
+             let topDataImage = topCtx.createImageData(256, 192);
+             let bottomDataImage = bottomCtx.createImageData(256, 192);
+ 
+@@ -669,6 +670,14 @@
+       setSavePath: (pathname) => {
+         WebMelon._internal.emulator.setSavePath(pathname);
+       },
++      saveState: (path) => {
++        if (!WebMelon._internal.emulator) return false;
++        return WebMelon._internal.emulator.saveState(path);
++      },
++      loadState: (path) => {
++        if (!WebMelon._internal.emulator) return false;
++        return WebMelon._internal.emulator.loadState(path);
++      },
+       getGameTitle: () => {
+         if (!WebMelon._internal.emulator) {
+           return null;
