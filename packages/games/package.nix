@@ -5,6 +5,9 @@
 #                    update one, replace its files. Rillwork is now edited here: the notebook look
 #                    is library/rillwork/notebook.js, rules and levels are in its index.html
 #                    Huefall is edited here too: rules and bonus rounds are in js/core.js
+#                    Nintendo DS is library/nds/: an emulator using ds-anywhere's melonDS WASM
+#                    build in vendor/ (GPL-3.0, see vendor/LICENSE); its saves live in the
+#                    nds.v1 localStorage key and are merged per game code.
 #   web/            the homepage and the installable app; sync.js, which the server puts in
 #                    every game's page; games.js, what is known about each game
 #   test_tidebloom.mjs  Tidebloom's time and save-joining rules: it earns while closed and may be
@@ -12,6 +15,7 @@
 #   test_tilewright.mjs  every Tilewright puzzle can be solved without guessing, and its hints are true
 #   test_cloverleaf.mjs  every Cloverleaf city can be played by a bot, and saves come back whole
 #   test_huefall.mjs  bonus rounds can be solved and are easy, and ordinary levels stay the boards they were
+#   test_nds.mjs     DS saves stay per game code, round-trip, and fall back when gzip is unavailable
 #   test_saves.mjs   whose save a browser ends up with as people sign in and out
 #   server.py        serves both and stores saves
 #
@@ -29,7 +33,7 @@
 }: let
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./test_tilewright.mjs ./test_huefall.mjs ./test_cloverleaf.mjs ./web ./library];
+    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./test_tilewright.mjs ./test_huefall.mjs ./test_cloverleaf.mjs ./test_nds.mjs ./web ./library];
   };
 in
   runCommand "games" {
@@ -41,7 +45,7 @@ in
   } ''
     cd ${src}
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_server
-    node --test test_saves.mjs test_tidebloom.mjs test_tilewright.mjs test_huefall.mjs test_cloverleaf.mjs
+    node --test test_saves.mjs test_tidebloom.mjs test_tilewright.mjs test_huefall.mjs test_cloverleaf.mjs test_nds.mjs
 
     mkdir -p $out/share/games
     cp -r server.py web library $out/share/games/

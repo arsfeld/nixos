@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nintendo DS</title>
+<meta name="description" content="Play Nintendo DS games in your browser. Your ROMs stay on your device.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#111529">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-s="title">
+<section id="title">
+  <button id="settingsTop" class="icon-btn" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></svg></button>
+  <div class="wrap">
+    <header class="brand">
+      <p class="kicker">Dual screen · Pocket emulator</p>
+      <h1><span>Nintendo</span> DS</h1>
+      <p class="tag">Bring your own ROM. It stays on this device and is never uploaded.</p>
+    </header>
+
+    <div class="card">
+      <label id="drop" class="drop" for="rom">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>
+        <strong id="dropTitle">Choose a .nds ROM</strong>
+        <span id="dropSub">or drop it here</span>
+      </label>
+      <input id="rom" type="file" accept=".nds,.dsi,application/octet-stream" hidden>
+
+      <div class="actions">
+        <button id="play" class="btn primary" disabled>Play</button>
+        <button id="fw" class="btn" hidden>Firmware boot</button>
+      </div>
+      <p id="error" class="error" role="alert" hidden></p>
+      <p class="fine">Uses <a href="https://github.com/brxxn/ds-anywhere" target="_blank" rel="noopener">ds-anywhere</a>'s melonDS core (GPL-3.0). No BIOS needed for most games. Saves with a signed-in session follow your login to other browsers.</p>
+    </div>
+
+    <div class="keys" aria-label="Keyboard controls">
+      <div><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd><span>D-pad</span></div>
+      <div><kbd>X</kbd><span>A</span><kbd>Z</kbd><span>B</span><kbd>S</kbd><span>X</span><kbd>A</kbd><span>Y</span></div>
+      <div><kbd>Q</kbd><span>L</span><kbd>W</kbd><span>R</span><kbd>Enter</kbd><span>Start</span><kbd>Shift</kbd><span>Select</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="stage" hidden>
+  <header class="topbar">
+    <h2 id="gameTitle">Nintendo DS</h2>
+    <div class="tools">
+      <button id="pause" class="icon-btn" aria-label="Pause" title="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+      <button id="ff" class="icon-btn" aria-label="Fast forward" title="Fast forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6l8 6-8 6ZM12.5 6l8 6-8 6Z"/></svg></button>
+      <button id="settings" class="icon-btn" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.6"/><circle cx="8" cy="16" r="2.6"/></svg></button>
+      <button id="stop" class="icon-btn" aria-label="Stop" title="Stop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </div>
+  </header>
+
+  <div class="ds">
+    <div class="screen"><canvas id="top-screen" width="256" height="192" aria-label="Top screen"></canvas></div>
+    <div class="hinge"><i></i><i></i></div>
+    <div class="screen"><canvas id="bottom-screen" width="256" height="192" aria-label="Touch screen"></canvas></div>
+  </div>
+
+  <div id="controls" aria-label="Touch controls">
+    <div class="side">
+      <button class="shoulder" data-btn="L" aria-label="L">L</button>
+      <div class="dpad">
+        <button data-btn="DPAD_UP" class="up" aria-label="Up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+        <button data-btn="DPAD_LEFT" class="left" aria-label="Left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <i class="pivot" aria-hidden="true"></i>
+        <button data-btn="DPAD_RIGHT" class="right" aria-label="Right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+        <button data-btn="DPAD_DOWN" class="down" aria-label="Down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+      </div>
+    </div>
+    <div class="mid">
+      <button class="pill" data-btn="SELECT">Select</button>
+      <button class="pill" data-btn="START">Start</button>
+    </div>
+    <div class="side">
+      <button class="shoulder" data-btn="R" aria-label="R">R</button>
+      <div class="face">
+        <button data-btn="X" class="x">X</button>
+        <button data-btn="Y" class="y">Y</button>
+        <button data-btn="A" class="a">A</button>
+        <button data-btn="B" class="b">B</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<dialog id="settingsDialog">
+  <div class="sheet">
+    <header><h2>Settings</h2><button id="closeSettings" class="icon-btn" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+
+    <section>
+      <h3>Controls</h3>
+      <p class="muted">Keyboard and a connected gamepad work. On touch screens, tap or drag the bottom screen and use the buttons under it.</p>
+      <div class="keys compact">
+        <div><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd><span>D-pad</span></div>
+        <div><kbd>X</kbd><span>A</span><kbd>Z</kbd><span>B</span><kbd>S</kbd><span>X</span><kbd>A</kbd><span>Y</span></div>
+        <div><kbd>Q</kbd><span>L</span><kbd>W</kbd><span>R</span><kbd>Enter</kbd><span>Start</span><kbd>Shift</kbd><span>Select</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h3>Save files</h3>
+      <p class="muted">Download a .sav to keep a copy, or upload one named <code>GAMECODE.sav</code> (for example <code>ADAE.sav</code>).</p>
+      <label class="btn small" for="savUpload">Upload .sav</label>
+      <input id="savUpload" type="file" accept=".sav,.bin,application/octet-stream" hidden>
+      <div id="saveList" class="saves"></div>
+    </section>
+
+    <section>
+      <h3>BIOS (optional)</h3>
+      <p class="muted">Most games run on the built-in FreeBIOS. To boot into the DS menu instead, add your own <code>bios7.bin</code>, <code>bios9.bin</code> and <code>firmware.bin</code>. They stay in this browser.</p>
+      <div class="bios">
+        <label>BIOS 7 <input id="bios7" type="file" accept=".bin,application/octet-stream"></label>
+        <label>BIOS 9 <input id="bios9" type="file" accept=".bin,application/octet-stream"></label>
+        <label>Firmware <input id="firmware" type="file" accept=".bin,application/octet-stream"></label>
+      </div>
+      <p id="biosStatus" class="muted small">Checking BIOS…</p>
+    </section>
+  </div>
+</dialog>
+
+<p id="toast" role="status" hidden></p>
+
+<script src="vendor/wasmemulator.js"></script>
+<script src="vendor/webmelon.js"></script>
+<script src="js/saves.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

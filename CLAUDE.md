@@ -876,7 +876,7 @@ and disks, system load, every service, activity, backups and jobs. Rust and Svel
 ### Games (galactica)
 
 `https://games.arsfeld.one` is an installable homepage for browser games made as Claude
-artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city).
+artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device).
 **Anyone can play**; signing in (Authelia, through `/login`) is optional and keeps progress on
 the server. Package `packages/games`, module
 `modules/hosts/galactica/services/games.nix`. Games are copied in unchanged under `library/`;
@@ -902,6 +902,9 @@ a square to fill. `test_tilewright.mjs` fails if one needs guessing; saves go by
 Cloverleaf's rules (`library/cloverleaf/js/sim.js`) run without a page, and `js/bot.js` plays them, so balance
 can be measured from Node. A city's land is worked out from `js/cities.js` and a save holds tile numbers, so changing a city's
 shape breaks games under way there, and Marlow Bend's also breaks the title screen (`js/demo.js`, two saved cities).
+The DS emulator (`library/nds/`) loads ROMs and optional BIOS files only in the browser and keeps one `.sav` per game code
+in `nds.v1` (gzipped when possible); `vendor/` is the prebuilt ds-anywhere melonDS WASM core (GPL-3.0, see its README).
+The core reserves 1 GiB of WebAssembly memory, so it is a desktop-class browser feature.
 
 ### Codeman (agent dashboard on raider)
 

@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Games",
   "short_name": "Games",
-  "description": "Rillwork, Huefall, Wishfall, Tidebloom and Lodestar",
+  "description": "Rillwork, Huefall, Wishfall, Tidebloom, Lodestar and a Nintendo DS emulator",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -18,6 +18,7 @@
     {"name": "Huefall", "url": "/huefall/"},
     {"name": "Wishfall", "url": "/wishfall/"},
     {"name": "Tidebloom", "url": "/tidebloom/"},
-    {"name": "Lodestar", "url": "/catchwork/"}
+    {"name": "Lodestar", "url": "/catchwork/"},
+    {"name": "Nintendo DS", "url": "/nds/"}
   ]
 }

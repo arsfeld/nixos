@@ -19,6 +19,7 @@ class ServerTest(unittest.TestCase):
         (root / "library/demo/js").mkdir(parents=True)
         (root / "library/demo/index.html").write_text("<html><head></head></html>")
         (root / "library/demo/js/a.js").write_text("1")
+        (root / "library/demo/emu.wasm").write_bytes(b"\0asm")
         self.saves = root / "saves"
         self.srv = server.Server(
             ("127.0.0.1", 0), root / "web", root / "library", self.saves
@@ -119,6 +120,8 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(
             self.ask("GET", "/demo/js/a.js", **{"If-None-Match": headers["ETag"]})[0], 304
         )
+        status, headers, _ = self.ask("GET", "/demo/emu.wasm")
+        self.assertEqual((status, headers["Content-Type"]), (200, "application/wasm"))
         self.assertEqual(self.ask("GET", "/demo/../../saves")[0], 404)
 
 

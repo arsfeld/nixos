@@ -29,7 +29,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
-MAX_BODY = 1 << 20
+MAX_BODY = 4 << 20  # a DS save is 512 KiB, and an older browser stores it uncompressed
 USER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}")
 TYPES = {
     ".js": "text/javascript; charset=utf-8",
@@ -37,6 +37,8 @@ TYPES = {
     ".html": "text/html; charset=utf-8",
     ".webmanifest": "application/manifest+json",
     ".webp": "image/webp",
+    ".svg": "image/svg+xml",
+    ".wasm": "application/wasm",
     ".woff2": "font/woff2",
 }
 # Added to every game's page, before any of its own scripts, so the save is in localStorage

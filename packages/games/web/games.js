@@ -120,6 +120,19 @@
       progress: (s) => { const n = Object.values(s.best || {}).reduce((k, c) => k + (c.k || 0), 0); return (count(s.best) > 0 || s.cur) && [`${n} of 24 stars`, n / 24]; },
       home: 'body[data-s=title]',
     },
+    nds: {
+      key: 'nds.v1',
+      // One .sav per game code; each browser keeps its newest save of each game.
+      merge: (a, b) => ({
+        ...b, ...a,
+        saves: union(a.saves, b.saves, (x, y) => ((y?.t || 0) > (x?.t || 0) ? y : x)),
+      }),
+      progress: (s) => {
+        const latest = Object.values(s.saves || {}).reduce((x, y) => ((y?.t || 0) > (x?.t || 0) ? y : x), null);
+        return latest?.n && [latest.n, null];
+      },
+      home: 'body[data-s=title]',
+    },
   };
 
   // Both sides are save strings. An unreadable one loses to the other. With `guest`, `mine` was
