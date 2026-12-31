@@ -21,8 +21,12 @@ class ServerTest(unittest.TestCase):
         (root / "library/demo/js/a.js").write_text("1")
         (root / "library/demo/emu.wasm").write_bytes(b"\0asm")
         self.saves = root / "saves"
+        self.roms = root / "roms"
+        self.roms.mkdir()
+        (self.roms / "Pokémon Test (U).nds").write_bytes(b"rom-data")
+        (self.roms / "notes.txt").write_text("not a rom")
         self.srv = server.Server(
-            ("127.0.0.1", 0), root / "web", root / "library", self.saves
+            ("127.0.0.1", 0), root / "web", root / "library", self.saves, roms=self.roms
         )
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.addCleanup(self.srv.server_close)
@@ -111,6 +115,28 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(headers["Cache-Control"], "no-store")
         text = out.decode().split('id="cloud-save">')[1].split("</script>")[0]
         self.assertEqual(json.loads(text)["data"], '{"a":"</script><b>"}')
+
+    def test_shared_roms_are_listed_and_served_to_anyone(self):
+        status, _, out = self.ask("GET", "/api/nds/roms", user=None)
+        self.assertEqual(status, 200)
+        roms = json.loads(out)["roms"]
+        self.assertEqual(
+            roms,
+            [{
+                "name": "Pokémon Test (U).nds",
+                "url": "/nds/roms/Pok%C3%A9mon%20Test%20%28U%29.nds",
+                "size": 8,
+            }],
+        )
+        status, headers, body = self.ask("GET", roms[0]["url"], user=None)
+        self.assertEqual((status, body), (200, b"rom-data"))
+        self.assertEqual(headers["Content-Type"], "application/octet-stream")
+        self.assertEqual(headers["Content-Length"], "8")
+        status, headers, body = self.ask("HEAD", roms[0]["url"], user=None)
+        self.assertEqual((status, headers["Content-Length"], body), (200, "8", b""))
+        self.assertEqual(self.ask("GET", "/nds/roms/notes.txt", user=None)[0], 404)
+        self.assertEqual(self.ask("GET", "/nds/roms/%2e%2e/saves/x.nds", user=None)[0], 404)
+        self.assertEqual(self.ask("GET", "/nds/roms/missing.nds", user=None)[0], 404)
 
     def test_static(self):
         self.assertEqual(self.ask("GET", "/", user=None)[2], b"home")

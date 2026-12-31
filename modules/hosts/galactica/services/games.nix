@@ -5,7 +5,8 @@
 # Saves are /var/lib/games/<login>/<game>.json, backed up with the rest of /var/lib. The login
 # is Authelia's Remote-User header, which the server trusts: it listens on loopback only, and
 # Caddy drops any such header a visitor sends. auth.nix lets everything through except /login;
-# on what it lets through, Authelia still names whoever is signed in.
+# on what it lets through, Authelia still names whoever is signed in. Shared DS ROMs live in
+# /var/lib/games/roms (copied there on the host, not from nix) and are public.
 {
   configurations.nixos.galactica.module = {
     lib,
@@ -44,7 +45,7 @@
       description = "games: homepage, games and saves";
       wantedBy = ["multi-user.target"];
       serviceConfig = {
-        ExecStart = "${lib.getExe pkgs.games} --saves %S/games --port ${toString port} --logout-url https://auth.arsfeld.one/logout?rd=https%%3A%%2F%%2Fgames.arsfeld.one%%2F";
+        ExecStart = "${lib.getExe pkgs.games} --saves %S/games --roms %S/games/roms --port ${toString port} --logout-url https://auth.arsfeld.one/logout?rd=https%%3A%%2F%%2Fgames.arsfeld.one%%2F";
         DynamicUser = true;
         StateDirectory = "games";
         StateDirectoryMode = "0700";

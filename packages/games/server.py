@@ -11,7 +11,10 @@ trusts the header, so Caddy must drop one that a visitor sends.
 
 /login is the one page Authelia guards: getting past it means being signed in.
 
-    server.py --web DIR --library DIR --saves DIR [--port N]
+/roms, when given, holds shared .nds files anyone may download through /api/nds/roms
+and /nds/roms/<name>; only their saves belong to a user.
+
+    server.py --web DIR --library DIR --saves DIR [--roms DIR] [--port N]
               [--logout-url URL] [--dev-user NAME]
 """
 
@@ -27,7 +30,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 MAX_BODY = 4 << 20  # a DS save is 512 KiB, and an older browser stores it uncompressed
 USER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}")
@@ -140,6 +143,43 @@ class Handler(BaseHTTPRequestHandler):
         saves = self.server.saves
         return {g: saves.read(user, g) | {"played": saves.played(user, g)} for g in self.server.games}
 
+    def roms_list(self):
+        root = self.server.roms
+        if not root or not root.is_dir():
+            return []
+        roms = [
+            {"name": p.name, "url": "/nds/roms/" + quote(p.name, safe=""), "size": p.stat().st_size}
+            for p in root.iterdir()
+            if p.is_file() and p.suffix.lower() == ".nds"
+        ]
+        return sorted(roms, key=lambda r: r["name"].casefold())
+
+    def rom(self, rel):
+        root = self.server.roms
+        if not root:
+            return self.reply(404, {"error": "not found"})
+        try:
+            base = root.resolve()
+            target = (base / rel).resolve()
+            if not target.is_relative_to(base) or target.suffix.lower() != ".nds" or not target.is_file():
+                return self.reply(404, {"error": "not found"})
+            size = target.stat().st_size
+        except (OSError, ValueError):
+            return self.reply(404, {"error": "not found"})
+        self.send_response(200)
+        self.send_header("Content-Type", "application/octet-stream")
+        self.send_header("Content-Length", str(size))
+        self.send_header("Cache-Control", "private, max-age=3600")
+        self.end_headers()
+        if self.command == "HEAD":
+            return
+        try:
+            with target.open("rb") as f:
+                while chunk := f.read(1 << 16):
+                    self.wfile.write(chunk)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
+
     def game_page(self, game):
         user = self.user()
         save = {"game": game, "user": user, "rev": 0, "data": None}
@@ -158,6 +198,10 @@ class Handler(BaseHTTPRequestHandler):
             user = self.user()
             saves = self.saves_of(user) if user else {}
             return self.reply(200, {"user": user, "saves": saves})
+        if path == "/api/nds/roms":
+            return self.reply(200, {"roms": self.roms_list()})
+        if path.startswith("/nds/roms/"):
+            return self.rom(path[len("/nds/roms/"):])
         if path == "/login":
             # Back to the page they came from, and never to another site.
             to = parse_qs(urlsplit(self.path).query).get("to", ["/"])[0]
@@ -216,13 +260,14 @@ class Handler(BaseHTTPRequestHandler):
 class Server(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, web: Path, library: Path, saves: Path, dev_user=None, logout_url="/"):
+    def __init__(self, address, web: Path, library: Path, saves: Path, dev_user=None, logout_url="/", roms=None):
         super().__init__(address, Handler)
         self.files = load_files(web) | load_files(library)
         self.games = sorted(
             p.name for p in library.iterdir() if (p / "index.html").is_file()
         )
         self.saves = Saves(saves)
+        self.roms = roms
         self.dev_user = dev_user
         self.logout_url = logout_url
 
@@ -237,11 +282,12 @@ def main():
     parser.add_argument("--web", type=Path, required=True)
     parser.add_argument("--library", type=Path, required=True)
     parser.add_argument("--saves", type=Path, required=True)
+    parser.add_argument("--roms", type=Path, help="directory of shared .nds ROMs")
     parser.add_argument("--port", type=int, default=8598)
     parser.add_argument("--dev-user", help="answer as this user when there is no login")
     parser.add_argument("--logout-url", default="/", help="where /logout leads")
     a = parser.parse_args()
-    server = Server(("127.0.0.1", a.port), a.web, a.library, a.saves, a.dev_user, a.logout_url)
+    server = Server(("127.0.0.1", a.port), a.web, a.library, a.saves, a.dev_user, a.logout_url, a.roms)
     print(f"games: {', '.join(server.games)} on 127.0.0.1:{a.port}", file=sys.stderr)
     server.serve_forever()
 

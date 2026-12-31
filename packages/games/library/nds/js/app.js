@@ -3,6 +3,7 @@
   const titleScreen = $('title'), stage = $('stage');
   const romInput = $('rom'), drop = $('drop'), dropTitle = $('dropTitle'), dropSub = $('dropSub');
   const playBtn = $('play'), fwBtn = $('fw'), errorEl = $('error'), gameTitle = $('gameTitle');
+  const libraryEl = $('library'), romList = $('romList'), orEl = $('or'), romStatus = $('romStatus');
   const dialog = $('settingsDialog'), toastEl = $('toast');
   const topScreen = $('top-screen'), bottomScreen = $('bottom-screen');
   const pauseBtn = $('pause'), ffBtn = $('ff'), stopBtn = $('stop');
@@ -77,12 +78,93 @@
     errorEl.hidden = !text;
   }
 
+  function setStatus(text) {
+    romStatus.textContent = text || '';
+    romStatus.hidden = !text;
+  }
+
+  function formatRomName(name) {
+    return String(name || '').replace(/\.(nds|dsi)$/i, '').replace(/_/g, ' ').trim();
+  }
+
+  function formatSize(size) {
+    if (size >= 1048576) return `${(size / 1048576).toFixed(size % 1048576 ? 1 : 0)} MB`;
+    if (size >= 1024) return `${Math.round(size / 1024)} KB`;
+    return `${size} B`;
+  }
+
+  async function fetchRom(url, onProgress) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('Could not download that ROM.');
+    const total = Number(response.headers.get('Content-Length')) || 0;
+    if (!response.body || !response.body.getReader) {
+      const data = new Uint8Array(await response.arrayBuffer());
+      if (onProgress) onProgress(1);
+      return data;
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      if (onProgress) onProgress(total ? Math.min(1, got / total) : null);
+    }
+    const out = new Uint8Array(got);
+    let offset = 0;
+    for (const chunk of chunks) { out.set(chunk, offset); offset += chunk.length; }
+    return out;
+  }
+
+  async function loadLibrary() {
+    try {
+      const response = await fetch('/api/nds/roms');
+      if (!response.ok) return;
+      const { roms } = await response.json();
+      if (!Array.isArray(roms) || !roms.length) return;
+      romList.replaceChildren();
+      for (const rom of roms) {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'rom';
+        btn.disabled = busy;
+        btn.title = `Play ${formatRomName(rom.name)}`;
+        const icon = document.createElement('span');
+        icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Zm2 3v5m6-5v5M8 16h8"/></svg>';
+        const text = document.createElement('span');
+        text.className = 'rom-text';
+        const title = document.createElement('b');
+        title.textContent = formatRomName(rom.name);
+        const sub = document.createElement('small');
+        sub.textContent = `${formatSize(rom.size)} · Play now`;
+        text.append(title, sub);
+        btn.append(icon.firstChild, text);
+        btn.addEventListener('click', () => launch(false, {
+          name: rom.name,
+          remote: true,
+          bytes: (onProgress) => fetchRom(rom.url, onProgress),
+        }));
+        romList.append(btn);
+      }
+      libraryEl.hidden = false;
+      orEl.hidden = false;
+    } catch {}
+  }
+
+  const localSource = () => file && ({
+    name: file.name,
+    remote: false,
+    bytes: async () => new Uint8Array(await file.arrayBuffer()),
+  });
+
   function chooseRom(selected) {
     if (!selected) return;
     file = selected;
     drop.classList.add('has');
     dropTitle.textContent = selected.name;
-    dropSub.textContent = `${(selected.size / 1048576).toFixed(1)} MB — tap to choose another`;
+    dropSub.textContent = `${formatSize(selected.size)} — tap to choose another`;
     showError('');
     if (!busy) playBtn.disabled = false;
   }
@@ -92,6 +174,7 @@
     playBtn.disabled = on || !file;
     playBtn.textContent = on ? 'Starting…' : 'Play';
     fwBtn.disabled = on || !biosReady;
+    for (const btn of document.querySelectorAll('.rom')) btn.disabled = on;
   }
 
   romInput.addEventListener('change', () => {
@@ -105,7 +188,7 @@
     drop.addEventListener(type, (e) => { e.preventDefault(); drop.classList.remove('over'); });
   }
   drop.addEventListener('drop', (e) => chooseRom(e.dataTransfer?.files?.[0]));
-  playBtn.addEventListener('click', () => launch(false));
+  playBtn.addEventListener('click', () => launch(false, localSource()));
   fwBtn.addEventListener('click', () => launch(true));
 
   function digest(bytes) {
@@ -134,9 +217,9 @@
     } catch {}
   }
 
-  async function launch(firmwareBoot) {
+  async function launch(firmwareBoot, source) {
     if (busy) return;
-    if (!firmwareBoot && !file) return;
+    if (!firmwareBoot && !source) return;
     if (firmwareBoot && !biosReady) return;
     setBusy(true);
     showError('');
@@ -147,7 +230,14 @@
 
       let code = 'FW', title = 'Main Menu';
       if (!firmwareBoot) {
-        const data = new Uint8Array(await file.arrayBuffer());
+        const label = formatRomName(source.name);
+        const say = (text) => setStatus(text);
+        say(source.remote ? `Downloading ${label}…` : 'Starting…');
+        const data = await source.bytes((progress) => {
+          if (!source.remote) return;
+          say(progress == null ? `Downloading ${label}…` : `Downloading ${label} — ${Math.round(progress * 100)}%`);
+        });
+        say('Starting…');
         if (data.length < 0x160) throw new Error('That file is not a Nintendo DS ROM.');
         const logoCrc = data[0x15c] | (data[0x15d] << 8);
         if (logoCrc !== 0xcf56) throw new Error('That file is not a Nintendo DS ROM (no DS header found).');
@@ -157,7 +247,7 @@
         if (!WebMelon.cart.loadFileIntoCart('/roms/game.nds')) {
           throw new Error('That file is not a valid Nintendo DS ROM.');
         }
-        const fallback = file.name.replace(/\.(nds|dsi)$/i, '');
+        const fallback = source.name.replace(/\.(nds|dsi)$/i, '');
         const gb = new TextDecoder('ascii');
         const headerTitle = data.length >= 16 ? gb.decode(data.subarray(0, 12)).replace(/\0.*$/, '').trim() : '';
         const headerCode = data.length >= 16 ? gb.decode(data.subarray(12, 16)).trim() : '';
@@ -212,6 +302,7 @@
       showError(err?.message || 'Could not start the emulator.');
     } finally {
       setBusy(false);
+      setStatus('');
     }
   }
 
@@ -507,6 +598,7 @@
     return name === 'firmware.bin' ? 'Firmware added.' : `${name} added.`;
   }
 
+  loadLibrary();
   whenWasm().then(() => {
     configureKeys();
     prepareVfs().then(() => updateBiosStatus());

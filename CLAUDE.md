@@ -902,9 +902,11 @@ a square to fill. `test_tilewright.mjs` fails if one needs guessing; saves go by
 Cloverleaf's rules (`library/cloverleaf/js/sim.js`) run without a page, and `js/bot.js` plays them, so balance
 can be measured from Node. A city's land is worked out from `js/cities.js` and a save holds tile numbers, so changing a city's
 shape breaks games under way there, and Marlow Bend's also breaks the title screen (`js/demo.js`, two saved cities).
-The DS emulator (`library/nds/`) loads ROMs and optional BIOS files only in the browser and keeps one `.sav` per game code
-in `nds.v1` (gzipped when possible); `vendor/` is the prebuilt ds-anywhere melonDS WASM core (GPL-3.0, see its README).
-The core reserves 1 GiB of WebAssembly memory, so it is a desktop-class browser feature.
+The DS emulator (`library/nds/`) lists the shared `.nds` ROMs in `/var/lib/games/roms` on galactica (copied there on
+the host, not from nix; served at `/api/nds/roms` and `/nds/roms/<name>`), still allows a local ROM or optional BIOS
+from the visitor's device, and keeps one `.sav` per game code per user in `nds.v1` (gzipped when possible). `vendor/` is
+the prebuilt ds-anywhere melonDS WASM core (GPL-3.0, see its README). The core reserves 1 GiB of WebAssembly memory, so it
+is a desktop-class browser feature.
 
 ### Codeman (agent dashboard on raider)
 

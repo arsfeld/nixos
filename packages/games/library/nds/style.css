@@ -25,6 +25,19 @@ h1{font:400 clamp(46px,10vw,76px)/.95 "Titan One",Figtree,sans-serif;letter-spac
 h1 span{color:var(--red)}
 .tag{max-width:440px;color:var(--muted);font-size:15px;font-weight:500}
 .card{background:linear-gradient(155deg,#1e264b 0%,#151a36 100%);border:1px solid var(--line);border-radius:26px;padding:clamp(16px,4vw,26px);box-shadow:0 26px 70px #0009,inset 0 1px 0 #ffffff12;display:grid;gap:14px}
+.section-label{font-size:11px;font-weight:800;letter-spacing:.2em;text-transform:uppercase;color:var(--blue);margin-bottom:8px}
+.rom-list{display:grid;gap:8px}
+.rom{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:linear-gradient(180deg,#252d58,#1c2346);text-align:left;transition:background .15s,transform .1s,opacity .15s}
+.rom:hover{background:linear-gradient(180deg,#303a6c,#222a52)}
+.rom:active{transform:scale(.985)}
+.rom:disabled{opacity:.5;cursor:not-allowed;transform:none}
+.rom svg{width:30px;height:30px;flex:0 0 auto;fill:none;stroke:var(--blue);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.rom-text{min-width:0;flex:1}
+.rom b{display:block;font-size:16px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rom small{display:block;color:var(--muted);font-size:12px;font-weight:600;margin-top:1px}
+.or{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+.status{color:#c9f1ff;background:#45c4f51a;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:700;text-align:center}
 .drop{position:relative;display:grid;place-items:center;gap:5px;padding:26px 16px;border:2px dashed #ffffff30;border-radius:18px;background:#ffffff06;text-align:center;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
 .drop:hover,.drop.over{border-color:var(--blue);background:#45c4f512}
 .drop.over{transform:scale(1.01)}

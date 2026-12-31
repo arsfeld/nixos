@@ -14,7 +14,7 @@ self.addEventListener('activate', (e) => e.waitUntil(clients.claim()));
 
 self.addEventListener('fetch', (e) => {
   const { request } = e, url = new URL(request.url);
-  if (request.method !== 'GET' || /^\/(api|login|logout)\b/.test(url.pathname)) return;
+  if (request.method !== 'GET' || /^\/(api|login|logout)\b/.test(url.pathname) || /^\/nds\/roms\//.test(url.pathname)) return;
   if (url.origin !== location.origin) {
     if (FONTS.includes(url.origin)) e.respondWith(font(request));
     return;

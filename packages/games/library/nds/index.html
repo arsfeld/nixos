@@ -15,10 +15,16 @@
     <header class="brand">
       <p class="kicker">Dual screen · Pocket emulator</p>
       <h1><span>Nintendo</span> DS</h1>
-      <p class="tag">Bring your own ROM. It stays on this device and is never uploaded.</p>
+      <p class="tag">Pick a game from the library, or load your own ROM. Saves follow your login.</p>
     </header>
 
     <div class="card">
+      <div id="library" hidden>
+        <p class="section-label">Games in the library</p>
+        <div id="romList" class="rom-list"></div>
+      </div>
+      <div id="or" class="or" hidden><span>or play a ROM from this device</span></div>
+
       <label id="drop" class="drop" for="rom">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 15v3.5A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5V15"/></svg>
         <strong id="dropTitle">Choose a .nds ROM</strong>
@@ -30,8 +36,9 @@
         <button id="play" class="btn primary" disabled>Play</button>
         <button id="fw" class="btn" hidden>Firmware boot</button>
       </div>
+      <p id="romStatus" class="status" role="status" hidden></p>
       <p id="error" class="error" role="alert" hidden></p>
-      <p class="fine">Uses <a href="https://github.com/brxxn/ds-anywhere" target="_blank" rel="noopener">ds-anywhere</a>'s melonDS core (GPL-3.0). No BIOS needed for most games. Saves with a signed-in session follow your login to other browsers.</p>
+      <p class="fine">Uses <a href="https://github.com/brxxn/ds-anywhere" target="_blank" rel="noopener">ds-anywhere</a>'s melonDS core (GPL-3.0). No BIOS needed for most games. ROMs stay in the browser; saves with a signed-in session follow your login to other browsers.</p>
     </div>
 
     <div class="keys" aria-label="Keyboard controls">
