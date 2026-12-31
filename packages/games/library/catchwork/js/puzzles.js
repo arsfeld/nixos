@@ -1,7 +1,7 @@
 // Made by a generator and checked by logic.js: each has one answer, reached without guessing.
-// Format: logic.js, parse(). ROOM is the sixty farms in order, ten to a place, easy to hard;
+// Format: logic.js, parse(). ROOM is the sixty puzzles in order, ten to a sky, easy to hard;
 // DAILY has a list for each weekday from Monday; SCRAPS one for each size.
-globalThis.FARMS = {
+globalThis.PUZZLES = {
   ROOM: [
     '51.aabbbaacabaaaabdeeeeddeee',
     '51.aaabbaaccbaacddadddeeeeee',

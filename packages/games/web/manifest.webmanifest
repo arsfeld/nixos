@@ -2,7 +2,7 @@
   "id": "/",
   "name": "Games",
   "short_name": "Games",
-  "description": "Rillwork, Huefall, Wishfall, Tidebloom and Windrow",
+  "description": "Rillwork, Huefall, Wishfall, Tidebloom and Lodestar",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -18,6 +18,6 @@
     {"name": "Huefall", "url": "/huefall/"},
     {"name": "Wishfall", "url": "/wishfall/"},
     {"name": "Tidebloom", "url": "/tidebloom/"},
-    {"name": "Windrow", "url": "/catchwork/"}
+    {"name": "Lodestar", "url": "/catchwork/"}
   ]
 }
