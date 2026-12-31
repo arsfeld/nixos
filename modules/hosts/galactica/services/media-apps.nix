@@ -167,6 +167,7 @@
               INDEXER_1_BASE_URL = "http://127.0.0.1:9696";
               INDEXER_2_BASE_URL = "http://127.0.0.1:3333/torznab/";
               ENABLE_REMOTE_ACCESS = "true";
+              MYDIA_TAILSCALE_ENABLED = "true";
               # Built-in torrent client (rqbit), tunneled through PIA by the
               # image's gluetun. OpenVPN, since gluetun has no PIA WireGuard.
               # The credentials come from the env file written in preStart.
