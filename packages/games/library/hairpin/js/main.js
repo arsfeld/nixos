@@ -50,10 +50,10 @@ const ghostMat = new THREE.MeshBasicMaterial({ color: '#fff7e8', transparent: tr
 const CH = 24; let marks = null; const chM = new THREE.Matrix4(), chC = new THREE.Color(), chA = new THREE.Color('#ffd45a'), chB = new THREE.Color('#ff5236');
 function makeMarks() { const g = new THREE.BufferGeometry(), v = [], add = (...p) => { for (const [x, z] of p) v.push(x, 0, z); }; for (const k of [1, -1]) add([1.3, 0], [-.7, 1.35 * k], [-2.1, 1.35 * k], [1.3, 0], [-2.1, 1.35 * k], [-.1, 0]); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); marks = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: .95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -8, polygonOffsetUnits: -8 }), CH); marks.frustumCulled = false; marks.renderOrder = 2; marks.setColorAt(0, chA); marks.count = 0; scene.add(marks); }
 function paintMarks() {
-  let n = 0; const y = race.you; if (y && save.opt.marks && screen === 'race' && race.state === 'go' && y.v > 15) {
-    const i0 = Math.ceil((y.i + 3) / 3) * 3; for (let q = 0; q < CH; q++) { const i = (i0 + q * 3) % T.N, over = excess(T, y, race.grip, i); if (over < 1) continue; const l = T.line[i], j = (i + 1) % T.N, up = (T.y[j] - T.y[i]) / T.ds; chM.makeRotationY(-T.th[i]); const e = chM.elements; e[1] = up * 1; chM.setPosition(T.x[i] - T.tz[i] * l, T.y[i] + .07, T.z[i] + T.tx[i] * l); marks.setMatrixAt(n, chM); marks.setColorAt(n, chC.copy(chA).lerp(chB, clamp((over - 2) / 10, 0, 1))); n++; }
+  let n = 0, soon = false; const y = race.you; if (y && save.opt.marks && screen === 'race' && race.state === 'go' && y.v > 15) {
+    const i0 = Math.ceil((y.i + 3) / 3) * 3; for (let q = 0; q < CH; q++) { const i = (i0 + q * 3) % T.N, over = excess(T, y, race.grip, i); if (over < 1) continue; if (q < 9) soon = true; const l = T.line[i], j = (i + 1) % T.N, up = (T.y[j] - T.y[i]) / T.ds; chM.makeRotationY(-T.th[i]); const e = chM.elements; e[1] = up * 1; chM.setPosition(T.x[i] - T.tz[i] * l, T.y[i] + .07, T.z[i] + T.tx[i] * l); marks.setMatrixAt(n, chM); marks.setColorAt(n, chC.copy(chA).lerp(chB, clamp((over - 2) / 10, 0, 1))); n++; }
     if (n) { marks.instanceMatrix.needsUpdate = true; marks.instanceColor.needsUpdate = true; }
-  } marks.count = n;
+  } marks.count = n; B.classList.toggle('soon', soon && !save.opt.help);
 }
 
 // ---- ghosts: where the car was, five times a second, as distance round the lap and across the road
@@ -94,17 +94,25 @@ addEventListener('keydown', (e) => {
   else if (screen === 'garage' && $('sheet').hidden) { if (k === 'arrowleft') turnCar(-1); if (k === 'arrowright') turnCar(1); } else if (screen === 'places' && $('sheet').hidden) { if (k === 'arrowleft') hop(-1); if (k === 'arrowright') hop(1); }
 });
 addEventListener('keyup', (e) => { const k = keyOf[e.key.toLowerCase()]; if (k) held.delete(k); }); addEventListener('blur', () => { held.clear(); fingers.clear(); });
+// A finger steers by the half of the screen it is on. On a Brake pedal it brakes: one that landed there only brakes,
+// one that rolled up from steering keeps steering too, so a single thumb can brake into a corner.
+function feel(f, e, down) {
+  f.x = e.clientX; const y = e.clientY, half = f.x < W / 2 ? -1 : 1, b = document.querySelector(half < 0 ? '.brk.l' : '.brk.r').getBoundingClientRect();
+  const on = y > b.top - 14 && y < b.bottom + 5 && (half < 0 ? f.x < b.right + 14 : f.x > b.left - 14); if (down) f.pedal = on;
+  if (f.pedal && y > b.bottom + 18) f.pedal = false; f.brake = f.pedal || (on && !save.opt.slide); if (!f.brake) f.side = half;
+}
 function bindTouch() {
-  const t = $('touch'); t.addEventListener('pointerdown', (e) => { Snd.init(); if (e.pointerType !== 'mouse') B.classList.add('tch'); skipIntro(); fingers.set(e.pointerId, { x: e.clientX, x0: e.clientX }); try { t.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); });
-  t.addEventListener('pointermove', (e) => { const f = fingers.get(e.pointerId); if (!f) return; f.x = e.clientX; const R = min(70, W * .16); if (f.x - f.x0 > R) f.x0 = f.x - R; if (f.x0 - f.x > R) f.x0 = f.x + R; });
+  const t = $('touch'); t.addEventListener('pointerdown', (e) => { Snd.init(); if (e.pointerType !== 'mouse') B.classList.add('tch'); skipIntro(); const f = { x0: e.clientX, side: 0 }; feel(f, e, true); fingers.set(e.pointerId, f); try { t.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); });
+  t.addEventListener('pointermove', (e) => { const f = fingers.get(e.pointerId); if (!f) return; feel(f, e); const R = min(70, W * .16); if (f.x - f.x0 > R) f.x0 = f.x - R; if (f.x0 - f.x > R) f.x0 = f.x + R; });
   for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) t.addEventListener(n, (e) => fingers.delete(e.pointerId));
   $('boost').addEventListener('pointerdown', (e) => { Snd.init(); wantBoost = true; skipIntro(); e.preventDefault(); }); $('boost').addEventListener('click', (e) => { if (e.detail === 0) wantBoost = true; });
 }
 function input() {
   if (waiting) { wantBoost = false; return { steer: 0 }; } let l = held.has('l'), r = held.has('r'), brake = held.has('b'), steer = 0;
-  if (save.opt.slide && fingers.size) { const f = fingers.values().next().value; steer = clamp((f.x - f.x0) / min(58, W * .13), -1, 1); steer = Math.sign(steer) * max(0, abs(steer) - .08) / .92; if (fingers.size > 1) brake = true; }
-  else for (const f of fingers.values()) f.x < W / 2 ? (l = true) : (r = true);
-  if (l && r) brake = true; else if (l || r) steer = l ? -1 : 1; $('race').querySelector('.pad.l').classList.toggle('on', l); $('race').querySelector('.pad.r').classList.toggle('on', r);
+  const F = [...fingers.values()]; if (F.some((f) => f.brake)) brake = true;
+  if (save.opt.slide) { const S = F.filter((f) => !f.pedal), f = S[0]; if (f) { steer = clamp((f.x - f.x0) / min(58, W * .13), -1, 1); steer = Math.sign(steer) * max(0, abs(steer) - .08) / .92; } if (S.length > 1) brake = true; }
+  else for (const f of F) f.side < 0 ? (l = true) : f.side > 0 && (r = true);
+  if (l && r) brake = true; else if (l || r) steer = l ? -1 : 1; $('race').querySelector('.pad.l').classList.toggle('on', l); $('race').querySelector('.pad.r').classList.toggle('on', r); for (const k of ['l', 'r']) document.querySelector('.brk.' + k).classList.toggle('on', brake);
   const o = { steer, brake, boost: wantBoost, help: save.opt.help }; wantBoost = false; return o;
 }
 
@@ -113,13 +121,14 @@ function pop(t, c, small) { const p = el('p', small ? 's' : ''); p.textContent =
 let noteT = 0; const note = (t, hotq, hold) => { const n = $('note'); if (n.textContent !== t) n.textContent = t; n.className = 'on' + (hotq ? ' hot' : ''); noteT = hold || .1; };
 const LESSONS = [
   ['steer', () => B.classList.contains('tch') ? (save.opt.slide ? 'Slide a thumb left or right to steer. The car drives itself forward.' : 'Hold the left or right side to steer. The car drives itself forward.') : 'Steer with the left and right arrows. The car drives itself forward.', (y) => race.t > 1.2],
-  ['brake', () => B.classList.contains('tch') ? 'Hold both sides to brake. Arrows on the road show where you are too fast.' : 'Brake with the down arrow. Arrows on the road show where you are too fast.', (y) => !save.opt.help && race.t > 2.2],
+  ['brake', () => 'Brake with the down arrow. Arrows on the road show where you are too fast.', (y) => !B.classList.contains('tch') && !save.opt.help && race.t > 2.2],
+  ['pedal', () => 'Hold either Brake button when it lights up. Slide a steering thumb up onto it to brake and turn at once.'.replace(save.opt.slide ? / Slide.*/ : /$^/, ''), (y) => B.classList.contains('tch') && !save.opt.help && race.t > 2.2],
   ['apex', () => 'Clip the inside of a corner and you earn boost.', (y) => race.t > 11],
   ['boost', () => B.classList.contains('tch') ? 'Tap Boost on a straight.' : 'Press space to boost on a straight.', (y) => y.tank >= 1 && race.t > 16 && abs(T.k[y.i]) < .004],
   ['trail', () => 'Ease off the brake as you turn in: a car on its nose turns tighter.', (y) => !save.opt.help && race.t > 34],
   ['draft', () => 'Sit right behind a rival: their slipstream pulls you along.', (y) => (race.mode === 'race' || race.mode === 'cup') && race.t > 26 && race.cars.some((c) => c !== y && c.prog - y.prog > 4 && c.prog - y.prog < 30)],
 ]; let lesson = 0;
-function coach(dt) { const c = $('coach'); if (lesson > 0) { lesson -= dt; if (lesson <= 0) { c.classList.remove('on'); lesson = -2.5; } return; } if (lesson < 0) { lesson = min(0, lesson + dt); return; } if (race.state !== 'go') return; for (const [k, t, when] of LESSONS) if (!save.seen[k]) { if (when(race.you)) { c.textContent = t(); c.classList.add('on'); lesson = 4.2; save.seen[k] = 1; store(); } return; } }
+function coach(dt) { const c = $('coach'); if (lesson > 0) { lesson -= dt; if (lesson <= 0) { c.classList.remove('on'); lesson = -2.5; } return; } if (lesson < 0) { lesson = min(0, lesson + dt); return; } if (race.state !== 'go') return; for (const [k, t, when] of LESSONS) if (!save.seen[k]) { if (when(race.you)) { c.textContent = t(); c.classList.add('on'); lesson = 4.2; save.seen[k] = 1; store(); return; } } }
 
 // ---- the little map
 let mapK = 1, mapX = 0, mapZ = 0, mapBase = null;
