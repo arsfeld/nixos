@@ -9,7 +9,7 @@ const HF = globalThis.HF;
 
 test('bonus rounds', () => {
   const after = Array.from({ length: 200 }, (_, i) => i + 1).filter(HF.bonusAfter);
-  assert.deepEqual(after.slice(0, 6), [3, 7, 10, 13, 17, 20]);
+  assert.deepEqual(after.slice(0, 4), [7, 14, 21, 28]);
   for (const n of after) {
     const L = HF.makeBonus(n), full = L.board.filter(Boolean);
     assert.equal(L.size, 3); assert.equal(full.length, L.colours);

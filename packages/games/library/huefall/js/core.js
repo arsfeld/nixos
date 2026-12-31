@@ -223,10 +223,10 @@
   }
 
   // Bonus rounds: small bottles of three layers and few colours, so careless pouring still works out.
-  // One follows about every third level (after 3, 7, 10, 13, ...), so one always comes right after a hard level.
-  const bonusAfter = (n) => [0, 3, 7].includes(n % 10);
+  // One follows every seventh level.
+  const bonusAfter = (n) => n % 7 === 0;
   function makeBonus(n) {
-    return build(Math.imul(n, 6101) + 7, { colours: n < 10 ? 3 : n < 40 || n % 10 === 0 ? 4 : 5, empties: n < 10 || n >= 40 && n % 10 ? 3 : 2, kind: 'bonus', size: 3 });
+    return build(Math.imul(n, 6101) + 7, { colours: n < 10 ? 3 : n < 40 || n % 2 === 0 ? 4 : 5, empties: n < 10 || n >= 40 && n % 2 ? 3 : 2, kind: 'bonus', size: 3 });
   }
 
   Object.assign(HF, { makeBonus, bonusAfter, blocks, CAP, rng, shuffle, topRun, isUniform, isDone, isWon, pourCount, applyMove, usefulMoves, solve, trapRate, config, makeLevel, makeDaily, keyOf });
