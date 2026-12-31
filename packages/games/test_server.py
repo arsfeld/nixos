@@ -2,6 +2,7 @@ import http.client
 import json
 import tempfile
 import threading
+import time
 import unittest
 from pathlib import Path
 
@@ -46,12 +47,24 @@ class ServerTest(unittest.TestCase):
     def test_save_round_trip_and_conflict(self):
         self.assertEqual(self.put(0, "one"), (200, {"rev": 1}))
         self.assertEqual(self.put(1, "two"), (200, {"rev": 2}))
-        self.assertEqual(self.put(1, "stale"), (409, {"rev": 2, "data": "two"}))
-        _, _, out = self.ask("GET", "/api/saves")
-        self.assertEqual(
-            json.loads(out), {"user": "ana", "saves": {"demo": {"rev": 2, "data": "two"}}}
-        )
+        self.assertEqual(self.put(1, "stale"), (409, {"rev": 2, "data": "two", "played": 0}))
+        got = self.saved()
+        self.assertEqual((got["rev"], got["data"]), (2, "two"))
         self.assertEqual([p.name for p in (self.saves / "ana").iterdir()], ["demo.json"])
+
+    def saved(self):
+        return json.loads(self.ask("GET", "/api/saves")[2])["saves"]["demo"]
+
+    def test_when_a_game_was_last_played(self):
+        self.assertEqual(self.saved()["played"], 0)
+        now = time.time() * 1000
+        self.put(0, "a")  # A page from before this was recorded: when it was written will do.
+        self.assertLess(abs(self.saved()["played"] - now), 5000)
+        for rev, (sent, kept) in enumerate([(5000, 5000), (3000, 5000)], 1):
+            self.ask("PUT", "/api/saves/demo", {"rev": rev, "data": "a", "played": sent})
+            self.assertEqual(self.saved()["played"], kept)
+        self.ask("PUT", "/api/saves/demo", {"rev": 3, "data": "a", "played": int(now * 2)})
+        self.assertLess(self.saved()["played"], now + 5000)
 
     def test_each_user_has_their_own_save(self):
         self.put(0, "ana's")
@@ -83,7 +96,7 @@ class ServerTest(unittest.TestCase):
 
     def test_bad_writes(self):
         self.assertEqual(self.ask("PUT", "/api/saves/nope", {"rev": 0, "data": ""})[0], 404)
-        for body in ("{", "[]", {"rev": "0", "data": ""}, {"rev": True, "data": ""}, {"rev": 0, "data": {}}):
+        for body in ("{", "[]", {"rev": "0", "data": ""}, {"rev": True, "data": ""}, {"rev": 0, "data": "", "played": "1"}, {"rev": 0, "data": {}}):
             self.assertEqual(self.ask("PUT", "/api/saves/demo", body)[0], 400, body)
         plain = {"Content-Type": "text/plain"}
         self.assertEqual(self.ask("PUT", "/api/saves/demo", {"rev": 0, "data": ""}, **plain)[0], 415)

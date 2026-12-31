@@ -886,7 +886,8 @@ save stays in their browser and joins the account when they sign in (`settleSave
 `web/games.js`). The server trusts `Remote-User`, so the vhost strips `Remote-*` from every
 request before asking Authelia: keep that first. Writes carry a revision, and a save made
 elsewhere in between is merged by the game's rule in
-`web/games.js`. How to add or update a game is at the top of `packages/games/package.nix`.
+`web/games.js`. The homepage puts recently played games on top (`playedAt`), across browsers for
+whoever is signed in. How to add or update a game is at the top of `packages/games/package.nix`.
 Rillwork's look (every level a page of an inventor's notebook) is `library/rillwork/notebook.js`; its rules and levels are in its `index.html`.
 Lodestar's puzzles (`library/catchwork/js/puzzles.js`) are generated and each has exactly one
 answer; `js/logic.js` holds the solver, so check any new puzzle with `Logic` before adding it.

@@ -99,9 +99,18 @@ a:focus-visible{outline:4px solid var(--ink);outline-offset:-10px}
     bar.hidden = p[1] === null;
     bar.firstChild.style.width = (p[1] || 0) * 100 + '%';
   };
+  // Recently played games first, the rest in the page's own order. Nothing moves unless the order
+  // changed, and the browser's bar takes the colour of whichever game is on top.
+  const main = document.querySelector('main'), bands = [...main.children];
+  const sort = () => {
+    const at = new Map(bands.map((a) => [a, playedAt(a.id)])), order = [...bands].sort((a, b) => at.get(b) - at.get(a));
+    if (order.some((a, i) => a !== main.children[i])) main.append(...order);
+    document.querySelector('meta[name=theme-color]').content = getComputedStyle(order[0]).getPropertyValue('--bg');
+  };
   // This browser's copy at once, then what the server has for whoever is signed in.
   async function draw() {
     for (const g in GAMES) show(g);
+    sort();
     try {
       const r = await fetch('/api/saves');
       if (!r.ok) return;
@@ -110,18 +119,19 @@ a:focus-visible{outline:4px solid var(--ink);outline-offset:-10px}
       guest.hidden = !!user; account.hidden = !user; who.hidden = false;
       if (!user) return;
       account.querySelector('summary').textContent = user;
-      for (const g in now.saves) if (GAMES[g]) { const s = settleSave(g, user, now.saves[g]); show(g); if (s.dirty) send(g, s); }
+      for (const g in now.saves) if (GAMES[g]) { const s = settleSave(g, user, now.saves[g]); playedAt(g, now.saves[g].played); show(g); if (s.dirty) send(g, s); }
+      sort();
     } catch {} // offline: what is on screen is this browser's own copy
   }
   // Progress made as a guest goes up at sign-in, without waiting for its game to be opened. If
   // another browser gets in first, it stays dirty and the game merges it when it opens.
   async function send(g, { mine, rev }) {
-    const r = await fetch('/api/saves/' + g, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, rev, data: mine }) });
+    const r = await fetch('/api/saves/' + g, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, rev, data: mine, played: playedAt(g) }) });
     if (r.ok && localStorage.getItem(GAMES[g].key) === mine) localStorage.setItem('sync.' + g, JSON.stringify({ user, rev: (await r.json()).rev, dirty: false }));
   }
   // Signing out takes the account's saves off this browser, except one the server still lacks.
   account.querySelector('button').onclick = async () => {
-    for (const g in GAMES) { const m = get('sync.' + g); if (m?.user === user && !m.dirty) { localStorage.removeItem(GAMES[g].key); localStorage.removeItem('sync.' + g); } }
+    for (const g in GAMES) { localStorage.removeItem('played.' + g); const m = get('sync.' + g); if (m?.user === user && !m.dirty) { localStorage.removeItem(GAMES[g].key); localStorage.removeItem('sync.' + g); } }
     try { const c = await caches.open('games-1'); for (const g in GAMES) await c.delete(`/${g}/`); } catch {}
     location.href = '/logout';
   };

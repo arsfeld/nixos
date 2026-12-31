@@ -122,6 +122,16 @@
     return JSON.stringify(merge(b, { ...(fit ? fit(a, b) : a), wiped: b.wiped }));
   };
 
+  // When a game was last played in this browser, or in another that has been heard of. It has a
+  // key of its own because opening a game counts, even if nothing in its save changes.
+  globalThis.playedAt = (name, t) => {
+    try {
+      const was = Number(localStorage.getItem('played.' + name)) || 0;
+      if (t > was) localStorage.setItem('played.' + name, t);
+      return Math.max(was, t || 0);
+    } catch { return t || 0; }
+  };
+
   // Decide what this browser's copy of a game should be, given who is signed in (null: nobody)
   // and the save the server holds for them, and write it to localStorage. Beside the game's own
   // key, `sync.<game>` says whose copy it is, the server revision it grew from, and whether it
@@ -143,6 +153,7 @@
       mine = kept ? kept.mine : null;
       meta = { user, rev: kept ? kept.rev : 0, dirty: true };
       put(`${META}@${user}`, null);
+      put('played.' + name, null);
     }
     let { rev } = meta, dirty = mine !== null && meta.dirty;
     // A page kept for offline play carries an old save, so only a newer revision counts.

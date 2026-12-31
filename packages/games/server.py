@@ -2,7 +2,8 @@
 
 A save is the exact string a game keeps in localStorage, stored with a revision number as
 <saves>/<user>/<game>.json. A write names the revision it was based on; if another browser
-saved since, the answer is 409 with the newer save and web/sync.js merges the two.
+saved since, the answer is 409 with the newer save and web/sync.js merges the two. A write also
+says when the game was last played (ms), which is what the homepage sorts by.
 
 Anyone may play. The user is Caddy's Remote-User header, set by Authelia for whoever is signed
 in; a guest has none, and their save stays in their browser. The server binds loopback only and
@@ -23,6 +24,7 @@ import re
 import sys
 import tempfile
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -76,13 +78,23 @@ class Saves:
         except FileNotFoundError:
             return {"rev": 0, "data": None}
 
-    def write(self, user: str, game: str, base: int, data: str) -> tuple[bool, dict]:
+    def played(self, user: str, game: str) -> int:
+        """When the game was last played; for a save that does not say, when it was written."""
+        try:
+            written = (self.root / user / f"{game}.json").stat().st_mtime
+        except FileNotFoundError:
+            return 0
+        return self.read(user, game).get("played") or int(written * 1000)
+
+    def write(self, user: str, game: str, base: int, data: str, played: int) -> tuple[bool, dict]:
         """Store data if base is still the current revision; else return what is there."""
         with self.lock:
             current = self.read(user, game)
             if current["rev"] != base:
                 return False, current
-            new = {"rev": base + 1, "data": data}
+            # A browser whose clock is ahead must not keep its game on top.
+            played = max(current.get("played", 0), min(played, int(time.time() * 1000)))
+            new = {"rev": base + 1, "data": data, "played": played}
             folder = self.root / user
             folder.mkdir(parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=folder, prefix=f".{game}.")
@@ -123,7 +135,8 @@ class Handler(BaseHTTPRequestHandler):
         return name if name and USER.fullmatch(name) else None
 
     def saves_of(self, user):
-        return {g: self.server.saves.read(user, g) for g in self.server.games}
+        saves = self.server.saves
+        return {g: saves.read(user, g) | {"played": saves.played(user, g)} for g in self.server.games}
 
     def game_page(self, game):
         user = self.user()
@@ -185,16 +198,16 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(413, {"error": "too large"})
         try:
             body = json.loads(self.rfile.read(length))
-            base, data = body["rev"], body["data"]
+            base, data, played = body["rev"], body["data"], body.get("played", 0)
         except (ValueError, KeyError, TypeError):
             return self.reply(400, {"error": "bad save"})
-        if type(base) is not int or not isinstance(data, str):
+        if type(base) is not int or type(played) is not int or not isinstance(data, str):
             return self.reply(400, {"error": "bad save"})
         self.close_connection = False
         # The page was opened by someone who has since signed out for someone else.
         if body.get("user", user) != user:
             return self.reply(401, {"error": "signed in as someone else"})
-        ok, save = self.server.saves.write(user, game, base, data)
+        ok, save = self.server.saves.write(user, game, base, data, played)
         self.reply(200, {"rev": save["rev"]}) if ok else self.reply(409, save)
 
 

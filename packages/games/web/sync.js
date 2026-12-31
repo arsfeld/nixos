@@ -20,6 +20,12 @@
   const taken = () => !dispatchEvent(new Event('sync:newer', { cancelable: true }));
   const note = () => put(META, JSON.stringify({ user: owner, rev, dirty }));
 
+  // Opening the game is playing it, and so is each touch from then on. A game left open that
+  // saves by itself is not being played.
+  let played = playedAt(cloud.game, Date.now());
+  const playing = () => { if (Date.now() - played > 10000) played = playedAt(cloud.game, Date.now()); };
+  for (const type of ['pointerdown', 'keydown']) addEventListener(type, playing, { capture: true, passive: true });
+
   let timer = 0, sending = false;
   const later = (ms) => { clearTimeout(timer); timer = setTimeout(send, ms); };
   async function send() {
@@ -29,7 +35,7 @@
     const data = mine;
     let wait = 0;
     try {
-      const body = JSON.stringify({ user: cloud.user, rev, data });
+      const body = JSON.stringify({ user: cloud.user, rev, data, played });
       const r = await fetch(API, {
         method: 'PUT', body, headers: { 'Content-Type': 'application/json' },
         redirect: 'manual', keepalive: body.length < 60000, // keepalive bodies are capped at 64 KiB
