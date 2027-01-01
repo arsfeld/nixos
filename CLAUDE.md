@@ -876,7 +876,7 @@ and disks, system load, every service, activity, backups and jobs. Rust and Svel
 ### Games (galactica)
 
 `https://games.arsfeld.one` is an installable homepage for browser games made as Claude
-artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Trestle, building bridges and driving over them; Stillhour, an isometric role-playing game; Cotton Candy Unicorn, catching clouds for small children, folder `unicorn`, drawings made by `tools/unicorn-art.cjs`; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device).
+artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Trestle, building bridges and driving over them; Branchline, building a railway and making it pay; Stillhour, an isometric role-playing game; Cotton Candy Unicorn, catching clouds for small children, folder `unicorn`, drawings made by `tools/unicorn-art.cjs`; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device).
 **Anyone can play**; signing in (Authelia, through `/login`) is optional and keeps progress on
 the server. Package `packages/games`, module
 `modules/hosts/galactica/services/games.nix`. Games are copied in unchanged under `library/`;
@@ -909,6 +909,9 @@ Wishfall (`library/wishfall/`) has five boards to a world. A new world needs an 
 `LEVELS` (`js/levels.js`), five `FIGURES`, and one each in `TONES` and `HOME` (`js/art.js`), `PAINT` and `SKY_CALL` (`js/gl.js`),
 `THEMES` (`js/audio.js`) and `BG` (`js/ui.js`), all in the same order, plus the board count in `web/games.js`. Saves go by position, so only
 add at the end; the daily board's pool grows on a fixed future date (`dailyLevel`), so a board already played never changes.
+Branchline's rules (`library/branchline/js/sim.js`, routes in `js/rail.js`) run without a page, and `js/bot.js` plays them, so balance can
+be measured from Node. Regions, prices and engines are `js/data.js`. A save holds tiles and place numbers, and the land is worked out from
+the region, so changing a region's `land` or `places`, or `js/land.js`, breaks railways there and the title's (`js/demo.js`, a saved one).
 Stillhour's story is `library/stillhour/js/story.js` (`STEPS` drives the goals; a save holds the step number, so only
 add steps at the end), places `js/maps.js`, numbers `js/data.js`; the battle rules (`js/fight.js`) run without a page.
 The DS emulator (`library/nds/`) lists the shared `.nds` ROMs in `/var/lib/games/roms` on galactica (copied there on

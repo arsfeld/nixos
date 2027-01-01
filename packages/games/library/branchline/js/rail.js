@@ -1,0 +1,108 @@
+// The track itself: which tiles have rails, at what height, and the cheapest way to lay more.
+import { N } from './data.js';
+import { LEVEL, clamp } from './land.js';
+
+export const DX = [1, 1, 0, -1, -1, -1, 0, 1], DY = [0, 1, 1, 1, 0, -1, -1, -1], LEN = [1, Math.SQRT2, 1, Math.SQRT2, 1, Math.SQRT2, 1, Math.SQRT2];
+export const key = (x, y, z) => ((y * N + x) << 4) | z, opp = (d) => (d + 4) & 7;
+export const TOP = 15; // the highest a track may go
+const { abs, max, min } = Math;
+// Above the ground by more than BANK it is a bridge; below by more than CUT, a tunnel.
+export const BANK = 1.7, CUT = 2.3;
+export const kindAt = (z, g) => (g < .15 || z - g > BANK ? 'b' : g - z > CUT ? 't' : 'g');
+
+export class Rail {
+  constructor(land) { this.land = land; this.g = land.g; this.nodes = new Map(); this.at = new Map(); this.block = new Uint8Array(N * N); }
+  // Rails through a tile: a list of heights.
+  tile(x, y) { return this.at.get(y * N + x); }
+  add(x, y, z) {
+    const k = key(x, y, z); let n = this.nodes.get(k);
+    if (!n) { n = { k, x, y, z, kind: kindAt(z, this.g[y * N + x]), out: new Uint8Array(8), n: 0, st: null }; this.nodes.set(k, n); const c = y * N + x; (this.at.get(c) || this.at.set(c, []).get(c)).push(n); }
+    return n;
+  }
+  drop(n) { this.nodes.delete(n.k); const c = n.y * N + n.x, a = this.at.get(c).filter((q) => q !== n); a.length ? this.at.set(c, a) : this.at.delete(c); }
+  join(a, b, by) { // by: +1 to lay, -1 to lift
+    const d = DX.findIndex((_, i) => a.x + DX[i] === b.x && a.y + DY[i] === b.y); a.out[d] += by; b.out[opp(d)] += by; a.n += by; b.n += by;
+  }
+  arms(n) { let k = 0; for (let i = 0; i < 8; i++) if (n.out[i]) k++; return k; }
+  // Cheapest way from any of `starts` to any of `goals`: [{x, y, z, d, c}], where d is the way the
+  // track leaves a start or enters a goal and c what choosing it costs. Money in thousands.
+  find(starts, goals, { fast = false, bridge = 1, tunnel = 1, track = 1, reach = 400000 } = {}) {
+    const S = find.S ||= { cost: new Float32Array(N * N * 128), from: new Int32Array(N * N * 128), mark: new Uint32Array(N * N * 128), gen: 0, heap: new Heap() };
+    const gen = ++S.gen, { cost, from, mark, heap } = S, goal = new Map(), { g, block } = this; heap.clear();
+    let gx = 0, gy = 0; for (const q of goals) { goal.set((key(q.x, q.y, q.z) << 3) | q.d, q.c); gx += q.x / goals.length; gy += q.y / goals.length; }
+    const spread = max(...goals.map((q) => abs(q.x - gx) + abs(q.y - gy))), climb = fast ? 1.5 : .4, bend = fast ? .6 : .32, k = .72 * track;
+    const guess = (x, y) => { const a = abs(x - gx), b = abs(y - gy); return max(0, max(a, b) + min(a, b) * .414 - spread) * k; };
+    for (const q of starts) { const s = (key(q.x, q.y, q.z) << 3) | q.d; if (mark[s] === gen && cost[s] <= q.c) continue; mark[s] = gen; cost[s] = q.c; from[s] = -1; heap.push(q.c + guess(q.x, q.y), s); }
+    let best = 1e9, end = -1, seen = 0;
+    while (heap.size) {
+      const f = heap.top(), s = heap.pop(); if (f >= best) break; if (++seen > reach) break; const d = s & 7, kk = s >> 3, z = kk & 15, c = kk >> 4, x = c % N, y = (c / N) | 0, was = cost[s];
+      if (f > was + guess(x, y) + 1e-3) continue;
+      if (goal.has(s) && from[s] >= 0) { const t = was + goal.get(s); if (t < best) { best = t; end = s; } }
+      const here = this.nodes.get(kk);
+      for (let t = -1; t <= 1; t++) {
+        const e = (d + t + 8) & 7, X = x + DX[e], Y = y + DY[e]; if (X < 2 || Y < 2 || X > N - 3 || Y > N - 3) continue; const u = Y * N + X, G = g[u], len = LEN[e], rails = this.at.get(u);
+        if (here?.st && !here.out[e] && (!here.end || here.face !== d)) continue; // a station is joined only at its ends
+        for (let dz = -1; dz <= 1; dz++) {
+          const Z = z + dz; if (Z < 1 || Z > TOP) continue; const K = (u << 4) | Z, there = rails?.find((n) => n.z === Z), S2 = (K << 3) | e;
+          let add;
+          if (here && there && here.out[e]) add = len * ((fast ? .9 : .3) + .8 * max(0, here.out[e] - 1)); // rails already here
+          else {
+            if (here && there && rails.length > 1) continue;
+            if (there?.st && !goal.has(S2)) continue;
+            if (rails && rails.some((n) => n.z !== Z && abs(n.z - Z) < 4)) continue;
+            const up = Z - G, tun = -up > CUT; if (!tun && block[u] && !there) continue;
+            if (G < .15 && Z < 2) continue;
+            if (e & 1) { const a = this.at.get(y * N + X), b = this.at.get(Y * N + x); if (!tun && block[y * N + X] === 1 && block[Y * N + x] === 1) continue; if (a && b && a.some((n) => abs(n.z - z) < 4 && n.out[DX[e] > 0 ? (DY[e] > 0 ? 3 : 5) : DY[e] > 0 ? 1 : 7])) continue; }
+            add = 0; if (tun) add += len * 2.9 * tunnel; else if (G < .15 || up > BANK) add += len * (1.9 + .12 * up) * bridge; else add += max(0, abs(up) - .5) * .5; add = fast ? len * 1.5 + add * .3 : len * track + add;
+            if (here && !there) add += .3; else if (there) add += .2;
+          }
+          const w = was + add + (dz ? climb : 0) + (t ? bend * (here && there && here.out[e] ? .4 : 1) : 0);
+          if (mark[S2] === gen && cost[S2] <= w + 1e-5) continue; mark[S2] = gen; cost[S2] = w; from[S2] = s; heap.push(w + guess(X, Y), S2);
+        }
+      }
+    }
+    if (end < 0) return null; const nodes = []; let first = end; for (let s = end; s >= 0; s = from[s]) { const q = s >> 3, c = q >> 4; nodes.push([c % N, (c / N) | 0, q & 15]); first = s; }
+    nodes.reverse(); const at = new Set(); for (const [x, y] of nodes) { const c = y * N + x; if (at.has(c)) return null; at.add(c); } // never over itself
+    return { nodes, cost: best, start: first, end, seen };
+  }
+  // What laying these tiles costs: thousands, with what is already there free.
+  price(nodes, { bridge = 1, tunnel = 1, track = 1 } = {}) {
+    let c = 0, fresh = 0, b = 0, t = 0;
+    for (let i = 1; i < nodes.length; i++) {
+      const [x, y, z] = nodes[i], [u, v, w] = nodes[i - 1], d = DX.findIndex((_, q) => u + DX[q] === x && v + DY[q] === y), a = this.nodes.get(key(u, v, w)), n = this.nodes.get(key(x, y, z)); if (a && n && a.out[d]) continue;
+      const len = LEN[d], G = this.g[y * N + x], up = z - G, k = kindAt(z, G); fresh += len; c += len * track; if (k === 't') { t += len; c += len * 2.9 * tunnel; } else if (k === 'b') { b += len; c += len * (1.9 + .12 * up) * bridge; } else c += max(0, abs(up) - .5) * .5;
+    }
+    return { cost: c, fresh, bridge: b, tunnel: t };
+  }
+}
+const find = {};
+class Heap {
+  k = new Float32Array(1 << 20); v = new Int32Array(1 << 20); size = 0; clear() { this.size = 0; } top() { return this.k[0]; }
+  push(k, v) { if (this.size >= this.k.length) return; let i = this.size++; const { k: K, v: V } = this; while (i) { const p = (i - 1) >> 1; if (K[p] <= k) break; K[i] = K[p]; V[i] = V[p]; i = p; } K[i] = k; V[i] = v; }
+  pop() { const { k: K, v: V } = this, out = V[0], k = K[--this.size], v = V[this.size], n = this.size; let i = 0; for (;;) { let c = i * 2 + 1; if (c >= n) break; if (c + 1 < n && K[c + 1] < K[c]) c++; if (K[c] >= k) break; K[i] = K[c]; V[i] = V[c]; i = c; } K[i] = k; V[i] = v; return out; }
+}
+
+// A way along the rails for a train: each tile is a piece that runs from the edge it comes in by
+// to the edge it goes out by, bending if those do not face each other.
+export class Way {
+  constructor(nodes) { // [[x, y, z]…]
+    const n = nodes.length; this.n = n; this.p = nodes; this.in = new Uint8Array(n); this.out = new Uint8Array(n); this.k = nodes.map((q) => key(...q)); this.len = new Float32Array(n); this.cum = new Float32Array(n + 1);
+    for (let i = 1; i < n; i++) { const d = DX.findIndex((_, q) => nodes[i - 1][0] + DX[q] === nodes[i][0] && nodes[i - 1][1] + DY[q] === nodes[i][1]); this.in[i] = d; this.out[i - 1] = d; }
+    this.in[0] = this.out[0]; this.out[n - 1] = this.in[n - 1];
+    for (let i = 0; i < n; i++) { this.len[i] = (LEN[this.in[i]] + LEN[this.out[i]]) / 2 * (this.in[i] === this.out[i] ? 1 : .955); this.cum[i + 1] = this.cum[i] + this.len[i]; }
+    this.L = this.cum[n];
+  }
+  seg(s, i = 0) { while (i < this.n - 1 && s >= this.cum[i + 1]) i++; while (i > 0 && s < this.cum[i]) i--; return i; }
+  turn(i) { return this.in[i] !== this.out[i]; }
+  // Where the line is at s, in tiles and levels, with its heading; `o` is filled in.
+  pos(s, i, o) {
+    if (s < 0 || s > this.L) { const e = s < 0 ? 0 : this.L; this.pos(e, i, o); o.x += o.dx * (s - e); o.y += o.dy * (s - e); return o; }
+    i = this.seg(s, i); const t = clamp((s - this.cum[i]) / this.len[i], 0, 1), [x, y, z] = this.p[i], a = this.in[i], b = this.out[i], ax = x - DX[a] / 2, ay = y - DY[a] / 2, bx = x + DX[b] / 2, by = y + DY[b] / 2, u = 1 - t, az = (z + (i ? this.p[i - 1][2] : z)) / 2, bz = (z + (i < this.n - 1 ? this.p[i + 1][2] : z)) / 2;
+    o.i = i; o.x = u * u * ax + 2 * u * t * x + t * t * bx; o.y = u * u * ay + 2 * u * t * y + t * t * by; o.z = u * u * az + 2 * u * t * z + t * t * bz;
+    const dx = u * (x - ax) + t * (bx - x), dy = u * (y - ay) + t * (by - y), dz = u * (z - az) + t * (bz - z), l = Math.hypot(dx, dy); o.dx = dx / l; o.dy = dy / l; o.dz = dz * LEVEL / l; return o;
+  }
+  height(s, i) { i = this.seg(s, i); const t = clamp((s - this.cum[i]) / this.len[i], 0, 1), z = this.p[i][2], a = (z + (i ? this.p[i - 1][2] : z)) / 2, b = (z + (i < this.n - 1 ? this.p[i + 1][2] : z)) / 2, u = 1 - t; return u * u * a + 2 * u * t * z + t * t * b; }
+}
+// A line as it is saved: the first tile, then a letter for each step (way and climb).
+export const pack = (nodes) => { let s = `${nodes[0].join()};`; for (let i = 1; i < nodes.length; i++) { const d = DX.findIndex((_, q) => nodes[i - 1][0] + DX[q] === nodes[i][0] && nodes[i - 1][1] + DY[q] === nodes[i][1]); s += String.fromCharCode(97 + d * 3 + nodes[i][2] - nodes[i - 1][2] + 1); } return s; };
+export const unpack = (s) => { const [a, b] = s.split(';'), out = [a.split(',').map(Number)]; for (const ch of b) { const c = ch.charCodeAt(0) - 97, [x, y, z] = out[out.length - 1], d = (c / 3) | 0; out.push([x + DX[d], y + DY[d], z + (c % 3) - 1]); } return out; };

@@ -146,6 +146,21 @@
       progress: (s) => { const j = (s.slots || []).filter((q) => q?.at).sort((x, y) => y.when - x.when)[0]; return j && (j.f?.end ? ['The day is moving', 1] : [`Level ${j.heroes.kes.lv}`, j.step / 19]); },
       home: 'body[data-s=title]',
     },
+    branchline: {
+      key: 'branchline.v1',
+      // A railway cannot be joined from two halves, so each region keeps whichever was saved last.
+      merge: (a, b) => ({
+        ...b, ...a, cur: (b.ts || 0) > (a.ts || 0) ? b.cur : a.cur, ts: max(a.ts, b.ts), seen: { ...b.seen, ...a.seen },
+        games: union(a.games, b.games, (x, y) => ((y?.ts || 0) > (x?.ts || 0) ? y : x)), stars: union(a.stars, b.stars, (x, y) => x | y),
+      }),
+      // The account's railways stay, however recently the guest built in the same region.
+      guest: (s, account) => ({ ...s, ts: 0, games: Object.fromEntries(Object.entries(s.games || {}).filter(([k]) => !account.games?.[k])) }),
+      progress: (s) => {
+        const n = Object.values(s.stars || {}).reduce((t, v) => t + (v & 1) + ((v >> 1) & 1) + ((v >> 2) & 1), 0);
+        return n ? [`${n} of 18 stars`, n / 18] : count(s.games) > 0 && ['Railway under way', null];
+      },
+      home: 'body[data-s=title]',
+    },
     unicorn: {
       key: 'cotton-candy-unicorn',
       // The further game wins whole: more rainbows finished, then more stripes on this one.

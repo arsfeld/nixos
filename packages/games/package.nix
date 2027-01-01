@@ -10,6 +10,8 @@
 #                    Trestle's crossings are in js/levels.js and tools/trestle-dailies.mjs; after
 #                    changing one, or the rules in js/sim.js, run tools/trestle-solve.mjs, which
 #                    finds what each can be built for and writes js/plans.js
+#                    Branchline's rules are js/sim.js and js/rail.js, its regions, prices and engines
+#                    js/data.js
 #                    Nintendo DS is library/nds/: an emulator using ds-anywhere's melonDS WASM
 #                    build in vendor/ (GPL-3.0, see vendor/LICENSE); its saves live in the
 #                    nds.v1 localStorage key and are merged per game code.
@@ -22,6 +24,7 @@
 #   test_trestle.mjs  every Trestle crossing has a bridge that holds and stars that can be won
 #                    Stillhour's story is js/story.js, its places js/maps.js, its numbers js/data.js
 #   test_stillhour.mjs  Stillhour's battles can be won at the level the story brings you to, and saves join
+#   test_branchline.mjs  a bot can win every Branchline region, no railway jams, and saves come back
 #   test_wishfall.mjs  every newer Wishfall board can be won, and old boards and daily boards stay put
 #   test_huefall.mjs  bonus rounds can be solved and are easy, and ordinary levels stay the boards they were
 #   test_nds.mjs     DS saves stay per game code, round-trip, and fall back when gzip is unavailable
@@ -45,7 +48,7 @@
 }: let
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./test_tilewright.mjs ./test_huefall.mjs ./test_cloverleaf.mjs ./test_nds.mjs ./test_trestle.mjs ./test_stillhour.mjs ./test_wishfall.mjs ./web ./library];
+    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./test_tilewright.mjs ./test_huefall.mjs ./test_cloverleaf.mjs ./test_nds.mjs ./test_trestle.mjs ./test_branchline.mjs ./test_stillhour.mjs ./test_wishfall.mjs ./web ./library];
   };
 in
   runCommand "games" {
@@ -57,7 +60,7 @@ in
   } ''
     cd ${src}
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_server
-    node --test test_saves.mjs test_tidebloom.mjs test_tilewright.mjs test_huefall.mjs test_cloverleaf.mjs test_nds.mjs test_trestle.mjs test_stillhour.mjs test_wishfall.mjs
+    node --test test_saves.mjs test_tidebloom.mjs test_tilewright.mjs test_huefall.mjs test_cloverleaf.mjs test_nds.mjs test_trestle.mjs test_branchline.mjs test_stillhour.mjs test_wishfall.mjs
 
     mkdir -p $out/share/games
     cp -r server.py web library $out/share/games/
