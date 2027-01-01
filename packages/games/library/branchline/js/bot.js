@@ -10,6 +10,7 @@ export class Bot {
     const s = this.sim; if (s.offer) s.choose([...s.offer].sort((a, b) => TASTE.indexOf(a) - TASTE.indexOf(b))[0]);
     if (s.t < this.next) return; this.next = s.t + MONTH * this.every;
     for (const q of s.stations) if (q.size < 2 && q.jam > .7 && s.cash > 60000) s.enlarge(q);
+    for (const l of s.lines) if (!l.cut && l.trains.length >= s.room(l) && s.left(l) > 1.5 && l.held < .2) { const m = s.more(l)[0]; if (m && s.cash > m.cost + 60000) { s.enlarge(m.st); break; } }
     if (s.dated().length && s.cash > s.renewCost() * 1.6) s.renew();
     if (s.loan && s.cash > 250000 + s.loan) s.repay(s.loan);
     if (s.lines.length >= this.lines) return;

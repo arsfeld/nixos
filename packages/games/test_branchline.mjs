@@ -48,7 +48,7 @@ test('track follows the finger, and not some cheaper way', () => {
 test('everything built by hand can be undone, step by step', () => {
   const s = new Sim(REGIONS[0]), marks = [], [t1, t2] = towns(s), snap = () => marks.push(shape(s)); s.cash = 900000; snap(); const a = near(s, t1, t2); snap(); const b = near(s, t2, t1, 1); snap();
   const d = s.draft([[a.x, a.y], [b.x, b.y]]); assert.ok(d.ok, d.why); s.lay(d.nodes, d.cost); snap(); s.enlarge(a); snap(); assert.ok(s.start(a, b)); for (let i = 0; i < 300; i++) s.tick(); const cash = s.cash; s.undo(); assert.ok(s.cash > cash);
-  marks.pop(); s.cash = JSON.parse(marks.at(-1))[1] - 28000; s.undo(); assert.equal(shape(s), marks.pop()); const n = s.rail.tile(...d.nodes[Math.floor(d.nodes.length / 2)])[0]; s.lift([n]); assert.ok(!s.rail.reach(a).get(b)); s.undo(); assert.equal(shape(s), JSON.stringify([...JSON.parse(shape(s))])); assert.ok(s.rail.reach(a).get(b));
+  marks.pop(); s.cash = JSON.parse(marks.at(-1))[1] - SIZES[2].price + SIZES[1].price; s.undo(); assert.equal(shape(s), marks.pop()); const n = s.rail.tile(...d.nodes[Math.floor(d.nodes.length / 2)])[0]; s.lift([n]); assert.ok(!s.rail.reach(a).get(b)); s.undo(); assert.equal(shape(s), JSON.stringify([...JSON.parse(shape(s))])); assert.ok(s.rail.reach(a).get(b));
   while (marks.length) { s.undo(); assert.equal(shape(s), marks.pop()); } assert.equal(s.undo(), null);
 });
 
@@ -106,12 +106,12 @@ test('a railway pulled apart at random never breaks the rules', () => {
 const pair = (wide, size = 0) => { const s = new Sim(REGIONS[0], { seed: 5 }), [p, q] = towns(s); s.cash = 5e5; s.wide = wide; const a = near(s, p, q, size), b = near(s, q, p, size), d = s.draft([[a.x, a.y], [b.x, b.y]], { roam: true }); assert.ok(d.ok, d.why); s.lay(d.nodes, d.cost); const l = s.start(a, b); assert.ok(l); return { s, l, a, b, cost: d.cost }; };
 const run = (s, n, f) => { for (let i = 0; i < n; i++) { s.tick(); s.events.length = 0; f?.(); } };
 test('single track: cheaper, one train at a time, and made double later', () => {
-  const one = pair(0), two = pair(1); assert.ok(one.cost < two.cost * .7, `${one.cost} ${two.cost}`); const { s, l } = one; assert.ok(s.narrow(l.ways[0])); assert.ok(!two.s.narrow(two.l.ways[0])); assert.ok(s.room(l) < two.s.room(two.l)); assert.equal([...s.sig.values()].filter((q) => !q.start).length, 0);
+  const one = pair(0), two = pair(1); assert.ok(one.cost < two.cost * .7, `${one.cost} ${two.cost}`); const { s, l } = one; assert.ok(s.narrow(l.ways[0])); assert.ok(!two.s.narrow(two.l.ways[0])); assert.ok(s.space(l) < two.s.space(two.l)); assert.equal([...s.sig.values()].filter((q) => !q.start).length, 0);
   const again = s.draft(l.ways[0].p.slice(4, 12).map((q) => [q[0], q[1]])); assert.equal(again.why, 'one'); assert.ok(!again.ok && again.cost > 0);
-  const was = s.sketch(), cash = s.cash, all = s.widening(l.ways[0].p); assert.ok(s.widen(all)); assert.ok(!s.narrow(l.ways[0])); assert.ok(s.room(l) > 2); s.undo(); assert.equal(s.sketch(), was); assert.equal(s.cash, cash); assert.ok(!l.cut && s.narrow(l.ways[0]));
+  const was = s.sketch(), cash = s.cash, all = s.widening(l.ways[0].p); assert.ok(s.widen(all)); assert.ok(!s.narrow(l.ways[0])); assert.ok(s.space(l) > 2); s.undo(); assert.equal(s.sketch(), was); assert.equal(s.cash, cash); assert.ok(!l.cut && s.narrow(l.ways[0]));
 });
 test('trains pass each other at a double stretch, and never lock up', () => {
-  for (const size of [0, 1]) { const { s, l } = pair(0, size); for (let k = 0; k < 2; k++) { const p = s.passing(l); assert.ok(p, 'nowhere to pass'); assert.ok(s.widen(p)); } l.auto = false; while (l.trains.length < s.room(l)) assert.ok(s.buy(l)); assert.ok(l.trains.length > 2);
+  for (const size of [0, 1]) { const { s, l } = pair(0, size); for (let k = 0; k < 2; k++) { const p = s.passing(l); assert.ok(p, 'nowhere to pass'); assert.ok(s.widen(p)); } l.auto = false; while (l.trains.length < s.space(l)) s.hire(l); assert.ok(l.trains.length > 2);
     let met = 0, ghosts = 0; const inc = l.now.inc; run(s, 8000, () => { for (const t of l.trains) if (t.ghost > 0) ghosts++; if (l.trains.filter((t) => t.state === 'run').length > 1) met++; }); assert.equal(ghosts, 0); assert.ok(met > 1000 && s.books.reduce((n, b) => n + b.inc, l.now.inc) > inc, 'nothing runs'); }
 });
 test('track keeps its width in a save, and older railways are double', () => {
@@ -163,4 +163,13 @@ test('the accounts add up, month by month, and say what the loan costs', () => {
   const { s } = play(REGIONS[0], 3.5), A = s.ledger(), sum = s.past.reduce((n, q) => n + q.p, 0); assert.equal(s.past.length, 12); assert.equal(A.months, 12);
   assert.ok(Math.abs(A.left - sum) < 40, `${A.left} against ${sum}`); assert.ok(A.inc > 0 && A.run > 0 && A.keep > 0); s.loan = 120000; assert.equal(s.pace().loan, 500);
   const old = JSON.parse(JSON.stringify(s.save())); for (const q of old.past) delete q.m; old.was = { p: old.was.p }; const q = Sim.load(old); assert.equal(q.ledger().months, 0); const to = q.t + YEAR / 4; while (q.t < to) q.tick(); assert.ok(q.ledger().months >= 1);
+});
+
+test('a line has room for so many trains, and only building more makes room for another', () => {
+  const { s, l, a, b } = pair(1, 1); s.cash = 5e6; for (const t of l.trades) t.from.pop = 9000; const fill = (years) => run(s, years * YEAR * 20, () => { s.cash = Math.max(s.cash, 1e6); }); fill(12); assert.equal(s.room(l), 3); assert.equal(l.trains.length, 3, 'it grows to what it has room for'); assert.ok(s.left(l) > 1); fill(6); assert.equal(l.trains.length, 3);
+  const m = s.more(l); assert.equal(m.length, 2); assert.equal(m[0].room, 4); for (const q of [a, b]) assert.ok(s.enlarge(q)); assert.equal(s.room(l), 5); fill(6); assert.equal(l.trains.length, 5); assert.ok(!s.buy(l)); assert.equal(s.more(l).length, 0);
+});
+test('a crowded railway from before is thinned once, and paid for it', () => {
+  const { s, l } = pair(1, 1); while (l.trains.length < 7) s.hire(l); run(s, 9000); const d = JSON.parse(JSON.stringify(s.save())); d.v = 5; const q = Sim.load(d); assert.equal(q.lines[0].trains.length, 3); assert.equal(q.fewer.n, 4); assert.ok(q.cash > d.cash && q.cash - d.cash === q.fewer.back); run(q, 6000); assert.ok(q.lines[0].now.inc > 0 || q.lines[0].last.inc > 0);
+  const again = Sim.load(JSON.parse(JSON.stringify(q.save()))); assert.ok(!again.fewer); assert.equal(again.lines[0].trains.length, q.lines[0].trains.length);
 });

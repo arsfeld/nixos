@@ -34,18 +34,19 @@ export const KINDS = {
 
 // v: tiles a second on the level. pull: how little a hill slows it. n: wagons. run: cost a year.
 export const ENGINES = [
-  { id: 'wren', name: 'Wren', from: 1900, v: 1.45, pull: 1, n: 3, price: 12000, run: 3600, cls: 'both' },
-  { id: 'badger', name: 'Badger', from: 1906, v: 1.4, pull: 1.9, n: 5, price: 17000, run: 4800, cls: 'strong' },
-  { id: 'heron', name: 'Heron', from: 1913, v: 2, pull: 1.3, n: 4, price: 21000, run: 5600, cls: 'fast' },
-  { id: 'ox', name: 'Ox', from: 1922, v: 1.75, pull: 2.6, n: 5, price: 26000, run: 6600, cls: 'strong' },
-  { id: 'kestrel', name: 'Kestrel', from: 1929, v: 2.5, pull: 1.6, n: 5, price: 32000, run: 9500, cls: 'fast' },
-  { id: 'arrow', name: 'Silver Arrow', from: 1937, v: 3, pull: 1.7, n: 5, price: 42000, run: 14000, cls: 'fast' },
-  { id: 'bison', name: 'Bison', from: 1947, v: 2.3, pull: 3.2, n: 5, price: 42000, run: 14000, cls: 'strong' },
-  { id: 'meteor', name: 'Meteor', from: 1956, v: 3.5, pull: 2.2, n: 5, price: 52000, run: 20000, cls: 'fast' },
-  { id: 'titan', name: 'Titan', from: 1966, v: 2.9, pull: 4, n: 5, price: 60000, run: 22000, cls: 'strong' },
-  { id: 'comet', name: 'Comet', from: 1976, v: 4.4, pull: 2.8, n: 5, price: 80000, run: 30000, cls: 'fast' },
+  { id: 'wren', name: 'Wren', from: 1900, v: 1.45, pull: 1, n: 3, price: 22000, run: 7200, cls: 'both' },
+  { id: 'badger', name: 'Badger', from: 1906, v: 1.4, pull: 1.9, n: 5, price: 32000, run: 10000, cls: 'strong' },
+  { id: 'heron', name: 'Heron', from: 1913, v: 2, pull: 1.3, n: 4, price: 40000, run: 12500, cls: 'fast' },
+  { id: 'ox', name: 'Ox', from: 1922, v: 1.75, pull: 2.6, n: 5, price: 50000, run: 16000, cls: 'strong' },
+  { id: 'kestrel', name: 'Kestrel', from: 1929, v: 2.5, pull: 1.6, n: 5, price: 62000, run: 23000, cls: 'fast' },
+  { id: 'arrow', name: 'Silver Arrow', from: 1937, v: 3, pull: 1.7, n: 5, price: 82000, run: 34000, cls: 'fast' },
+  { id: 'bison', name: 'Bison', from: 1947, v: 2.3, pull: 3.2, n: 5, price: 82000, run: 34000, cls: 'strong' },
+  { id: 'meteor', name: 'Meteor', from: 1956, v: 3.5, pull: 2.2, n: 5, price: 104000, run: 50000, cls: 'fast' },
+  { id: 'titan', name: 'Titan', from: 1966, v: 2.9, pull: 4, n: 5, price: 120000, run: 56000, cls: 'strong' },
+  { id: 'comet', name: 'Comet', from: 1976, v: 4.4, pull: 2.8, n: 5, price: 160000, run: 78000, cls: 'fast' },
 ];
-export const WAGON = 20; // units in one wagon
+export const WAGON = 40; // units in one wagon
+export const WAS = 2; // trains were this many times smaller, and cheaper, before save version 6
 
 // Every second January the board offers three of these.
 export const PERKS = {

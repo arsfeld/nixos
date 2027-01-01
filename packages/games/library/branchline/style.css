@@ -114,3 +114,4 @@ body.busy #bar,body.busy #tools,body.building #bar{opacity:0;pointer-events:none
 .chip small{display:block;color:var(--dim);font-size:14px;line-height:1.1}.chip:has(small){line-height:1.15}#sheet .act.shut{color:var(--red);margin-top:20px}#sheet .act.shut.red{color:#fffaf0}.sw{box-shadow:none!important}
 .sums{margin-top:8px}.sums div{display:flex;justify-content:space-between;gap:12px;padding:4px 0}.sums span{color:#4d5563}.sums b{font:400 17px "Hammersmith One";white-space:nowrap}.sums .total{border-top:2px solid var(--ink);margin-top:5px;padding-top:7px}.sums .total span{color:var(--ink)}.act small{display:block;font:600 14px Cabin;color:var(--dim);margin-top:1px}#sheet .fine{font-size:15px}.act.alt[disabled]{background:none;box-shadow:inset 0 0 0 1.5px #e3d3ad;color:var(--dim)}
 .stops li:not(.sure) button{background:#fff;box-shadow:var(--up);min-width:38px;height:36px;margin:5px 2px}.stops .sure button{margin:4px 0}
+#sheet .how{margin:12px 0 10px}
