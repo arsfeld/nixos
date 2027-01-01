@@ -52,11 +52,12 @@ export class View {
   show(sim) {
     if (this.world) { this.scene.remove(this.world); this.world.traverse((o) => { if (o.geometry && !o.geometry.keep) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); } this.world = new T.Group(); this.scene.add(this.world);
     this.sim = sim; const L = this.look = LOOK[sim.region.look]; air.uHaze.value.set(L.haze); air.uShade.value.set(L.shade); this.scene.background = col(L.haze); this.hemi.color.set(L.sky); this.hemi.groundColor.set(L.shade).lerp(col('#c9a98a'), .45); this.hemi.intensity = L.snow ? 1.5 : 1.35; this.sun.color.set(L.sun); this.sun.intensity = L.snow ? 1.9 : 2.5;
-    this.hv = new Float32Array(sim.land.h); this.makeGround(); this.makeWater(); this.makeTrees(); this.makeTrains(); this.makeWorks(); this.smoke = this.makeSmoke(); this.track = null; this.ghost = null; this.glowing = null; this.refresh();
+    this.hv = new Float32Array(sim.land.h); this.makeGround(); this.makeWater(); this.makeTrees(); this.makeTrains(); this.makeWorks(); this.smoke = this.makeSmoke(); this.track = null; this.ghost = null; this.glowing = null; this.build = this.hints = null; this.rubbed = null; this.standing = null; this.refresh();
     this.at.x = this.to.x = N / 2; this.at.y = this.to.y = N / 2;
   }
   // Everything that depends on what has been built.
   refresh() { this.level(); this.paint(); this.layTrack(); this.makeTowns(); this.placeTrees(); for (const w of this.works || []) w.m.position.y = this.y(w.p.x, w.p.y); }
+  relaid() { this.level(); this.layTrack(); this.makeTowns(); this.placeTrees(); for (const w of this.works || []) w.m.position.y = this.y(w.p.x, w.p.y); if (this.build) this.building(this.build.tool); }
   grown() { this.paint(); this.makeTowns(); this.placeTrees(); }
 
   // The land as it is now, with cuttings and banks where the rails run.
@@ -77,7 +78,7 @@ export class View {
     const p = this.ground.geometry.attributes.position, nn = this.ground.geometry.attributes.normal; for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const o = j * W + i; p.array[o * 3 + 1] = hv[o] * LEVEL; const a = hv[j * W + max(0, i - 1)], b = hv[j * W + min(W - 1, i + 1)], c = hv[max(0, j - 1) * W + i], d = hv[min(W - 1, j + 1) * W + i], x = (a - b) * LEVEL, z = (c - d) * LEVEL, y = 2 / FINE, l = sqrt(x * x + y * y + z * z); nn.array[o * 3] = x / l; nn.array[o * 3 + 1] = y / l; nn.array[o * 3 + 2] = z / l; }
     p.needsUpdate = nn.needsUpdate = true;
   }
-  next(n, d) { const a = this.sim.rail.tile(n.x + DX[d], n.y + DY[d]); return a?.find((q) => abs(q.z - n.z) < 2 && q.out[opp(d)]); }
+  next(n, d) { return this.sim.rail.next(n, d); }
   levels(x, y) { const a = clamp((x + PAD) * FINE, 0, W - 1.001), b = clamp((y + PAD) * FINE, 0, W - 1.001), i = floor(a), j = floor(b), f = a - i, g = b - j, h = this.hv, o = j * W + i; return (h[o] * (1 - f) + h[o + 1] * f) * (1 - g) + (h[o + W] * (1 - f) + h[o + W + 1] * f) * g; }
   y(x, y) { return this.levels(x, y) * LEVEL; }
 
@@ -168,10 +169,17 @@ export class View {
 
   // ---- rails
   layTrack() {
-    if (this.track) { this.world.remove(this.track); this.track.traverse((o) => o.geometry?.dispose()); } const G = this.track = new T.Group(); this.world.add(G); const { rail, lines, stations } = this.sim, bed = new Strip(), iron = new Geo(), work = new Geo(), ways = new Map();
-    for (const l of lines) { const w = l.ways[0]; for (let i = 0; i < w.n; i++) { const a = opp(w.in[i]), b = w.out[i], k = w.k[i], q = min(a, b) * 8 + max(a, b); (ways.get(k) || ways.set(k, new Set()).get(k)).add(q); } }
-    for (const s of stations) for (let i = -2; i <= 2; i++) { const d = s.o ? 2 : 0, k = key(s.x + DX[d] * i, s.y + DY[d] * i, s.z); (ways.get(k) || ways.set(k, new Set()).get(k)).add(d * 8 + d + 4); }
-    for (const [k, set] of ways) { const n = rail.nodes.get(k); if (!n) continue; let lift = 0; for (const q of set) { const a = q >> 3, b = q & 7, c = this.curve(n, a, b); if (n.kind !== 't') { this.strip(bed, iron, c, n.kind, lift); lift += .0015; } if (n.kind === 'b' && !n.st) this.bridge(work, n, c, a, b); } if (n.kind !== 't' && !n.st) for (let d = 0; d < 8; d++) if (n.out[d]) { const q = this.next(n, d); if (q?.kind === 't') this.portal(work, n, d, (n.z + q.z) / 2); } }
+    if (this.track) { this.world.remove(this.track); this.track.traverse((o) => o.geometry?.dispose()); } const G = this.track = new T.Group(); this.world.add(G); const { rail, stations } = this.sim, bed = new Strip(), iron = new Geo(), work = new Geo(), ways = new Map();
+    for (const n of rail.nodes.values()) {
+      const arms = [], set = new Set(); for (let d = 0; d < 8; d++) if (n.out[d]) arms.push(d); const lone = new Set(arms); for (const a of arms) for (const b of arms) { if (a >= b) continue; const t = (b - a + 8) & 7; if (t > 2 && t < 6) { set.add(a * 8 + b); lone.delete(a); lone.delete(b); } } if (n.st) { const d = n.st.o ? 2 : 0; set.add(d * 8 + d + 4); lone.delete(d); lone.delete(d + 4); }
+      if (set.size || lone.size) ways.set(n, [set, lone]);
+    }
+    for (const [n, [set, lone]] of ways) {
+      let lift = 0; const one = (c, a, b) => { if (n.kind !== 't') { this.strip(bed, iron, c, n.kind, lift); lift += .0015; } if (n.kind === 'b' && !n.st) this.bridge(work, n, c, a, b); };
+      for (const q of set) one(this.curve(n, q >> 3, q & 7), q >> 3, q & 7); for (const a of lone) { const c = this.curve(n, a, opp(a)).slice(0, 6); one(c, a, opp(a)); if (n.kind !== 't') this.buffer(work, c[5], c[4]); }
+      if (n.st && n.end && !n.out[n.face] && n.n < 2) { const c = this.curve(n, opp(n.face), n.face); this.buffer(work, c[7], c[6]); }
+      if (n.kind !== 't' && !n.st) for (let d = 0; d < 8; d++) if (n.out[d]) { const q = this.next(n, d); if (q?.kind === 't') this.portal(work, n, d, (n.z + q.z) / 2); }
+    }
     for (const s of stations) this.throats(bed, iron, s);
     const add = (g, m, cast = true) => { const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false; G.add(o); }; this.bedMat ||= mat({ key: 'bed', side: T.DoubleSide, vpars: 'attribute vec3 uvk; varying vec3 vU;', vmain: 'vU = uvk;', pars: 'varying vec3 vU;', body: 'float a = vU.z > .5 ? abs(vU.x) : abs(abs(vU.x) - .17); float s = (1. - smoothstep(.082, .088, a)) * step(fract(vU.y / .088), .5); float g = h21(floor(vW.xz * 38.)) * .16 + .9; diffuseColor.rgb = mix(diffuseColor.rgb * g, vec3(.17, .12, .1), s);' });
     if (bed.p.length) { add(bed.build(), this.bedMat, false); add(iron.build(), this.solid, false); if (work.p.length) add(work.build(), this.solid); }
@@ -183,6 +191,8 @@ export class View {
     for (let i = 0; i <= k; i++) { const t = i / k, u = 1 - t, x = u * u * x0 + 2 * u * t * n.x + t * t * x2, y = u * u * y0 + 2 * u * t * n.y + t * t * y2, z = u * u * z0 + 2 * u * t * n.z + t * t * z2, dx = u * (n.x - x0) + t * (x2 - n.x), dy = u * (n.y - y0) + t * (y2 - n.y), l = hypot(dx, dy); v += hypot(x - px, y - py); px = x; py = y; out.push({ x, y: z * LEVEL, z: y, nx: dy / l, nz: -dx / l, v }); }
     return out;
   }
+  // The stop where track ends for now.
+  buffer(g, e, b) { const ux = e.x - b.x, uz = e.z - b.z, l = hypot(ux, uz) || 1; g.at(e.x, e.y + .03, e.z, atan2(-uz / l, ux / l)); for (const o of [MAIN, -MAIN]) { g.box(0, 0, o, .07, .12, .17, '#5a4a42').box(-.045, .065, o, .03, .05, .2, '#c8402f'); } g.up(); }
   strip(bed, iron, c, kind, lift) {
     const deck = kind === 'b', w = deck ? .4 : .34; bed.run(c, deck ? [[-w, .035], [w, .035]] : [[-.47, -.05], [-w, .032], [w, .032], [.47, -.05]], deck ? '#a59a88' : '#b5a78e', lift, 0);
     for (const o of [MAIN, -MAIN]) this.rails(iron, c, o);
@@ -231,7 +241,7 @@ export class View {
     for (const m of this.cars.values()) m.n = 0; const { a, b } = this.o, rail = this.sim.rail, kindOf = (w, i) => rail.nodes.get(w.k[i])?.kind; this.heads = [];
     const car = (t, w, s, gap, model, color, flip, big = 1) => { this.spot(t, w, s + gap, a); this.spot(t, w, s - gap, b); const x = (a.X + b.X) / 2, y = (a.Y + b.Y) / 2, z = (a.Z + b.Z) / 2, dx = a.X - b.X, dz = a.Z - b.Z, dy = a.Y - b.Y, l = hypot(dx, dz); E3.set(0, atan2(-dz, dx) + (flip ? PI : 0), atan2(dy, l) * (flip ? -1 : 1)); Q.setFromEuler(E3); M.compose(P3.set(x, y, z), Q, S3.setScalar(big)); S3.setScalar(1); if (model.n < model.instanceMatrix.count) { model.setMatrixAt(model.n, M); model.setColorAt(model.n, CC.set(color)); model.n++; } return a.i; };
     for (const l of this.sim.lines) for (const t of l.trains) {
-      if (t.state === 'due') continue; const w = l.ways[t.dir], hue = HUES[l.color]; let s = t.s; t.vi = t.i || 0; const e = t.e, swap = t.state === 'stop' && !t.paid && t.timer < .45, grow = t.state === 'stop' && t.timer < .8 && t.timer >= .45 ? .4 + (t.timer - .45) / .35 * .6 : 1, rake = t.wag.length * CAR;
+      if (t.state === 'due') continue; const w = t.w, hue = HUES[l.color]; let s = t.s; t.vi = t.i || 0; const e = t.e, swap = t.state === 'stop' && !t.paid && t.timer < .45, grow = t.state === 'stop' && t.timer < .8 && t.timer >= .45 ? .4 + (t.timer - .45) / .35 * .6 : 1, rake = t.wag.length * CAR;
       const at = swap ? s - LOCO - rake - LOCO / 2 : s - LOCO / 2; car(t, w, at, .2, this.put('e-' + e.id, ENGINE[e.id]), hue, swap, swap ? max(.4, 1 - t.timer) : grow);
       if (!swap) { const X = P3.x, Z = P3.z, Y = P3.y; t.px = X; t.py = Y; t.pz = Z; this.heads.push(t); const k = SMOKE[e.id]; t.puff = (t.puff || 0) - dt * (t.state === 'run' ? .5 + min(1.3, t.v * .55) + (t.up > .02 ? 1 : 0) : .25); if (t.puff < 0 && kindOf(w, t.i || 0) !== 't' && this.near) { t.puff = .17; const dx = (a.X - b.X), dz = (a.Z - b.Z), q = hypot(dx, dz); this.puff(X + dx / q * k[0], Y + k[1], Z + dz / q * k[0], .05 * k[2], t.e.id.match(/wren|badger|heron|ox|kestrel|arrow/) ? '#fbf3e2' : '#8b8d98', dx / q * t.v * .25, dz / q * t.v * .25); } }
       s -= LOCO; const full = this.sim.cap(); for (const q of t.wag) { const m = q.c === 'people' && e.from > 1945 ? 'express' : q.c; car(t, w, s - CAR / 2, .13, this.put('w-' + m, WAGONS[m]), hue, false); const f = q.n / full; if (f > .04 && LOADS[q.c]) { const o = this.put('l-' + q.c, () => LOADS[q.c]().build()); if (o.n < o.instanceMatrix.count) { M.multiply(new T.Matrix4().makeTranslation(0, LOADY - (1 - f) * (q.c === 'coal' || q.c === 'ore' || q.c === 'grain' ? .05 : 0), 0)); if (q.c === 'logs' || q.c === 'lumber' || q.c === 'steel') M.scale(S3.set(1, max(.45, f), 1)); S3.setScalar(1); o.setMatrixAt(o.n++, M); } } s -= CAR; }
@@ -244,15 +254,36 @@ export class View {
   drawSmoke(dt) { const { m, a } = this.smoke; let n = 0; this.smoke.a = a.filter((p) => (p.t += dt) < p.life); for (const p of this.smoke.a) { const k = p.t / p.life; p.vx += (.11 - p.vx) * dt * 1.4; p.vz += (-.05 - p.vz) * dt * 1.4; p.x += p.vx * dt; p.z += p.vz * dt; p.y += dt * (.34 - k * .2); const s = p.s * (.7 + k * 2.6) * (k > .55 ? 1 - (k - .55) / .45 : 1); E3.set(p.r, p.r * 2 + k, 0); M.compose(P3.set(p.x, p.y, p.z), Q.setFromEuler(E3), S3.setScalar(max(.001, s))); m.setMatrixAt(n, M); m.setColorAt(n++, CC.set(p.c)); } S3.setScalar(1); m.count = n; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
 
   // ---- what is being planned, and the line that is picked out
-  ribbon(way, color, { plan = false } = {}) {
-    const p = [], c = [], u = [], o = {}, land = this.sim.land, k0 = col(color), deep = col('#7fd0ff'), high = col('#ffd35c'); let n = 0; const at = [];
-    for (let s = 0; s <= way.L; s += .12) { way.pos(s, n, o); n = o.i; const [x, y, z] = way.p[n], kind = plan ? kindAt(z, land.g[y * N + x]) : 'g'; at.push([o.x, o.z * LEVEL + .13, o.y, o.dy, -o.dx, s, kind === 't' ? deep : kind === 'b' ? high : k0]); }
-    for (let i = 1; i < at.length; i++) { const A = at[i - 1], B = at[i], w = plan ? .2 : .3, q = (e, s) => { p.push(e[0] + e[3] * w * s, e[1], e[2] + e[4] * w * s); c.push(e[6].r, e[6].g, e[6].b); u.push(s, e[5]); }; q(A, 1); q(A, -1); q(B, 1); q(B, 1); q(A, -1); q(B, -1); }
+  ribbon(list, color, { plan = false, wide = plan ? .2 : .3, tint = plan } = {}) {
+    const p = [], c = [], u = [], o = {}, land = this.sim.land, k0 = col(color), deep = col('#7fd0ff'), high = col('#ffd35c'); let n = 0;
+    for (const way of Array.isArray(list) ? list : [list]) { const at = []; n = 0; for (let s = 0; s <= way.L; s += .12) { way.pos(s, n, o); n = o.i; const [x, y, z] = way.p[n], kind = tint ? kindAt(z, land.g[y * N + x]) : 'g'; at.push([o.x, o.z * LEVEL + .13, o.y, o.dy, -o.dx, s, kind === 't' ? deep : kind === 'b' ? high : k0]); }
+    for (let i = 1; i < at.length; i++) { const A = at[i - 1], B = at[i], w = wide, q = (e, s) => { p.push(e[0] + e[3] * w * s, e[1], e[2] + e[4] * w * s); c.push(e[6].r, e[6].g, e[6].b); u.push(s, e[5]); }; q(A, 1); q(A, -1); q(B, 1); q(B, 1); q(A, -1); q(B, -1); } }
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('color', new T.Float32BufferAttribute(c, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(u, 2));
     this.ribMat ||= new T.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, side: T.DoubleSide, uniforms: { uTime: air.uTime, uPlan: { value: 1 } }, vertexShader: 'attribute vec3 color; varying vec3 vC; varying vec2 vU; void main(){ vC = color; vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'uniform float uTime, uPlan; varying vec3 vC; varying vec2 vU; void main(){ float a = smoothstep(1., .8, abs(vU.x)); float ch = smoothstep(.42, .5, abs(fract(vU.y * .9 - uTime * .9 + abs(vU.x) * .25) - .5)); vec3 c = mix(vC, vec3(.1, .14, .24), ch * .55 * uPlan); gl_FragColor = vec4(c, a * mix(.62, .94, uPlan)); \n#include <colorspace_fragment>\n}' });
     const m = this.ribMat.clone(); m.uniforms.uTime = air.uTime; m.uniforms.uPlan = { value: plan ? 1 : 0 }; const mesh = new T.Mesh(g, m); mesh.renderOrder = 9; mesh.frustumCulled = false; return mesh;
   }
-  planned(plan) { if (this.ghost) { this.world.remove(this.ghost); this.ghost.geometry.dispose(); this.ghost = null; } if (plan?.ok) { this.ghost = this.ribbon(plan.way, '#fffaf0', { plan: true }); this.world.add(this.ghost); } }
+  away(k) { const m = this[k]; if (m) { this.world.remove(m); m.traverse((o) => { if (o.geometry && !o.geometry.keep) o.geometry.dispose(); }); this[k] = null; } }
+  planned(plan, poor) { this.away('ghost'); if (plan?.ok && plan.way) { this.ghost = this.ribbon(plan.way, poor ? '#ff8a6b' : '#fffaf0', { plan: true, tint: !poor }); this.world.add(this.ghost); } }
+  // ---- tools in hand: where track may be joined, where stations may stand, what is about to go
+  flat(shape, color, alpha) { const m = new T.Mesh(shape, new T.MeshBasicMaterial({ color, transparent: true, opacity: alpha, depthTest: false, depthWrite: false, side: T.DoubleSide })); m.renderOrder = 8; m.frustumCulled = false; return m; }
+  ring(x, y, r, w, lift = .08) { const p = [], n = 72; for (let i = 0; i < n; i++) { if (i % 2) continue; const q = (k, R) => { const a = k / n * 2 * PI, X = x + cos(a) * R, Z = y + sin(a) * R; return [X, max(0, this.y(X, Z)) + lift, Z]; }, A = q(i, r - w), B = q(i, r + w), C = q(i + 1, r + w), D = q(i + 1, r - w); p.push(...A, ...B, ...C, ...A, ...C, ...D); } return p; }
+  building(tool) {
+    this.away('hints'); this.build = tool ? { tool } : null; if (!tool) return; const G = this.hints = new T.Group(), { rail, stations, places } = this.sim; this.world.add(G); const geo = (p) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); return g; };
+    if (tool === 'station') { const p = []; for (const q of places) p.push(...this.ring(q.x, q.y, q.kind === 'town' ? q.r + 4 : 5.5, .07)); G.add(this.flat(geo(p), '#fffaf0', .8)); return; }
+    const under = [], done = new Set(), dug = (n, q) => q && (n.kind === 't' || q.kind === 't'), id = (n, q) => [[n.x, n.y, n.z].join(), [q.x, q.y, q.z].join()].sort().join('/');
+    const walk = (n, d) => { const w = []; for (;;) { const q = rail.next(n, d); if (!dug(n, q) || done.has(id(n, q))) return w; done.add(id(n, q)); w.push([q.x, q.y, q.z]); n = q; const e = [0, 1, -1].map((k) => (d + k + 8) % 8).find((k) => { const r = rail.next(q, k); return dug(q, r) && !done.has(id(q, r)); }); if (e === undefined) return w; d = e; } };
+    for (const n of rail.nodes.values()) for (let d = 0; d < 8; d++) { const on = walk(n, d); if (!on.length) continue; const back = []; for (const k of [4, 3, 5]) if (!back.length) back.push(...walk(n, (d + k) % 8)); under.push(new Way([...back.reverse(), [n.x, n.y, n.z], ...on])); } if (under.length) G.add(this.ribbon(under, '#7fd0ff', { wide: .16 }));
+    if (tool !== 'track') return; const ends = []; for (const s of stations) for (const e of [-1, 1]) { const d = s.o ? 2 : 0; ends.push([s.x + DX[d] * e * 2.75, s.y + DY[d] * e * 2.75, s.z]); } for (const n of rail.nodes.values()) if (n.n === 1 && !n.st) { let d = 0; while (!n.out[d]) d++; ends.push([n.x - DX[d] * .3, n.y - DY[d] * .3, n.z]); }
+    const disc = this.model('disc', () => { const g = new T.CircleGeometry(1, 20); g.rotateX(-PI / 2); return g; }), put = (r, c, o, lift) => { const m = new T.InstancedMesh(disc, new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthTest: false, depthWrite: false }), max(1, ends.length)); m.size2 = () => { const k = r * clamp(this.at.d / 26, .45, 1.5); ends.forEach(([x, y, z], i) => { M.compose(P3.set(x, max(z * LEVEL, 0) + .1 + lift, y), Q.identity(), S3.setScalar(k)); m.setMatrixAt(i, M); }); S3.setScalar(1); m.instanceMatrix.needsUpdate = true; }; m.size2(); m.count = ends.length; m.renderOrder = 10; m.frustumCulled = false; G.add(m); return m; }; put(.34, '#fffaf0', 1, 0); put(.22, '#c8402f', 1, .004);
+  }
+  // A station held over the ground before it is built: green where it may stand, red where not.
+  station(q, size = 0) {
+    this.away('standing'); if (!q) return; const G = this.standing = new T.Group(), look = this.sim.region.look, y = q.z * LEVEL + .03; this.world.add(G); this.heldMat ||= [mat({ key: 'held', transparent: true, emissive: '#1c1a12' }), mat({ key: 'held', transparent: true, emissive: '#8a2013' })];
+    const m = new T.Mesh(this.model(`station${size}${look}`, () => stationModel(size, look)), this.heldMat[q.ok ? 0 : 1]); m.position.set(q.x, y, q.y); const p = q.p || { x: q.x, y: q.y }; if (q.o) m.rotation.y = p.x < q.x ? PI / 2 : -PI / 2; else if (p.y > q.y) m.rotation.y = PI; m.castShadow = true; G.add(m);
+    const f = new T.PlaneGeometry(5.3, 3.3); f.rotateX(-PI / 2); if (q.o) f.rotateY(PI / 2); const base = this.flat(f, q.ok ? '#fffaf0' : '#ff7a5c', .62); base.position.set(q.x, y + .02, q.y); base.renderOrder = -1; G.add(base);
+    const s = new T.Shape([new T.Vector2(0, -.55), new T.Vector2(.62, 0), new T.Vector2(0, .55)]); for (const e of [0, 1]) { const a = new T.ShapeGeometry(s); a.rotateX(-PI / 2); a.translate(2.7, 0, 0); a.rotateY((q.o ? PI / 2 : 0) + e * PI); const t = this.flat(a, '#fffaf0', .95); t.position.set(q.x, y + .05, q.y); G.add(t); }
+  }
+  rub(list) { this.away('rubbed'); if (!list?.length) return; const w = []; for (const n of list) { let any = false; for (let d = 0; d < 8; d++) { const q = this.sim.rail.next(n, d); if (q && !(n.st && q.st === n.st)) { w.push(new Way([[n.x, n.y, n.z], [q.x, q.y, q.z]])); any = true; } } void any; } if (w.length) { this.rubbed = this.ribbon(w, '#ff5a3c', { wide: .42 }); this.world.add(this.rubbed); } }
   pick(line) { if (this.glowing) { this.world.remove(this.glowing); this.glowing.geometry.dispose(); this.glowing = null; } if (line) { this.glowing = this.ribbon(line.ways[0], HUES[line.color]); this.world.add(this.glowing); } }
 
   // A picture of an engine by itself, for the card that announces it.
@@ -289,7 +320,7 @@ export class View {
     const o = this.cam.position, on = (x, y) => { const d = new T.Vector3(x / this.w * 2 - 1, 1 - y / this.h * 2, .5).unproject(this.cam).sub(o); const t = (o.y - this.at.h) / -min(-.0001, d.y); return [d.x * min(t, 400), d.z * min(t, 400)]; }, a = on(px, py), b = on(qx, qy), x = a[0] - b[0], y = a[1] - b[1], l = hypot(x, y), m = this.at.d * .5, k = l > m ? m / l : 1; this.to.x += x * k; this.to.y += y * k; this.at.x += x * k; this.at.y += y * k;
   }
   draw(dt, time, speed = 1) {
-    air.uTime.value = time; const y = (this.sim.t / YEAR) % 1, L = this.look; air.uCold.value = L.snow || L.strata ? 0 : clamp(1 - abs(y < .5 ? y : y - 1) * 9, 0, 1) * .9; this.aim(dt);
+    air.uTime.value = time; const y = (this.sim.t / YEAR) % 1, L = this.look; air.uCold.value = L.snow || L.strata ? 0 : clamp(1 - abs(y < .5 ? y : y - 1) * 9, 0, 1) * .9; this.aim(dt); if (this.hints && abs(this.at.d - (this.hintD || 0)) > .4) { this.hintD = this.at.d; for (const m of this.hints.children) m.size2?.(); }
     for (const w of this.works) for (const [m, k, v] of w.spin) { if (k === 'nod') m.rotation.z = sin(time * 1.9 * v) * .28; else m.rotation.z = time * v; }
     this.chim = (this.chim || 0) - dt; if (this.chim < 0) { this.chim = .24; if (this.near) for (const w of this.works) for (const [x, h, z] of w.w.smoke) if (w.p.station && hypot(w.p.x - this.at.x, w.p.y - this.at.y) < this.at.d && Math.random() < .6) this.puff(w.p.x + x, w.m.position.y + h, w.p.y + z, .085, '#e9e2d6', 0, 0, 3.2); }
     this.drawTrains(dt * min(3, speed)); this.drawSmoke(dt * (speed ? min(2, speed) : 0)); this.r.render(this.scene, this.cam);

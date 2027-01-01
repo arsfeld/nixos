@@ -1,6 +1,7 @@
 // The railway as a business. No page needed: the bot and the tests play it from Node. The player
-// opens lines between places; the lines see to their own trains.
-import { N, CARGO, KINDS, ENGINES, PERKS, WAGON, REGIONS, openRegion } from './data.js';
+// lays the track, builds the stations and says which of them trains run between; the lines see to
+// their own trains.
+import { N, CARGO, ENGINES, PERKS, WAGON, REGIONS, openRegion } from './data.js';
 import { Land, LEVEL, clamp, hash } from './land.js';
 import { Rail, Way, DX, DY, LEN, key, opp, kindAt, pack, unpack } from './rail.js';
 
@@ -10,7 +11,6 @@ const { floor, min, max, sqrt, round, hypot } = Math, MAIN = .17;
 // Whether two ways through a tile get in each other's way. Each arm of a tile has a lane in and a
 // lane out; two ways cross if their ends alternate around the tile's edge.
 const CROSS = new Uint8Array(4096); for (let i = 0; i < 4096; i++) { const a = i >> 9, b = (i >> 6) & 7, c = (i >> 3) & 7, d = i & 7, turn = (q) => (q - (opp(a) * 4 + 1) + 64) % 32, out = turn(b * 4 - 1); CROSS[i] = a === c || b === d || (turn(opp(c) * 4 + 1) < out) !== (turn(d * 4 - 1) < out) ? 1 : 0; }
-const sum = (o) => { let t = 0; for (const k in o) t += o[k]; return t; };
 
 export class Sim {
   constructor(region, { seed = 1, land } = {}) {
@@ -18,7 +18,7 @@ export class Sim {
     this.t = 0; this.cash = region.cash; this.loan = 100000; this.most = 300000; this.perks = {}; this.offer = null; this.nextOffer = 1;
     this.events = []; this.lines = []; this.stations = []; this.occ = new Map(); this.ids = 1; this.month = 0; this.auto = true;
     this.books = []; this.now = this.page(); this.past = []; this.carried = {}; this.stars = [0, 0, 0]; this.missed = [0, 0, 0]; this.contract = null; this.nextContract = 9; this.red = 0; this.over = false; this.best = region.year; this.track = 0;
-    this.places = this.land.places.map((p) => ({ ...p, level: 1, stock: 0, in: 0, moved: 0, made: 0, share: 0, got: {}, homes: [], station: null }));
+    this.places = this.land.places.map((p) => ({ ...p, level: 1, stock: 0, in: 0, moved: 0, made: 0, share: 0, got: {}, homes: [], station: null, stations: [] })); this.log = [];
     for (const p of this.places) { if (p.kind === 'town') { p.plan = this.plan4(p); this.build4(p); } else for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) this.rail.block[(p.y + y) * N + p.x + x] = 1; }
     this.seen = {}; for (const e of ENGINES) if (e.from <= region.year) this.seen[e.id] = 1;
   }
@@ -51,6 +51,7 @@ export class Sim {
   // ---- planning
   costs() { return { bridge: .5 ** this.has('bridge'), tunnel: .5 ** this.has('tunnel'), track: .7 ** this.has('track') }; }
   // Good spots for a station beside a place, the best one on each side and way round.
+  // Only the bot asks; a player puts a station where they like.
   sites(p, to) {
     if (p.station) return [p.station.site]; const { g } = this.land, { block, at } = this.rail, best = new Map(), R = p.kind === 'town' ? min(8, p.r + 3) : 5, town = p.kind === 'town';
     for (let y = floor(-R); y <= R; y++) for (let x = floor(-R); x <= R; x++) for (let o = 0; o < 2; o++) {
@@ -90,7 +91,7 @@ export class Sim {
   trainPrice(e) { return round((e.price + e.n * 1200) * (this.has('works') ? .67 : 1) / 100) * 100; }
   cap() { return floor(WAGON * (1 + .25 * this.has('wagons'))); }
   worth(c, speed) { const k = CARGO[c]; return k.rate * (k.quick ? 1 + (clamp(.5 + .32 * speed, .5, 1.8) - 1) * k.quick : 1) * (c === 'people' ? 1 + .2 * this.has('fares') : 1 + .12 * this.has('freight')); }
-  pay(c, n, from, to, time) { const d = hypot(from.station.x - to.station.x, from.station.y - to.station.y); return round(n * d * this.worth(c, d / max(1, time))); }
+  pay(c, n, from, to, time) { const d = hypot(from.x - to.x, from.y - to.y); return round(n * d * this.worth(c, d / max(1, time))); }
   trip(way, e, full = .8) { let t = e.v / .5; for (let i = 3; i < way.n - 3; i++) t += way.len[i] / this.top(e, way, i, full); return t; }
   top(e, way, i, full) { const up = i ? max(0, (way.p[i][2] - way.p[i - 1][2]) * LEVEL / way.len[i]) : 0, soft = this.has('pace') ? .5 : 1; return e.v * (way.turn(i) ? 1 - .22 * soft : 1) / (1 + up * 5.5 * (.35 + .65 * full) / e.pull * soft); }
   estimate(way, trades, e, trains = 1) {
@@ -99,44 +100,127 @@ export class Sim {
     const run = trains * e.run * (this.has('firing') ? .75 : 1) + way.n * 110; return { year: round((inc - run) / 100) * 100, go, need: max(1, Math.ceil(need)) };
   }
 
-  // ---- building
-  build(plan) {
-    if (!plan.ok || this.cash < plan.cost) return null; const { a, b } = plan; for (const [p, s] of [[a, plan.sa], [b, plan.sb]]) if (!p.station) this.setStation(p, s);
-    const line = { id: this.ids++, a, b, trades: plan.trades, fast: plan.fast, color: this.hue(), auto: true, trains: [], now: this.page(), last: null, first: this.t, next: 0, load: .5, held: 0 };
-    this.lay(line, plan.nodes); this.lines.push(line); this.cash -= plan.cost; this.now.built += plan.cost; line.cost = plan.cost; this.hire(line, plan.engine);
-    for (const p of this.places) if (p.kind === 'town') this.build4(p); this.say('built', { line, plan }); this.checkLinks(); return line;
+  // ---- building by hand
+  // What a finger at x, y takes hold of: a station, rails, or open ground.
+  grip(x, y, r = 1.3) {
+    let b = null, f = 1e9; for (const s of this.stations) { const u = Math.abs(s.o ? y - s.y : x - s.x), v = Math.abs(s.o ? x - s.x : y - s.y), d = hypot(max(0, u - 2.5), max(0, v - 1.2)); if (d < r * 1.15 && d < f) { f = d; b = { st: s, x: s.x, y: s.y }; } } if (b && f < .6) return b;
+    for (const n of this.rail.nodes.values()) { if (n.st || (n.kind === 't' && n.n !== 1)) continue; const d = hypot(n.x - x, n.y - y) - (n.n === 1 ? .7 : 0); if (d < r && d < f - .2) { f = d; b = { n, x: n.x, y: n.y }; } } return b;
+  }
+  // Ways to set out from a grip, or to come in to one.
+  from(g, x, y) {
+    if (g?.st) return this.ends(g.st.site, false); const out = []; if (g) { for (let a = 0; a < 8; a++) if (g.n.out[a]) out.push({ x: g.x, y: g.y, z: g.n.z, d: opp(a), c: 0 }); return out; }
+    const at = this.open([x, y]); if (!at) return out; const z = clamp(round(this.land.g[at[1] * N + at[0]]), 1, 14); for (let d = 0; d < 8; d++) out.push({ x: at[0], y: at[1], z, d, c: 0 }); return out;
+  }
+  into(g, x, y, level) {
+    if (g?.st) return this.ends(g.st.site, true); const out = []; if (g) { for (let a = 0; a < 8; a++) if (g.n.out[a]) for (let t = -1; t <= 1; t++) out.push({ x: g.x, y: g.y, z: g.n.z, d: (a + t + 8) & 7, c: t ? .1 : 0 }); return out; }
+    const X = clamp(round(x), 2, N - 3), Y = clamp(round(y), 2, N - 3), h = this.land.g[Y * N + X]; for (let z = h < .15 ? 2 : 1; z < 15; z++) for (let d = 0; d < 8; d++) out.push({ x: X, y: Y, z, d, c: level ? 0 : min(4, Math.abs(z - max(h, 1)) * .4) }); return out;
+  }
+  open([x, y]) { let b = null, f = 1.9; const X = round(x), Y = round(y); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const a = X + i, c = Y + j, o = c * N + a, d = hypot(a - x, c - y); if (a < 2 || c < 2 || a > N - 3 || c > N - 3 || d >= f || this.rail.block[o] || this.rail.at.has(o) || this.land.g[o] < .3) continue; f = d; b = [a, c]; } return b; }
+  // Track along a line drawn with a finger: [[x, y]…]. It keeps close to the line, eases its bends
+  // and climbs, and joins whatever the line begins and ends at.
+  draft(stroke, { level = false, r = 1.3 } = {}) {
+    const a = stroke[0], b = stroke[stroke.length - 1], ga = this.grip(...a, r), gb = this.grip(...b, r), perk = this.costs(); if (ga && gb && (ga.st ? ga.st === gb.st : ga.n === gb.n)) return { ok: false, why: 'short', ga };
+    const S = this.from(ga, ...a), G = this.into(gb, ...b, level); if (!S.length) return { ok: false, why: this.land.g[round(a[1]) * N + round(a[0])] < .3 ? 'water' : 'start', ga }; const line = [ga ? [ga.x, ga.y] : a, ...stroke.slice(1, -1), gb ? [gb.x, gb.y] : b];
+    for (const wide of [2.6, 5.5]) { const f = this.rail.find(S, G, { ...perk, level, lane: this.rail.lane(line, wide), reach: 90000 }); if (!f) continue; const bill = this.rail.price(f.nodes, perk); return { ok: bill.fresh > 0, why: 'laid', nodes: f.nodes, bill, cost: round(bill.cost * 10) * 100, ga, gb, way: f.nodes.length > 1 ? new Way(f.nodes) : null }; }
+    const h = this.rail.block[round(b[1]) * N + round(b[0])]; return { ok: false, why: h === 1 ? 'houses' : 'way', ga };
+  }
+  lay(nodes, cost = 0) { const done = []; let was = null; for (const q of nodes) { const n = this.rail.add(...q); if (was && this.rail.link(was, n)) done.push([[was.x, was.y, was.z], [n.x, n.y, n.z]]); was = n; } this.cash -= cost; this.now.built += cost; if (cost) this.log.push({ k: 'lay', done, cost }); this.changed(); return done; }
+  // Whether a station could stand here, lying east to west (o 0) or north to south (o 1).
+  stand4(x, y, o) {
+    const { g } = this.land, { block, at, nodes } = this.rail, d = o ? 2 : 0; let s = 0, low = 99, high = -9, on = 0, z = 0, why = null; const no = (w) => { why ||= w; };
+    for (let u = -2; u <= 2; u++) for (let v = -1; v <= 1; v++) {
+      const X = x + (o ? v : u), Y = y + (o ? u : v), c = Y * N + X; if (X < 4 || Y < 4 || X > N - 5 || Y > N - 5) { no('edge'); continue; } s += g[c]; low = min(low, g[c]); high = max(high, g[c]); const rails = at.get(c);
+      if (block[c]) no(block[c] === 2 ? 'station' : 'houses'); else if (g[c] < .3) no('water');
+      if (rails) { const n = rails[0]; if (n.st) no('station'); else if (v || rails.length > 1 || n.kind !== 'g' || (on && n.z !== z)) no('track'); else { for (let a = 0; a < 8; a++) if (n.out[a]) { const t = (a - d + 8) & 7, end = u === 2 ? 0 : u === -2 ? 4 : -1; if (t === 0 || t === 4) { const q = this.rail.next(n, a); if (q.z !== n.z && !((end === 0 && t === 0) || (end === 4 && t === 4))) no('slope'); } else if (!(end === 0 && (t === 1 || t === 7)) && !(end === 4 && (t === 3 || t === 5))) no('track'); } on++; z = n.z; } }
+    }
+    if (!on) z = max(1, round(s / 15)); const rough = max(high - z, z - low); if (rough > 2.7) no('slope'); let p = null, f = 1e9; for (const q of this.places) { const e = hypot(q.x - x, q.y - y), r = q.kind === 'town' ? q.r + 4 : 5.5; if (e < r && e - r < f) { f = e - r; p = q; } } if (!p) no('far');
+    void nodes; return { ok: !why, why, x, y, o, z, p, rough, on };
+  }
+  // The best spot close to a finger. Given no way round, it lines up with track that is there.
+  spot(x, y, o = null, reach = 2.3) {
+    let b = null, f = 1e9; const X = round(x), Y = round(y), R = Math.ceil(reach); for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) for (const k of o === null ? [0, 1] : [o]) { const e = hypot(X + i - x, Y + j - y); if (e > reach) continue; const q = this.stand4(X + i, Y + j, k), c = e + (q.ok ? 0 : 50 + (q.why === 'far' ? 5 : 0)) + q.rough * .3 - min(2, q.on) * .5; if (c < f) { f = c; b = q; } } return b?.ok ? b : this.stand4(X, Y, o ?? b?.o ?? 0);
+  }
+  stationPrice(size) { return STATION + (size ? PLATFORMS : 0); }
+  place(q, size = 0) { const c = this.stationPrice(size); if (!q.ok || this.cash < c) return null; this.cash -= c; this.now.built += c; const st = this.setStation(q.p, { ...q, size }); this.log.push({ k: 'station', st, cost: c }); this.changed(); this.say('placed', { st }); return st; }
+  // Take up the rails through these tiles. Station tracks stay with their station.
+  lift(list) {
+    const done = [], on = new Set(list); for (const n of on) for (let d = 0; d < 8; d++) { const q = this.rail.next(n, d); if (!q || (n.st && q.st === n.st)) continue; done.push([[n.x, n.y, n.z], [q.x, q.y, q.z]]); this.rail.cut(n, q); for (const m of [n, q]) if (!m.n && !m.st) this.rail.drop(m); }
+    if (!done.length) return 0; const back = done.length * 300; this.cash += back; this.log.push({ k: 'lift', done, back }); this.changed(); return back;
+  }
+  raze(st) { // a station, and the lines that call at it
+    const L = this.lines.filter((l) => l.A === st || l.B === st); for (const l of L) this.close(l); const back = 2000 + (st.size ? 10000 : 0), had = this.unset(st); this.cash += back; if (L.length) this.log.length = 0; else this.log.push({ k: 'raze', st, had, back }); this.changed(); return back;
+  }
+  undo() { // the last thing built or taken away, as if it had never been
+    const e = this.log.pop(); if (!e) return null; const at = (q) => this.rail.add(...q);
+    if (e.k === 'lay') { for (const [a, b] of e.done) { const n = this.rail.nodes.get(key(...a)), m = this.rail.nodes.get(key(...b)); if (n && m && this.rail.cut(n, m)) for (const q of [n, m]) if (!q.n && !q.st) this.rail.drop(q); } this.cash += e.cost; this.now.built -= e.cost; }
+    if (e.k === 'lift') { for (const [a, b] of e.done) this.rail.link(at(a), at(b)); this.cash -= e.back; }
+    if (e.k === 'station') { this.unset(e.st); this.cash += e.cost; this.now.built -= e.cost; }
+    if (e.k === 'raze') { for (const [a, b] of e.had) this.rail.link(at(a), at(b)); this.setStation(e.st.p, e.st); this.cash -= e.back; }
+    if (e.k === 'grow') { e.st.size = 0; for (const t of e.st.plat.splice(2)) if (t) this.shed(t); this.cash += PLATFORMS; this.now.built -= PLATFORMS; }
+    if (e.k === 'open' && this.lines.includes(e.line)) { const c = this.cash; this.close(e.line); this.cash = c + e.cost; this.now.built -= e.cost; }
+    this.changed(); return e;
+  }
+  // The rails are not what they were: lines find their way again, and trains whose track has gone
+  // go back to the shed.
+  changed() {
+    for (const l of this.lines) {
+      const whole = l.nodes && this.sound(l.nodes), r = this.rail.reach(l.A).get(l.B); if (!r) { if (!l.cut) { l.cut = true; this.say('cut', { line: l }); } for (const t of l.trains) this.shed(t); continue; }
+      if (l.cut) { l.cut = false; this.say('mended', { line: l }); } if (!whole || r.cost < this.rail.toll(l.nodes) * .97) { l.nodes = r.nodes; l.ways = [new Way(r.nodes), new Way([...r.nodes].reverse())]; }
+      for (const t of l.trains) if (t.state === 'stop') { t.w = l.ways[t.dir]; t.i = t.j = 0; } else if (t.state === 'run' && !this.sound(t.w.p)) this.shed(t);
+    }
+    this.tally(); for (const p of this.places) if (p.kind === 'town') this.build4(p);
+  }
+  sound(nodes) { let was = null; for (const q of nodes) { const n = this.rail.nodes.get(key(...q)); if (!n || (was && !was.out[this.rail.way(was, n)])) return false; was = n; } return true; }
+  tally() {
+    let n = 0; for (const q of this.rail.nodes.values()) { if (!q.st) n++; q.use.fill(0); } this.track = n; for (const l of this.lines) if (!l.cut) { let was = null; for (const q of l.nodes) { const m = this.rail.nodes.get(key(...q)); if (was) { const d = this.rail.way(was, m); was.use[d]++; m.use[opp(d)]++; } was = m; } }
+  }
+  // ---- lines
+  joined(A, B) { return this.lines.find((l) => (l.A === A && l.B === B) || (l.A === B && l.B === A)); }
+  // Where trains could run from a station: every one it could trade with, joined by track or not.
+  choices(A) { const near = this.rail.reach(A), out = []; for (const B of this.stations) { if (B === A || this.joined(A, B)) continue; const trades = this.trades(A.p, B.p); if (!trades.length) continue; const r = near.get(B); out.push(r ? this.offerOf(A, B, r, trades) : { A, B, trades, ok: false }); } return out.sort((p, q) => q.ok - p.ok || (q.est?.year || 0) - (p.est?.year || 0)); }
+  offerOf(A, B, r, trades = this.trades(A.p, B.p)) { const way = new Way(r.nodes), engine = this.engineFor(trades); return { A, B, trades, ok: true, nodes: r.nodes, way, engine, cost: this.trainPrice(engine), est: this.estimate(way, trades, engine) }; }
+  // Pairs that track now joins, want each other, and have no trains yet.
+  ready() { const out = []; this.stations.forEach((A, i) => { const near = this.rail.reach(A); for (const B of this.stations.slice(i + 1)) { const r = near.get(B); if (r && !this.between(A.p, B.p) && this.trades(A.p, B.p).length) out.push(this.offerOf(A, B, r)); } }); return out.sort((p, q) => q.est.year - p.est.year); }
+  start(A, B, e = null) {
+    if (this.joined(A, B)) return null; const r = this.rail.reach(A).get(B), trades = this.trades(A.p, B.p); if (!r || !trades.length) return null; e ||= this.engineFor(trades); const cost = this.trainPrice(e); if (this.cash < cost) return null; this.cash -= cost; this.now.built += cost;
+    const line = { id: this.ids++, A, B, a: A.p, b: B.p, trades, color: this.hue(), auto: true, trains: [], now: this.page(), last: null, first: this.t, next: 0, load: .5, held: 0, cost, nodes: r.nodes, ways: [new Way(r.nodes), new Way([...r.nodes].reverse())] };
+    this.lines.push(line); this.hire(line, e); this.tally(); this.log.push({ k: 'open', line, cost }); this.say('built', { line }); this.checkLinks(); return line;
+  }
+  build(plan) { // all of it at once, for the bot
+    if (!plan.ok || this.cash < plan.cost) return null; const { a, b } = plan; for (const [p, s] of [[a, plan.sa], [b, plan.sb]]) if (!p.station) { this.setStation(p, s); this.cash -= STATION; this.now.built += STATION; }
+    this.lay(plan.nodes, plan.rails); const l = this.start(a.station, b.station, plan.engine); this.log.length = 0; return l;
   }
   hue() { const n = this.lines.map((l) => l.color); for (let r = 0; ; r++) for (let i = 0; i < 10; i++) if (n.filter((q) => q === i).length <= r) return i; }
   setStation(p, s) {
-    const st = { p, x: s.x, y: s.y, o: s.o, z: s.z, size: s.size || 0, plat: s.size ? [null, null, null, null] : [null, null], wait: 0, jam: 0, site: null }; st.site = { x: s.x, y: s.y, o: s.o, z: s.z, c: 0, p };
-    const d = s.o ? 2 : 0; let was = null; for (let i = -2; i <= 2; i++) { const n = this.rail.add(s.x + DX[d] * i, s.y + DY[d] * i, s.z); n.kind = 'g'; n.st = st; n.end = Math.abs(i) === 2; n.face = i < 0 ? d + 4 : d; if (was) this.rail.join(was, n, 1); was = n; }
+    const st = s.plat ? s : { p, id: s.id || this.ids++ }, d = s.o ? 2 : 0; Object.assign(st, { x: s.x, y: s.y, o: s.o, z: s.z, size: s.size || 0, plat: s.size ? [null, null, null, null] : [null, null], wait: 0, jam: 0 }); st.site = { x: s.x, y: s.y, o: s.o, z: s.z, c: 0, p };
+    let was = null; for (let i = -2; i <= 2; i++) { const n = this.rail.add(s.x + DX[d] * i, s.y + DY[d] * i, s.z); n.kind = 'g'; n.st = st; n.end = Math.abs(i) === 2; n.face = i < 0 ? d + 4 : d; if (was) this.rail.link(was, n); was = n; }
     for (let i = -2; i <= 2; i++) for (const v of [-1, 1]) this.rail.block[(s.y + (s.o ? i : v)) * N + s.x + (s.o ? v : i)] = 2;
-    p.station = st; this.stations.push(st); return st;
+    const side = hypot(s.x - p.x, s.y - p.y) < 2 ? 'Central' : Math.abs(s.x - p.x) > Math.abs(s.y - p.y) ? (s.x > p.x ? 'East' : 'West') : s.y > p.y ? 'South' : 'North', names = p.stations.map((q) => q.name); let name = names.length ? `${p.name} ${side}` : p.name; for (let i = 2; names.includes(name); i++) name = `${p.name} ${side} ${i}`; st.name = s.name || name;
+    p.stations.push(st); p.station = p.stations[0]; this.stations.push(st); return st;
   }
-  lay(line, nodes) { line.nodes = nodes; line.ways = [new Way(nodes), new Way([...nodes].reverse())]; let was = null; for (const q of nodes) { const n = this.rail.add(...q); if (was) this.rail.join(was, n, 1); was = n; } this.tally(); }
-  tally() { let n = 0; for (const q of this.rail.nodes.values()) if (!q.st) n++; this.track = n; }
-  close(line) {
-    for (const t of [...line.trains]) this.scrap(t); let was = null, back = 0; const gone = []; for (const q of line.nodes) { const n = this.rail.nodes.get(key(...q)); if (was) { this.rail.join(was, n, -1); } was = n; }
-    for (const q of line.nodes) { const n = this.rail.nodes.get(key(...q)); if (n && !n.n) { gone.push(n); this.rail.drop(n); back += 300; } }
-    this.lines = this.lines.filter((l) => l !== line);
-    for (const p of [line.a, line.b]) if (!this.lines.some((l) => l.a === p || l.b === p)) { const s = p.station, d = s.o ? 2 : 0; let w = null; for (let i = -2; i <= 2; i++) { const n = this.rail.nodes.get(key(s.x + DX[d] * i, s.y + DY[d] * i, s.z)); if (w) this.rail.join(w, n, -1); w = n; } let used = false; for (let i = -2; i <= 2; i++) { const n = this.rail.nodes.get(key(s.x + DX[d] * i, s.y + DY[d] * i, s.z)); if (n.n) used = true; }
-      if (used) { w = null; for (let i = -2; i <= 2; i++) { const n = this.rail.nodes.get(key(s.x + DX[d] * i, s.y + DY[d] * i, s.z)); if (w) this.rail.join(w, n, 1); w = n; } continue; } // another line still runs through it
-      for (let i = -2; i <= 2; i++) for (let v = -1; v <= 1; v++) { const X = s.x + (s.o ? v : i), Y = s.y + (s.o ? i : v); if (!v) this.rail.drop(this.rail.nodes.get(key(X, Y, s.z))); else this.rail.block[Y * N + X] = 0; } this.stations = this.stations.filter((q) => q !== s); p.station = null; p.stock = 0; back += 2000; }
-    this.cash += back; this.tally(); for (const p of this.places) if (p.kind === 'town') this.build4(p); this.checkLinks(); this.say('closed', { line, back }); return back;
+  // A station goes, and leaves plain track behind it if track runs on from both its ends.
+  unset(st) {
+    const d = st.o ? 2 : 0, ns = [-2, -1, 0, 1, 2].map((i) => this.rail.nodes.get(key(st.x + DX[d] * i, st.y + DY[d] * i, st.z))), on = ns[0].n > 1 && ns[4].n > 1, had = []; for (const t of st.plat) if (t) this.shed(t);
+    for (let i = 1; i < 5; i++) { const a = ns[i - 1], b = ns[i]; if (on) had.push([[a.x, a.y, a.z], [b.x, b.y, b.z]]); else this.rail.cut(a, b); } for (const n of ns) { n.st = null; n.end = false; if (!n.n) this.rail.drop(n); }
+    for (let i = -2; i <= 2; i++) for (const v of [-1, 1]) this.rail.block[(st.y + (st.o ? i : v)) * N + st.x + (st.o ? v : i)] = 0;
+    const p = st.p; p.stations = p.stations.filter((q) => q !== st); p.station = p.stations[0] || null; if (!p.station) p.stock = 0; this.stations = this.stations.filter((q) => q !== st); return had;
   }
+  close(line) { const was = this.cash; for (const t of [...line.trains]) this.scrap(t); this.lines = this.lines.filter((l) => l !== line); this.tally(); this.say('closed', { line }); return this.cash - was; }
   hire(line, e = this.engineFor(line.trades)) {
-    const t = { id: this.ids++, line, e, dir: line.trains.length % 2, state: 'due', s: 0, v: 0, hi: 2, lo: 0, wag: [], plat: -1, from: -1, timer: 0, left: 0, stuck: 0, by: null, year: this.year, earned: 0 };
+    const t = { id: this.ids++, line, e, dir: line.trains.length % 2, state: 'due', s: 0, v: 0, hi: 2, lo: 0, wag: [], plat: -1, w: null, timer: 0, left: 0, stuck: 0, by: null, year: this.year, earned: 0 };
     for (let i = 0; i < e.n; i++) t.wag.push({ c: line.trades[0].c, n: 0 }); t.len = LOCO + CAR * e.n; line.trains.push(t); return t;
   }
   buy(line) { const e = this.engineFor(line.trades), p = this.trainPrice(e); if (this.cash < p || line.trains.length >= this.room(line)) return false; this.cash -= p; this.now.built += p; this.hire(line, e); line.next = this.t + MONTH * 2; return true; }
   room(line) { return max(1, floor(line.ways[0].n / 6.5) + 1); } // more would only queue
-  scrap(t) { const w = t.line.ways[t.dir]; if (t.state !== 'due') { for (let i = t.lo; i <= t.hi; i++) this.free(w.k[i], t); for (const s of this.stations) for (let i = 0; i < s.plat.length; i++) if (s.plat[i] === t) s.plat[i] = null; } t.line.trains = t.line.trains.filter((q) => q !== t); this.cash += round(this.trainPrice(t.e) * .35); t.gone = true; }
+  clear(t) { if (t.state !== 'due') { for (let i = t.lo; i <= t.hi; i++) this.free(t.w.k[i], t); for (const s of this.stations) for (let i = 0; i < s.plat.length; i++) if (s.plat[i] === t) s.plat[i] = null; } }
+  shed(t) { if (t.state === 'due') return; this.clear(t); Object.assign(t, { state: 'due', s: 0, v: 0, lo: 0, hi: 2, plat: -1, plat2: -1, timer: 0, stuck: 0, by: null, ghost: 0, i: 0, j: 0, full: 0, w: null }); for (const q of t.wag) q.n = 0; }
+  scrap(t) { this.clear(t); t.line.trains = t.line.trains.filter((q) => q !== t); this.cash += round(this.trainPrice(t.e) * .35); t.gone = true; }
   sell(line) { const t = line.trains.find((q) => q.state === 'due') || line.trains.find((q) => q.state === 'stop') || line.trains[line.trains.length - 1]; if (!t || line.trains.length < 2) return false; this.scrap(t); return true; }
   // Newer engines for every train that could have one. They change at the next station.
   dated() { const out = []; for (const l of this.lines) { const e = this.engineFor(l.trades); for (const t of l.trains) if (t.e !== e && t.next !== e) out.push([t, e]); } return out; }
   renewCost(list = this.dated()) { return list.reduce((s, [t, e]) => s + this.trainPrice(e) - round(this.trainPrice(t.e) * .35), 0); }
   renew() { const list = this.dated(), c = this.renewCost(list); if (!list.length || this.cash < c) return false; this.cash -= c; this.now.built += c; for (const [t, e] of list) t.next = e; return true; }
-  enlarge(st) { if (st.size || this.cash < PLATFORMS) return false; this.cash -= PLATFORMS; this.now.built += PLATFORMS; st.size = 1; st.plat.push(null, null); st.jam = 0; this.say('station', { st }); return true; }
+  enlarge(st) { if (st.size || this.cash < PLATFORMS) return false; this.cash -= PLATFORMS; this.now.built += PLATFORMS; this.log.push({ k: 'grow', st }); st.size = 1; st.plat.push(null, null); st.jam = 0; this.say('station', { st }); return true; }
   borrow(n = 50000) { n = min(n, this.most - this.loan); if (n <= 0) return 0; this.loan += n; this.cash += n; return n; }
   repay(n = 50000) { n = min(n, this.loan, this.cash); if (n <= 0) return 0; this.loan -= n; this.cash -= n; return n; }
   value() { let v = this.cash - this.loan; for (const l of this.lines) for (const t of l.trains) v += this.trainPrice(t.e) * .35; return round(v + this.track * 300); }
@@ -150,7 +234,7 @@ export class Sim {
     const first = t.hi + 1, end = w.n - 4; let last = first, plat = -1, st = null;
     for (let i = first; i <= end; i++) {
       last = i; const force = t.ghost > 0, who = force ? null : this.clash(w.k[i], t, w.in[i], w.out[i]); if (who) { t.by = who; return false; }
-      if (i === end) { st = (t.dir ? t.line.a : t.line.b).station; plat = this.platform(st, w, end); if (plat < 0) { st.wait++; t.by = st.plat.find((q) => q.state !== 'stop') || st.plat[0]; t.queued = true; return false; } break; }
+      if (i === end) { st = t.dir ? t.line.A : t.line.B; plat = this.platform(st, w, end); if (plat < 0) { st.wait++; t.by = st.plat.find((q) => q.state !== 'stop') || st.plat[0]; t.queued = true; return false; } break; }
       const n = this.rail.nodes.get(w.k[i]); if (!(n.st ? n.end : this.rail.arms(n) > 2)) break;
     }
     // Never stop across a junction: the far side must have room for the whole train.
@@ -170,38 +254,38 @@ export class Sim {
     if (this.t >= (this.month + 1) * MONTH) { this.month++; this.monthly(); }
   }
   drive(t) {
-    const l = t.line, w = l.ways[t.dir]; t.queued = false;
+    const l = t.line; t.queued = false;
     if (t.state === 'due') { // waiting for a platform at its first station
-      const st = (t.dir ? l.b : l.a).station, p = this.platform(st, w, 1); if (p < 0) return; st.plat[p] = t; t.plat = p; t.lo = 0; t.hi = 2; t.s = 1.5 + (t.len + LOCO) / 2; t.state = 'stop'; t.timer = 0; t.paid = true; t.ghost = 0; this.say('train', { t }); return;
+      if (l.cut) return; const st = t.dir ? l.B : l.A, p = this.platform(st, l.ways[t.dir], 1); if (p < 0) return; t.w = l.ways[t.dir]; st.plat[p] = t; t.plat = p; t.lo = 0; t.hi = 2; t.s = 1.5 + (t.len + LOCO) / 2; t.state = 'stop'; t.timer = 0; t.paid = true; t.ghost = 0; this.say('train', { t }); return;
     }
-    if (t.state === 'stop') return this.stand(t, w);
+    const w = t.w; if (t.state === 'stop') return this.stand(t, w);
     let i = t.i = w.seg(t.s, t.i || 0); const e = t.e, stop = w.L - 1.5 + (t.len + LOCO) / 2, brake = 1.3 + e.v * .3, ahead = t.v * t.v / (2 * brake) + .22; if (t.ghost > 0) t.ghost -= STEP;
     while (t.hi < w.n - 1 && w.cum[t.hi + 1] - t.s < ahead) if (!this.take(t, w)) break;
     const lim = t.hi >= w.n - 1 ? stop : w.cum[t.hi + 1] - .06, left = max(0, lim - t.s), load = t.full || 0, tail = t.s - t.len;
     let up = (w.height(t.s, i) - w.height(max(0, tail), t.j || 0)) * LEVEL / t.len; const soft = this.has('pace') ? .5 : 1; let top = e.v / (1 + max(0, up) * 5.5 * (.35 + .65 * load) / e.pull * soft); if (up < 0) top *= 1.06; if (w.turn(i)) top *= 1 - .22 * soft; if (t.hi >= w.n - 1 && i >= w.n - 4) top = min(top, 1.5);
     const want = min(top, sqrt(2 * brake * left)); t.v += clamp(want - t.v, -brake * 1.6 * STEP, (.34 + e.v * .16) * STEP); t.up = up;
     t.s = min(lim, t.s + t.v * STEP); if (left < .004) t.v = 0;
-    const back = t.s - t.len; while (w.cum[t.lo + 1] <= back) { if (t.lo > 2) this.free(w.k[t.lo], t); if (t.lo === 2) { const st = (t.dir ? l.b : l.a).station; st.plat[t.plat] = null; } t.lo++; } t.j = t.lo;
+    const back = t.s - t.len; while (w.cum[t.lo + 1] <= back) { if (t.lo > 2) this.free(w.k[t.lo], t); if (t.lo === 2) { const st = t.dir ? l.B : l.A; st.plat[t.plat] = null; } t.lo++; } t.j = t.lo;
     if (t.v < .02 && t.hi < w.n - 1) { t.stuck += STEP; if (t.stuck > 3 && !t.queued && (t.stuck > 45 || this.ring(t))) { t.ghost = 4; t.stuck = 0; } } else { t.stuck = 0; t.by = null; } l.held += ((t.v < .05 ? 1 : 0) - l.held) * .0008;
     if (t.hi >= w.n - 1 && stop - t.s < .012) this.arrive(t, w);
   }
   ring(t) { let q = t.by; for (let i = 0; i < 40 && q; i++) { if (q === t) return true; if (q.v > .02 || q.state === 'stop' && !q.by) return false; q = q.by; } return false; }
   arrive(t, w) {
     for (let i = t.lo; i < w.n - 3; i++) this.free(w.k[i], t);
-    t.dir ^= 1; t.state = 'stop'; t.v = 0; t.lo = 0; t.hi = 2; t.s = 1.5 + (t.len + LOCO) / 2; t.i = 0; t.plat = t.plat2; t.timer = 0; t.paid = false; t.by = null; t.ghost = 0; t.time = this.t - t.left; t.wag.reverse();
+    t.dir ^= 1; t.w = t.line.ways[t.dir]; t.state = 'stop'; t.v = 0; t.lo = 0; t.hi = 2; t.s = 1.5 + (t.len + LOCO) / 2; t.i = t.j = 0; t.plat = t.plat2; t.timer = 0; t.paid = false; t.by = null; t.ghost = 0; t.time = this.t - t.left; t.wag.reverse();
   }
   stand(t, w) {
-    const l = t.line, quick = this.has('porters') ? .5 : 1, here = t.dir ? l.b : l.a, there = t.dir ? l.a : l.b; t.timer += STEP;
+    const l = t.line, quick = this.has('porters') ? .5 : 1, here = t.dir ? l.b : l.a, there = t.dir ? l.a : l.b, st = t.dir ? l.B : l.A; t.timer += STEP;
     if (!t.paid) { if (t.timer < .7 * quick) return; this.unload(t, here, there); t.paid = true; if (t.next) { t.e = t.next; t.next = null; t.len = LOCO + CAR * t.e.n; t.s = 1.5 + (t.len + LOCO) / 2; t.wag = Array.from({ length: t.e.n }, (_, i) => t.wag[i] || { c: t.wag[0].c, n: 0 }); this.say('newer', { t }); } }
     if (t.timer < 1.5 * quick) return; this.fill(t, here);
     const cap = this.cap() * t.wag.length, got = t.wag.reduce((s, q) => s + q.n, 0), some = l.trades.some((q) => q.from === here); t.full = got / cap;
-    if (t.timer < 2.6 * quick || (some && t.full < .6 && t.timer < 10 && here.station.wait === 0 && !t.held)) return;
-    t.by = null; if (t.ghost > 0) t.ghost -= STEP; if (!this.take(t, w)) { t.stuck += STEP; l.held += (1 - l.held) * .0008; if (t.stuck > 3 && this.ring(t)) { t.ghost = 4; t.stuck = 0; } return; } t.by = null; t.state = 'run'; t.left = this.t; t.stuck = 0; l.load += (t.full * (l.trades.every((q) => q.from === here) || some ? 1 : 0) - l.load) * (some ? .2 : 0); this.say('left', { t, here });
+    if (t.timer < 2.6 * quick || (some && t.full < .6 && t.timer < 10 && st.wait === 0 && !t.held)) return;
+    t.by = null; if (t.ghost > 0) t.ghost -= STEP; if (!this.take(t, w)) { t.stuck += STEP; l.held += (1 - l.held) * .0008; if (t.stuck > 3 && !t.queued && (t.stuck > 45 || this.ring(t))) { t.ghost = 4; t.stuck = 0; } return; } t.by = null; t.state = 'run'; t.left = this.t; t.stuck = 0; l.load += (t.full * (l.trades.every((q) => q.from === here) || some ? 1 : 0) - l.load) * (some ? .2 : 0); this.say('left', { t, here, st });
   }
   unload(t, here, from) {
-    let pay = 0; const by = {}; for (const q of t.wag) { if (q.n && this.cargo(from, here).includes(q.c)) by[q.c] = (by[q.c] || 0) + q.n; q.n = 0; }
-    for (const c in by) { const n = by[c]; pay += this.pay(c, n, from, here, t.time); here.got[c] = (here.got[c] || 0) + n; this.now.units[c] = (this.now.units[c] || 0) + n; t.line.now.units[c] = (t.line.now.units[c] || 0) + n; this.carried[c] = (this.carried[c] || 0) + n; if (here.makes && here.each && here.takes.includes(c)) { here.fed = (here.fed || 0) + n; here.stock = min(500, here.stock + n * here.each); here.made += n * here.each; } const k = this.contract; if (k?.kind === 'haul' && k.c === c && k.to === here.id) { k.got += n; if (k.got >= k.v) this.fulfil(); } }
-    if (pay) { this.cash += pay; this.now.inc += pay; t.line.now.inc += pay; t.earned += pay; this.say('paid', { t, here, pay, by }); }
+    const S = t.dir ? t.line.B : t.line.A, F = t.dir ? t.line.A : t.line.B; let pay = 0; const by = {}; for (const q of t.wag) { if (q.n && this.cargo(from, here).includes(q.c)) by[q.c] = (by[q.c] || 0) + q.n; q.n = 0; }
+    for (const c in by) { const n = by[c]; pay += this.pay(c, n, F, S, t.time); here.got[c] = (here.got[c] || 0) + n; this.now.units[c] = (this.now.units[c] || 0) + n; t.line.now.units[c] = (t.line.now.units[c] || 0) + n; this.carried[c] = (this.carried[c] || 0) + n; if (here.makes && here.each && here.takes.includes(c)) { here.fed = (here.fed || 0) + n; here.stock = min(500, here.stock + n * here.each); here.made += n * here.each; } const k = this.contract; if (k?.kind === 'haul' && k.c === c && k.to === here.id) { k.got += n; if (k.got >= k.v) this.fulfil(); } }
+    if (pay) { this.cash += pay; this.now.inc += pay; t.line.now.inc += pay; t.earned += pay; this.say('paid', { t, here, st: S, pay, by }); }
   }
   fill(t, here) {
     const kinds = t.line.trades.filter((q) => q.from === here).map((q) => q.c); if (!kinds.length) return; const cap = this.cap();
@@ -245,8 +329,8 @@ export class Sim {
   choose(k) { if (!this.offer?.includes(k)) return; if (k === 'grant') this.cash += this.grant(); this.perks[k] = (this.perks[k] || 0) + 1; this.offer = null; if (k === 'wagons' || k === 'posters') this.say('perk', { k }); }
   // A line looks after itself: another train when cargo is left standing, one fewer when they run empty.
   manage(l) {
-    if (!this.auto || !l.auto || this.t < l.next || l.trains.some((t) => t.state === 'due')) return; const e = this.engineFor(l.trades), price = this.trainPrice(e), cap = this.cap() * e.n; let left = 0; for (const { from } of l.trades) left = max(left, from.stock / cap);
-    const busy = max(l.a.station.jam, l.b.station.jam), spare = this.cash - price;
+    if (!this.auto || !l.auto || l.cut || this.t < l.next || l.trains.some((t) => t.state === 'due')) return; const e = this.engineFor(l.trades), price = this.trainPrice(e), cap = this.cap() * e.n; let left = 0; for (const { from } of l.trades) left = max(left, from.stock / cap);
+    const busy = max(l.A.jam, l.B.jam), spare = this.cash - price;
     if (left > 1.25 && spare > 15000 && busy < .6 && l.held < .14 && l.trains.length < this.room(l) && this.t - l.first > MONTH * 4) { this.buy(l); this.say('hired', { line: l, price }); l.next = this.t + MONTH * 3; }
     else if (l.trains.length > 1 && ((l.load < .22 && left < .3) || l.held > .45)) { this.sell(l); this.say('sold', { line: l }); l.next = this.t + MONTH * 8; l.load = .5; }
   }
@@ -268,24 +352,27 @@ export class Sim {
   // ---- saving
   save() {
     const P = (p) => p.id, trim = (o) => ({ ...o, units: { ...o.units } });
-    return { v: 1, id: this.region.id, open: this.region.open, look: this.region.look, seed: this.seed, rolls: this.rolls, t: +this.t.toFixed(3), cash: round(this.cash), loan: this.loan, most: this.most, perks: this.perks, offer: this.offer, nextOffer: this.nextOffer, month: this.month, auto: this.auto, books: this.books.map(({ year, inc, run, keep, interest, built, units, value }) => ({ year, inc: round(inc), run: round(run), keep: round(keep), interest: round(interest), built: round(built), units, value })), now: trim(this.now), past: this.past, was: this.was, carried: this.carried, stars: this.stars, missed: this.missed, contract: this.contract, nextContract: this.nextContract, red: this.red, seen: this.seen, won: this.won, ids: this.ids,
-      places: this.places.map((p) => [+p.pop.toFixed(2), +p.level.toFixed(2), +p.stock.toFixed(1), +p.in.toFixed(1), +p.moved.toFixed(1), +p.made.toFixed(1), +p.share.toFixed(3), +(p.ride || 0).toFixed(3), p.fare || 0]), stations: this.stations.map((s) => [P(s.p), s.x, s.y, s.o, s.z, s.size]),
-      lines: this.lines.map((l) => ({ id: l.id, a: P(l.a), b: P(l.b), way: pack(l.nodes), fast: l.fast ? 1 : 0, color: l.color, auto: l.auto ? 1 : 0, first: +l.first.toFixed(1), next: +l.next.toFixed(1), load: +l.load.toFixed(2), held: +l.held.toFixed(2), cost: l.cost, now: trim(l.now), last: l.last, trains: l.trains.map((t) => [t.id, t.e.id, t.next?.id || 0, t.dir, t.state, +t.s.toFixed(3), +t.v.toFixed(3), t.lo, t.hi, t.plat, t.plat2 ?? -1, +t.timer.toFixed(2), +t.left.toFixed(2), t.paid ? 1 : 0, round(t.earned), +(t.full || 0).toFixed(2), t.time || 0, t.wag.map((q) => [q.c, q.n])]) })) };
+    return { v: 2, id: this.region.id, open: this.region.open, look: this.region.look, seed: this.seed, rolls: this.rolls, t: +this.t.toFixed(3), cash: round(this.cash), loan: this.loan, most: this.most, perks: this.perks, offer: this.offer, nextOffer: this.nextOffer, month: this.month, auto: this.auto, books: this.books.map(({ year, inc, run, keep, interest, built, units, value }) => ({ year, inc: round(inc), run: round(run), keep: round(keep), interest: round(interest), built: round(built), units, value })), now: trim(this.now), past: this.past, was: this.was, carried: this.carried, stars: this.stars, missed: this.missed, contract: this.contract, nextContract: this.nextContract, red: this.red, seen: this.seen, won: this.won, ids: this.ids,
+      places: this.places.map((p) => [+p.pop.toFixed(2), +p.level.toFixed(2), +p.stock.toFixed(1), +p.in.toFixed(1), +p.moved.toFixed(1), +p.made.toFixed(1), +p.share.toFixed(3), +(p.ride || 0).toFixed(3), p.fare || 0]), stations: this.stations.map((s) => [P(s.p), s.x, s.y, s.o, s.z, s.size, s.id, s.name]), track: this.sketch(),
+      lines: this.lines.map((l) => ({ id: l.id, A: l.A.id, B: l.B.id, way: pack(l.nodes), cut: l.cut ? 1 : 0, color: l.color, auto: l.auto ? 1 : 0, first: +l.first.toFixed(1), next: +l.next.toFixed(1), load: +l.load.toFixed(2), held: +l.held.toFixed(2), cost: l.cost, now: trim(l.now), last: l.last, trains: l.trains.map((t) => [t.id, t.e.id, t.next?.id || 0, t.dir, t.state, +t.s.toFixed(3), +t.v.toFixed(3), t.lo, t.hi, t.plat, t.plat2 ?? -1, +t.timer.toFixed(2), +t.left.toFixed(2), t.paid ? 1 : 0, round(t.earned), +(t.full || 0).toFixed(2), t.time || 0, t.wag.map((q) => [q.c, q.n]), t.w && t.w !== l.ways[t.dir] ? pack(t.w.p) : 0]) })) };
   }
+  sketch() { return [...this.rail.nodes.values()].map((n) => `${n.k.toString(36)}.${n.out.reduce((s, v, i) => s | (v << i), 0).toString(36)}`).join(); }
   static region(d) { return d.id === 'open' ? openRegion(d.open, d.look) : REGIONS.find((r) => r.id === d.id); }
   static load(d, land) {
     const s = new Sim(Sim.region(d), { seed: d.seed, land }), E = (id) => ENGINES.find((e) => e.id === id) || null; for (const k of ['rolls', 't', 'cash', 'loan', 'most', 'perks', 'offer', 'nextOffer', 'month', 'auto', 'books', 'now', 'past', 'was', 'carried', 'stars', 'missed', 'contract', 'nextContract', 'red', 'seen', 'won', 'ids']) if (d[k] !== undefined) s[k] = d[k];
     for (const p of s.places) if (p.kind === 'town') { for (const [x, y] of p.homes) s.rail.block[y * N + x] = 0; p.homes = []; }
     d.places.forEach((q, i) => { const p = s.places[i]; if (p) [p.pop, p.level, p.stock, p.in, p.moved, p.made, p.share, p.ride, p.fare] = q; });
-    for (const [p, x, y, o, z, size] of d.stations) s.setStation(s.places[p], { x, y, o, z, size });
+    for (const [p, x, y, o, z, size, id, name] of d.stations) s.setStation(s.places[p], { x, y, o, z, size, id, name });
+    for (const q of d.track ? d.track.split(',') : []) { const [k, m] = q.split('.').map((v) => parseInt(v, 36)), c = k >> 4, n = s.rail.add(c % N, (c / N) | 0, k & 15); for (let i = 0; i < 8; i++) if ((m >> i) & 1 && !n.out[i]) { n.out[i] = 1; n.n++; } }
+    if (!d.track) for (const q of d.lines) { const w = unpack(q.way); w.forEach((p, i) => { const n = s.rail.add(...p); if (i) s.rail.link(s.rail.nodes.get(key(...w[i - 1])), n); }); q.A = s.places[q.a].station.id; q.B = s.places[q.b].station.id; } // from before track was laid by hand
     for (const q of d.lines) {
-      const a = s.places[q.a], b = s.places[q.b], l = { ...q, a, b, trades: s.trades(a, b), fast: !!q.fast, auto: !!q.auto, trains: [], held: q.held || 0 }; delete l.way; s.lay(l, unpack(q.way)); s.lines.push(l);
-      for (const [id, e, next, dir, state, ts, v, lo, hi, plat, plat2, timer, left, paid, earned, full, time, wag] of q.trains) {
+      const A = s.stations.find((t) => t.id === q.A), B = s.stations.find((t) => t.id === q.B), a = A.p, b = B.p, nodes = unpack(q.way), l = { ...q, A, B, a, b, trades: s.trades(a, b), auto: !!q.auto, cut: !!q.cut, trains: [], held: q.held || 0, nodes, ways: [new Way(nodes), new Way([...nodes].reverse())] }; delete l.way; s.lines.push(l);
+      for (const [id, e, next, dir, state, ts, v, lo, hi, plat, plat2, timer, left, paid, earned, full, time, wag, old] of q.trains) {
         const t = { id, line: l, e: E(e) || ENGINES[0], next: next ? E(next) : null, dir, state, s: ts, v, lo, hi, plat, plat2, timer, left, paid: !!paid, earned, full, time, wag: wag.map(([c, n]) => ({ c, n })), stuck: 0, by: null, ghost: 0 }; t.len = LOCO + CAR * t.e.n; l.trains.push(t); if (state === 'due') continue;
-        const w = l.ways[dir], A = (dir ? b : a).station, B = (dir ? a : b).station; if (lo <= 2) A.plat[plat] = t; if (state === 'run') { for (let i = max(3, lo); i <= min(hi, w.n - 4); i++) s.hold(w.k[i], t, w.in[i], w.out[i]); if (hi >= w.n - 1) B.plat[plat2] = t; }
+        const w = t.w = old ? new Way(unpack(old)) : l.ways[dir], F = dir ? B : A, G = dir ? A : B; if (lo <= 2) F.plat[plat] = t; if (state === 'run') { for (let i = max(3, lo); i <= min(hi, w.n - 4); i++) s.hold(w.k[i], t, w.in[i], w.out[i]); if (hi >= w.n - 1) G.plat[plat2] = t; }
       }
     }
-    for (const p of s.places) if (p.kind === 'town') s.build4(p); return s;
+    s.tally(); for (const p of s.places) if (p.kind === 'town') s.build4(p); return s;
   }
 }
 export { MAIN, LEVEL, LEN, kindAt };

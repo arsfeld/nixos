@@ -24,7 +24,8 @@
 #   test_trestle.mjs  every Trestle crossing has a bridge that holds and stars that can be won
 #                    Stillhour's story is js/story.js, its places js/maps.js, its numbers js/data.js
 #   test_stillhour.mjs  Stillhour's battles can be won at the level the story brings you to, and saves join
-#   test_branchline.mjs  a bot can win every Branchline region, no railway jams, and saves come back
+#   test_branchline.mjs  a bot can win every Branchline region, no railway jams, track and stations built by
+#                        hand can be undone, and saves come back
 #   test_wishfall.mjs  every newer Wishfall board can be won, and old boards and daily boards stay put
 #   test_huefall.mjs  bonus rounds can be solved and are easy, and ordinary levels stay the boards they were
 #   test_nds.mjs     DS saves stay per game code, round-trip, and fall back when gzip is unavailable

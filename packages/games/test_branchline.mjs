@@ -29,9 +29,45 @@ test('a railway comes back from its save and runs on', () => {
   for (const g of [s, q]) { const to = g.t + YEAR; while (g.t < to) { g.tick(); g.events.length = 0; } } const a = s.trailing().p, b = q.trailing().p; assert.ok(Math.abs(a - b) < Math.max(60000, Math.abs(a) * .35), `${a} against ${b}`);
 });
 
-test('closing every line leaves no track behind', () => { const { s } = play(REGIONS[0], 3); while (s.lines.length) s.close(s.lines[0]); assert.equal([...s.rail.nodes.values()].filter((n) => !n.st).length, 0); for (let i = 0; i < 400; i++) s.tick(); });
+// ---- building by hand
+const towns = (s) => s.places.filter((p) => p.kind === 'town'), kind = (s, k) => s.places.find((p) => p.kind === k);
+const near = (s, p, to, size) => { const q = s.sites(p, to).sort((a, b) => a.c - b.c)[0], st = s.place(s.spot(q.x, q.y, q.o), size); assert.ok(st, `no station at ${p.name}`); return st; };
+const shape = (s) => JSON.stringify([s.sketch().split(',').sort(), Math.round(s.cash), s.stations.map((t) => [t.id, t.size]), [...s.rail.block]]);
 
-test('the railway behind the title still loads', () => { const s = Sim.load(DEMO); for (let i = 0; i < 2000; i++) s.tick(); assert.ok(s.lines.length > 5); });
+test('two stations and a line drawn between them make a railway', () => {
+  const s = new Sim(REGIONS[0]), a = near(s, kind(s, 'mine'), kind(s, 'power')), b = near(s, kind(s, 'power'), kind(s, 'mine')), was = s.cash; assert.equal(s.ready().length, 0);
+  const d = s.draft([[a.x, a.y], [(a.x + b.x) / 2, (a.y + b.y) / 2], [b.x, b.y]]); assert.ok(d.ok, d.why); s.lay(d.nodes, d.cost); assert.equal(s.cash, was - d.cost); assert.equal(s.ready().length, 1);
+  const l = s.start(a, b); assert.ok(l); for (let i = 0; i < 20 * YEAR; i++) s.tick(); assert.ok(s.now.inc + s.books.reduce((t, q) => t + q.inc, 0) > 5000, 'nothing was carried');
+});
+
+test('track follows the finger, and not some cheaper way', () => {
+  const s = new Sim(REGIONS[0]), pts = [[30, 50], [33, 50], [36, 48], [38, 45], [38, 42]].filter(([x, y]) => s.land.g[y * 60 + x] > .5); const d = s.draft(pts); assert.ok(d.ok, d.why);
+  for (const [x, y] of d.nodes) assert.ok(Math.min(...pts.slice(1).map(([a, b], i) => { const [u, v] = pts[i], k = Math.max(0, Math.min(1, ((x - u) * (a - u) + (y - v) * (b - v)) / ((a - u) ** 2 + (b - v) ** 2))); return Math.hypot(u + (a - u) * k - x, v + (b - v) * k - y); })) < 2.2, `${x}, ${y}`);
+});
+
+test('everything built by hand can be undone, step by step', () => {
+  const s = new Sim(REGIONS[0]), marks = [], [t1, t2] = towns(s), snap = () => marks.push(shape(s)); s.cash = 900000; snap(); const a = near(s, t1, t2); snap(); const b = near(s, t2, t1, 1); snap();
+  const d = s.draft([[a.x, a.y], [b.x, b.y]]); assert.ok(d.ok, d.why); s.lay(d.nodes, d.cost); snap(); s.enlarge(a); snap(); assert.ok(s.start(a, b)); for (let i = 0; i < 300; i++) s.tick(); const cash = s.cash; s.undo(); assert.ok(s.cash > cash);
+  marks.pop(); s.cash = JSON.parse(marks.at(-1))[1] - 30000; s.undo(); assert.equal(shape(s), marks.pop()); const n = s.rail.tile(...d.nodes[Math.floor(d.nodes.length / 2)])[0]; s.lift([n]); assert.ok(!s.rail.reach(a).get(b)); s.undo(); assert.equal(shape(s), JSON.stringify([...JSON.parse(shape(s))])); assert.ok(s.rail.reach(a).get(b));
+  while (marks.length) { s.undo(); assert.equal(shape(s), marks.pop()); } assert.equal(s.undo(), null);
+});
+
+test('lifting track sends its trains to the shed, and mending it brings them out', () => {
+  const { s } = play(REGIONS[0], 4), l = s.lines[0], n = l.nodes[l.nodes.length >> 1], q = s.rail.tile(n[0], n[1]).find((m) => m.z === n[2]); assert.ok(!q.st); s.lift([q]); if (!l.cut) return; assert.ok(l.trains.every((t) => t.state === 'due')); for (let i = 0; i < 500; i++) s.tick(); s.undo(); assert.ok(!l.cut); for (let i = 0; i < 500; i++) s.tick(); assert.ok(l.trains.some((t) => t.state !== 'due'));
+});
+
+test('a railway pulled apart at random never breaks the rules', () => {
+  const { s } = play(REGIONS[3], 6); let k = 7; const R = (n) => (k = (k * 48271) % 2147483647) % n; s.cash = 5e6;
+  for (let i = 0; i < 120; i++) {
+    const w = R(6), N = [...s.rail.nodes.values()], n = N[R(N.length)]; if (w === 0 && n) s.lift([n, ...N.slice(R(N.length), 3)]); else if (w === 1 && s.stations.length > 3 && R(4) === 0) s.raze(s.stations[R(s.stations.length)]); else if (w === 2) s.undo(); else if (w === 3) { const q = s.spot(5 + R(50), 5 + R(50)); if (q.ok) s.place(q, R(2)); } else if (w === 4) { const d = s.draft([[4 + R(52), 4 + R(52)], [4 + R(52), 4 + R(52)]], { level: R(2) }); if (d.ok) s.lay(d.nodes, d.cost); } else { const q = s.ready()[0]; if (q) s.start(q.A, q.B); }
+    for (let j = 0; j < 150; j++) s.tick(); s.events.length = 0;
+    for (const m of s.rail.nodes.values()) { let c = 0; for (let d = 0; d < 8; d++) if (m.out[d]) { c++; assert.ok(s.rail.next(m, d), 'a rail to nowhere'); } assert.equal(c, m.n); assert.ok(m.n || m.st, 'a tile with no rails'); }
+    for (const [key, o] of s.occ) for (const e of o) assert.ok(s.rail.nodes.has(key) && !e.t.gone && e.t.state !== 'due', 'a train that is not there');
+  }
+  const q = Sim.load(JSON.parse(JSON.stringify(s.save()))); assert.equal(q.sketch().split(',').sort().join(), s.sketch().split(',').sort().join()); for (let j = 0; j < 4000; j++) q.tick();
+});
+
+test('the railway behind the title still loads', () => { const s = Sim.load(DEMO); for (let i = 0; i < 2000; i++) s.tick(); assert.ok(s.lines.length > 5 && s.lines.every((l) => !l.cut)); });
 
 test('two saves are joined region by region, and no star is lost', () => {
   const a = { stars: { ashdale: 1, saltmere: 4 }, games: { ashdale: { t: 10, ts: 5 }, kestrel: { t: 3, ts: 9 } }, cur: 'kestrel', set: { music: false }, seen: { lesson: 1 }, ts: 9 }, b = { stars: { ashdale: 6 }, games: { ashdale: { t: 90, ts: 7 } }, cur: 'ashdale', set: { music: true }, seen: {}, ts: 7 };

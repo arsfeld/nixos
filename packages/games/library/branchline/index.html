@@ -11,7 +11,7 @@
 </head>
 <body data-s="title">
 <canvas id="stage" aria-label="The region"></canvas>
-<svg id="guide" aria-hidden="true" hidden><line/><circle r="9"/></svg>
+<div id="tip" aria-hidden="true" hidden></div>
 <div id="marks"></div>
 <div id="floats" aria-hidden="true"></div>
 
@@ -38,7 +38,18 @@
   <p id="coach" hidden></p>
   <div id="bar">
     <button id="goals"><svg viewBox="0 0 24 24"><path d="M12 3.500l2.600 5.400 5.900.8-4.300 4.100 1 5.900L12 16.900l-5.200 2.800 1-5.900L3.500 9.700l5.900-.8Z"/></svg><div><b></b><i><u></u></i></div></button>
-    <button id="lines"><svg viewBox="0 0 24 24"><path d="M5 19c0-8 14-6 14-14"/><circle cx="5" cy="19" r="2.200"/><circle cx="19" cy="5" r="2.200"/></svg><b>Lines</b></button>
+    <button id="lines" aria-label="Lines"><svg viewBox="0 0 24 24"><path d="M5 19c0-8 14-6 14-14"/><circle cx="5" cy="19" r="2.200"/><circle cx="19" cy="5" r="2.200"/></svg><b>Lines</b></button>
+    <button id="build"><svg viewBox="0 0 24 24"><path d="M13.500 8.500 5 17l2.500 2.500L16 11M11 5.500l3.500-2 6 6-2 3.500Z"/></svg><b>Build</b></button>
+  </div>
+  <div id="tools" hidden>
+    <div id="opts"></div>
+    <div class="set">
+      <button data-t="track"><svg viewBox="0 0 24 24"><path d="M9 4 6 20M15 4l3 16M8.300 8h7.400M7.500 12.500h9M6.600 17h10.800"/></svg>Track</button>
+      <button data-t="station"><svg viewBox="0 0 24 24"><path d="M3 11l9-6.500 9 6.500M5.500 10v9h13v-9M10 19v-5h4v5"/></svg>Station</button>
+      <button data-t="remove"><svg viewBox="0 0 24 24"><path d="M13 5.500 19 11.500 11.500 19H8l-3.500-3.500ZM9 9.500l6 6M12 19h8"/></svg>Remove</button>
+      <button id="undo"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/></svg>Undo</button>
+      <button id="done"><svg viewBox="0 0 24 24"><path d="M5 12.500 10 17.500 19.500 7"/></svg>Done</button>
+    </div>
   </div>
   <div id="sheet" hidden></div>
 </section>

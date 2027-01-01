@@ -40,6 +40,7 @@ export const Sound = {
   volumes(v) { vol = { music: v.music, sound: v.sound }; if (!ac) return; music.gain.setTargetAtTime(v.music ? .95 : 0, ac.currentTime, .08); sfx.gain.setTargetAtTime(v.sound ? 1 : 0, ac.currentTime, .05); },
   pause() { ac?.suspend().catch(() => {}); }, resume() { if (ac) { next = 0; ac.resume().catch(() => {}); } }, place(id) { song = SONGS[id] || song; beat = 0; },
   once(k, gap) { const t = ac ? ac.currentTime : 0; if (!ac || t < (last[k] || 0) + gap) return false; last[k] = t; return true; },
+  tick() { if (ac && this.once('tick', .03)) knock(620, .025, .02); },
   tap() { if (ac) knock(880, .05, .03); }, no() { if (ac) { knock(150, .18, .1); knock(118, .18, .12, .09); } },
   pick() { if (ac) { const t = ac.currentTime; metal(t, 900, .05, .18); } }, snap() { if (ac) { const t = ac.currentTime; metal(t, 620, .09, .3); knock(300, .1, .05); } },
   build(n = 12) { if (!ac) return; const t = ac.currentTime; for (let i = 0; i < Math.min(9, 3 + n / 5); i++) { metal(t + i * .1, 1150 + (i % 2) * 260, .06, .16); hiss(t + i * .1, .03, 2400, .09); } this.whistle(1, .95); },
