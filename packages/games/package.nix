@@ -15,6 +15,10 @@
 #                    Nintendo DS is library/nds/: an emulator using ds-anywhere's melonDS WASM
 #                    build in vendor/ (GPL-3.0, see vendor/LICENSE); its saves live in the
 #                    nds.v1 localStorage key and are merged per game code.
+#                    Pokémon Emerald is library/emerald/: the pokeemerald decompilation compiled
+#                    to WebAssembly by pokeemerald-wasm (packages/pokeemerald, no license; see
+#                    library/emerald/README.md); saves live in emerald.v1 and merge by the higher
+#                    save counter.
 #   web/            the homepage and the installable app; sync.js, which the server puts in
 #                    every game's page; games.js, what is known about each game; pace.js, also in
 #                    every page, which keeps the 3D games smooth on slow screens
@@ -32,6 +36,7 @@
 #   gen1recomp/      Gen1Recomp, a desktop game made with LÖVE: what turns its source, fetched below,
 #                    into a page. See its README.md; its launcher is proprietary, so it is deleted
 #   test_gen1recomp.mjs  its save files round-trip, and two browsers' copies join
+#   test_emerald.mjs  Emerald's newer save slot wins, and progress reads its badges and play time
 #   test_nds.mjs     DS saves stay per game code, round-trip, and fall back when gzip is unavailable
 #   test_saves.mjs   whose save a browser ends up with as people sign in and out
 #   test_pace.mjs    slow screens get fewer pixels until frames are on time, fast ones lose nothing
@@ -53,10 +58,11 @@
   nodejs,
   runCommand,
   makeWrapper,
+  pokeemerald,
 }: let
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./test_tilewright.mjs ./test_huefall.mjs ./test_cloverleaf.mjs ./test_nds.mjs ./test_gen1recomp.mjs ./gen1recomp ./test_trestle.mjs ./test_branchline.mjs ./test_stillhour.mjs ./test_wishfall.mjs ./test_pace.mjs ./web ./library];
+    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./test_tilewright.mjs ./test_huefall.mjs ./test_cloverleaf.mjs ./test_nds.mjs ./test_gen1recomp.mjs ./gen1recomp ./test_emerald.mjs ./test_trestle.mjs ./test_branchline.mjs ./test_stillhour.mjs ./test_wishfall.mjs ./test_pace.mjs ./web ./library];
   };
   # What is fetched ends up in our public binary cache, and the project's launcher may not be
   # passed on (LICENSE.MD, term 2), so it goes before the source is stored.
@@ -91,11 +97,12 @@ in
   } ''
     cd ${src}
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_server
-    node --test test_saves.mjs test_tidebloom.mjs test_tilewright.mjs test_huefall.mjs test_cloverleaf.mjs test_nds.mjs test_gen1recomp.mjs test_trestle.mjs test_branchline.mjs test_stillhour.mjs test_wishfall.mjs test_pace.mjs
+    node --test test_saves.mjs test_tidebloom.mjs test_tilewright.mjs test_huefall.mjs test_cloverleaf.mjs test_nds.mjs test_gen1recomp.mjs test_emerald.mjs test_trestle.mjs test_branchline.mjs test_stillhour.mjs test_wishfall.mjs test_pace.mjs
 
     mkdir -p $out/share/games
     cp -r server.py web library $out/share/games/
     chmod -R u+w $out/share/games/library
+    install -m644 ${pokeemerald}/pokeemerald.wasm $out/share/games/library/emerald/pokeemerald.wasm
     python3 gen1recomp/build.py ${gen1recomp} ${lovejs} $out/share/games/library/gen1recomp
     makeWrapper ${python3}/bin/python3 $out/bin/games \
       --add-flags "-I $out/share/games/server.py --web $out/share/games/web --library $out/share/games/library"

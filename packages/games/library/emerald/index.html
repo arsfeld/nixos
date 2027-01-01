@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pokémon Emerald</title>
+<meta name="description" content="Play Pokémon Emerald in your browser. Recompiled from the decompilation to WebAssembly, with no emulator. Your progress follows your login.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0d2b22">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-s="title">
+<section id="title">
+  <div class="wrap">
+    <header class="brand">
+      <p class="kicker">Game Boy Advance · Recompiled</p>
+      <h1>Pokémon <span>Emerald</span></h1>
+      <p class="tag">Compiled from the decompilation straight to WebAssembly — no emulator, no ROM to load. Saves follow your login.</p>
+    </header>
+
+    <div class="card">
+      <div class="actions">
+        <button id="play" class="btn primary" type="button">Play</button>
+      </div>
+      <div class="keys compact" aria-label="Keyboard controls">
+        <div><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd><span>D-pad</span></div>
+        <div><kbd>X</kbd><span>A</span><kbd>Z</kbd><span>B</span><kbd>Q</kbd><span>L</span><kbd>W</kbd><span>R</span></div>
+        <div><kbd>Enter</kbd><span>Start</span><kbd>Shift</kbd><span>Select</span></div>
+      </div>
+      <p class="fine">Unofficial fan project made with <a href="https://github.com/tripplyons/pokeemerald-wasm" target="_blank" rel="noopener">pokeemerald-wasm</a> and the <a href="https://github.com/pret/pokeemerald" target="_blank" rel="noopener">pret/pokeemerald</a> decompilation. Pokémon and Emerald are trademarks of Nintendo, Creatures and GAME FREAK. Progress syncs with a signed-in session; guests keep a save in this browser.</p>
+    </div>
+  </div>
+</section>
+
+<section id="stage" hidden>
+  <div class="shell">
+    <header class="topbar">
+      <h2>Pokémon Emerald</h2>
+      <div class="tools">
+        <button id="fullscreen" class="icon-btn" type="button" aria-label="Fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        <button id="stop" class="icon-btn" type="button" aria-label="Stop" title="Stop"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      </div>
+    </header>
+
+    <div class="display-panel">
+      <canvas id="screen" width="240" height="160" aria-label="Game screen"></canvas>
+    </div>
+
+    <div class="status" id="status" role="status">loading…</div>
+
+    <div id="controls" aria-label="Touch controls">
+      <div class="side">
+        <button class="shoulder" data-key="l" aria-label="L">L</button>
+        <div class="dpad">
+          <button data-key="up" class="up" aria-label="Up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+          <button data-key="left" class="left" aria-label="Left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+          <i class="pivot" aria-hidden="true"></i>
+          <button data-key="right" class="right" aria-label="Right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+          <button data-key="down" class="down" aria-label="Down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        </div>
+      </div>
+      <div class="mid">
+        <button class="pill" data-key="select">Select</button>
+        <button class="pill" data-key="start">Start</button>
+      </div>
+      <div class="side">
+        <button class="shoulder" data-key="r" aria-label="R">R</button>
+        <div class="face">
+          <button data-key="b" class="b" aria-label="B">B</button>
+          <button data-key="a" class="a" aria-label="A">A</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="utility">
+      <div class="speed-control">
+        <div class="speed-heading">Speed <output id="speed-value">1x</output></div>
+        <div class="speed-buttons">
+          <button type="button" data-speed="0.5">0.5x</button>
+          <button type="button" data-speed="1">1x</button>
+          <button type="button" data-speed="2">2x</button>
+          <button type="button" data-speed="unlimited">Unlimited</button>
+        </div>
+      </div>
+      <div class="saves">
+        <button id="download-save" type="button" class="btn small">Download .sav</button>
+        <label class="btn small upload" for="upload-save">Upload .sav</label>
+        <input id="upload-save" type="file" accept=".sav,.srm,application/octet-stream" hidden>
+      </div>
+    </div>
+
+    <p class="keys" aria-label="Keyboard controls">
+      <span><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> D-pad</span>
+      <span><kbd>X</kbd> A <kbd>Z</kbd> B <kbd>Q</kbd> L <kbd>W</kbd> R</span>
+      <span><kbd>Enter</kbd> Start <kbd>Shift</kbd> Select</span>
+    </p>
+  </div>
+</section>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

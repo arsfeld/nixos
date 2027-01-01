@@ -11,6 +11,57 @@
   };
   const count = (o) => Object.keys(o || {}).length;
 
+  // Pokémon Emerald's save is a 128 KiB flash image holding two 14-sector save slots. A
+  // slot counts when all 14 sectors carry the sector signature and checksum; its counter
+  // names the later save (0 counts newer than 0xFFFFFFFF, as the game's own loader treats
+  // it). The port's layout and vanilla .sav files size one sector differently, and older
+  // ports' saves differently again, so try each layout.
+  const EMERALD_SIZE = 128 * 1024, EMERALD_SECTOR = 4096, EMERALD_SECTORS = 14, EMERALD_SIGNATURE = 0x08012025;
+  const EMERALD_SIZES = [
+    [0x0f2c, 0x0f80, 0x0f80, 0x0f80, 0x0f0c, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x07d0],
+    [0x0f2c, 0x0f80, 0x0f80, 0x0f80, 0x0f08, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x07d0],
+    [0x0f08, 0x0f80, 0x0f80, 0x0f80, 0x0dc4, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x07d0],
+    [0x0f08, 0x0f80, 0x0f80, 0x0f80, 0x0dc0, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x0f80, 0x07d0],
+  ];
+  const emeraldU16 = (b, o) => b[o] | (b[o + 1] << 8);
+  const emeraldU32 = (b, o) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
+  const emeraldChecksum = (b, o, size) => {
+    let sum = 0;
+    for (let i = 0; i + 3 < size; i += 4) sum = (sum + emeraldU32(b, o + i)) >>> 0;
+    return ((sum >>> 16) + (sum & 0xffff)) & 0xffff;
+  };
+  const emeraldFlash = (s) => {
+    try {
+      if (!s || typeof s.flash !== 'string') return null;
+      const bin = atob(s.flash);
+      if (bin.length !== EMERALD_SIZE) return null;
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    } catch { return null; }
+  };
+  const emeraldSlot = (b, slot, sizes) => {
+    let seen = 0;
+    for (let i = 0; i < EMERALD_SECTORS; i++) {
+      const o = (slot * EMERALD_SECTORS + i) * EMERALD_SECTOR;
+      if (emeraldU32(b, o + 0xff8) !== EMERALD_SIGNATURE) continue;
+      const id = emeraldU16(b, o + 0xff4), size = sizes[id];
+      if (size !== undefined && emeraldU16(b, o + 0xff6) === emeraldChecksum(b, o, size)) seen |= 1 << id;
+    }
+    return seen === (1 << EMERALD_SECTORS) - 1 ? emeraldU32(b, slot * EMERALD_SECTORS * EMERALD_SECTOR + 0xffc) : null;
+  };
+  // The save counter is 32-bit and increments; comparing as a signed difference keeps a
+  // wrapped counter newer than the one before it (0 is newer than 0xFFFFFFFF).
+  const emeraldNewer = (x, y) => ((x - y) | 0) > 0;
+  const emeraldNewest = (b) => {
+    let best = null;
+    for (const sizes of EMERALD_SIZES) for (let slot = 0; slot < 2; slot++) {
+      const counter = emeraldSlot(b, slot, sizes);
+      if (counter !== null && (!best || emeraldNewer(counter, best.counter))) best = { slot, counter };
+    }
+    return best;
+  };
+
   // merge(mine, theirs): settings come from `mine`, progress from both.
   globalThis.GAMES = {
     rillwork: {
@@ -171,6 +222,44 @@
         return { ...(by(b) > by(a) ? b : a), sound: a.sound, have: both((s) => s.have || Object.values(s.wear || {})), friends: both((s) => s.friends || []) };
       },
       progress: (s) => (count(s.stripes) > 0 ? [`${count(s.stripes)} of 7 rainbow stripes`, count(s.stripes) / 7] : s.rounds > 0 && [s.rounds === 1 ? '1 rainbow' : `${s.rounds} rainbows`, null]),
+      home: 'body[data-s=title]',
+    },
+    emerald: {
+      key: 'emerald.v1',
+      // One Emerald flash holds two save slots: the higher save counter wins whole, or the
+      // later write when both saves were made the same number of times.
+      merge: (a, b) => {
+        const fa = emeraldFlash(a), fb = emeraldFlash(b);
+        const ma = fa && emeraldNewest(fa), mb = fb && emeraldNewest(fb);
+        if (!ma) return mb ? b : a;
+        if (!mb) return a;
+        if (emeraldNewer(ma.counter, mb.counter)) return a;
+        if (emeraldNewer(mb.counter, ma.counter)) return b;
+        return (b.at || 0) > (a.at || 0) ? b : a;
+      },
+      progress: (s) => {
+        const b = emeraldFlash(s), info = b && emeraldNewest(b);
+        if (!info) return null;
+        const first = info.slot * EMERALD_SECTORS;
+        let block2 = null, flags = null;
+        for (let i = 0; i < EMERALD_SECTORS; i++) {
+          const o = (first + i) * EMERALD_SECTOR;
+          if (emeraldU32(b, o + 0xff8) !== EMERALD_SIGNATURE) continue;
+          const id = emeraldU16(b, o + 0xff4);
+          if (id === 0) block2 = o;
+          if (id === 2) flags = o + 0x1270 - 0xf80;
+        }
+        if (block2 === null) return null;
+        const hours = emeraldU16(b, block2 + 0x0e), minutes = b[block2 + 0x10];
+        if (!hours && !minutes) return null;
+        let badges = 0;
+        if (flags !== null) for (let n = 1; n <= 8; n++) {
+          const bit = 0x866 + n;
+          if (b[flags + (bit >> 3)] & (1 << (bit & 7))) badges++;
+        }
+        const time = hours ? `${hours}h ${minutes}m` : `${minutes}m`;
+        return [badges ? `${badges} badge${badges === 1 ? '' : 's'} · ${time}` : time, null];
+      },
       home: 'body[data-s=title]',
     },
     nds: {

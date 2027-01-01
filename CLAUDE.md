@@ -876,7 +876,7 @@ and disks, system load, every service, activity, backups and jobs. Rust and Svel
 ### Games (galactica)
 
 `https://games.arsfeld.one` is an installable homepage for browser games made as Claude
-artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Trestle, building bridges and driving over them; Branchline, building a railway and making it pay; Stillhour, an isometric role-playing game; Cotton Candy Unicorn, catching clouds for small children, folder `unicorn`, drawings made by `tools/unicorn-art.cjs`; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device; Gen1Recomp, a LÖVE desktop remake of the Game Boy and Game Boy Color Pokémon games).
+artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Trestle, building bridges and driving over them; Branchline, building a railway and making it pay; Stillhour, an isometric role-playing game; Cotton Candy Unicorn, catching clouds for small children, folder `unicorn`, drawings made by `tools/unicorn-art.cjs`; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device; Gen1Recomp, a LÖVE desktop remake of the Game Boy and Game Boy Color Pokémon games; Pokémon Emerald, its decompilation compiled to WebAssembly and played with no emulator).
 **Anyone can play**; signing in (Authelia, through `/login`) is optional and keeps progress on
 the server. Package `packages/games`, module
 `modules/hosts/galactica/services/games.nix`. Games are copied in unchanged under `library/`;
@@ -936,6 +936,12 @@ Gen1Recomp (`packages/games/gen1recomp/`, see its README) is built from the upst
 proprietary, so `package.nix` deletes it from the fetched source before that reaches the public cache: keep that when updating.
 Players add their own cartridge file, which stays in their browser (IndexedDB) and never reaches the server; only saves do.
 **Never put a cartridge file, or anything extracted from one, in this repo or the nix store.**
+Pokémon Emerald (`library/emerald/`) is pokeemerald-wasm: the pret/pokeemerald decompilation compiled
+straight to WebAssembly, with no ROM or emulator; `packages/pokeemerald` builds it from the pinned source
+(no upstream license, and it embeds Emerald's game data; see `library/emerald/README.md`). Its 128 KiB
+flash save lives in `emerald.v1` as `{flash, at}` (base64) and merges by the higher save counter;
+progress shows badges and play time. The wasm reserves 256 MiB of linear memory. `js/app.js` is the
+upstream frontend adapted to the site's single-key save and title screen.
 
 ### Codeman (agent dashboard on raider)
 
