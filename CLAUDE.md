@@ -911,7 +911,8 @@ Wishfall (`library/wishfall/`) has five boards to a world. A new world needs an 
 add at the end; the daily board's pool grows on a fixed future date (`dailyLevel`), so a board already played never changes.
 Branchline's rules (`library/branchline/js/sim.js`, routes in `js/rail.js`) run without a page, and `js/bot.js` plays them, so balance can
 be measured from Node. Regions, prices and engines are `js/data.js`. The player lays the track and stations (Build mode in `js/main.js`); the
-map owns track, and a line only joins two stations and finds its own way over it. A save holds tiles and place numbers, and the land is worked out from
+map owns track, and a line only joins two stations and finds its own way over it. Signals are worked out from the track (`signals()` in `js/sim.js`), one train to a block,
+so more junctions mean more waiting; short gaps and missing curves are laid for the player (`hook`, `ease`). A save holds tiles and place numbers, and the land is worked out from
 the region, so changing a region's `land` or `places`, or `js/land.js`, breaks railways there and the title's (`js/demo.js`, a saved one).
 Stillhour's story is `library/stillhour/js/story.js` (`STEPS` drives the goals; a save holds the step number, so only
 add steps at the end), places `js/maps.js`, numbers `js/data.js`; the battle rules (`js/fight.js`) run without a page.

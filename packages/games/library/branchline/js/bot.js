@@ -9,7 +9,7 @@ export class Bot {
   tick() {
     const s = this.sim; if (s.offer) s.choose([...s.offer].sort((a, b) => TASTE.indexOf(a) - TASTE.indexOf(b))[0]);
     if (s.t < this.next) return; this.next = s.t + MONTH * this.every;
-    for (const q of s.stations) if (!q.size && q.jam > .7 && s.cash > 60000) s.enlarge(q);
+    for (const q of s.stations) if (q.size < 2 && q.jam > .7 && s.cash > 60000) s.enlarge(q);
     if (s.dated().length && s.cash > s.renewCost() * 1.6) s.renew();
     if (s.loan && s.cash > 250000 + s.loan) s.repay(s.loan);
     if (s.lines.length >= this.lines) return;

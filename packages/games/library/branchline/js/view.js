@@ -5,7 +5,7 @@ import { N, CARGO } from './data.js';
 import { PAD, FINE, W, LEVEL, fbm, hash, clamp, step } from './land.js';
 import { Way, DX, DY, LEN, key, opp, kindAt } from './rail.js';
 import { MAIN, CAR, LOCO, YEAR } from './sim.js';
-import { Geo, ENGINE, SMOKE, WAGONS, LOADS, LOADY, HOUSES, WORKS, TREES, stationModel, wheelModel, pumpModel } from './models.js';
+import { Geo, ENGINE, SMOKE, WAGONS, LOADS, LOADY, HOUSES, WORKS, TREES, stationModel, signalModel, armModel, wheelModel, pumpModel } from './models.js';
 
 const { min, max, floor, hypot, PI, sin, cos, abs, atan2, exp, sqrt, round } = Math;
 export const HUES = ['#c8402f', '#22577a', '#d98e1f', '#2f7d5b', '#7a3e6d', '#1f8a94', '#8c4a2f', '#4a5a9c', '#a8324e', '#5f7a2c'];
@@ -66,10 +66,10 @@ export class View {
     const near = (cx, cy, R, f) => { const i0 = max(0, floor((cx - R + PAD) * FINE)), i1 = min(W - 1, (cx + R + PAD) * FINE + 1), j0 = max(0, floor((cy - R + PAD) * FINE)), j1 = min(W - 1, (cy + R + PAD) * FINE + 1); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) f(i / FINE - PAD - cx, j / FINE - PAD - cy, j * W + i); };
     const put = (o, w, z) => { if (w > tw[o] + .001) { tw[o] = w; tz[o] = z; } else if (w > tw[o] - .001) tz[o] = min(tz[o], z); };
     for (const n of rail.nodes.values()) {
-      if (n.st) { if (n.x === n.st.x && n.y === n.st.y) { const a = n.st.o ? 1.45 : 2.45, b = n.st.o ? 2.45 : 1.45; near(n.x, n.y, 4, (x, y, o) => put(o, 1 - step(.1, 1.3, hypot(max(0, abs(x) - a), max(0, abs(y) - b))), n.z - .12)); } continue; }
+      if (n.st) { if (n.x === n.st.x && n.y === n.st.y) { const A = n.st.h + .45, B = n.st.size ? 1.45 : .45, a = n.st.o ? B : A, b = n.st.o ? A : B; near(n.x, n.y, 4, (x, y, o) => put(o, 1 - step(.1, 1.3, hypot(max(0, abs(x) - a), max(0, abs(y) - b))), n.z - .12)); } continue; }
       if (n.kind !== 'g') continue; const walls = [];
       for (let d = 0; d < 8; d++) if (n.out[d] && this.next(n, d)?.kind === 't') walls.push(d);
-      for (let d = 0; d < 8; d++) { if (!n.out[d]) continue; const q = this.next(n, d); if (!q) continue; const l = LEN[d] / 2, ux = DX[d] / LEN[d], uy = DY[d] / LEN[d], e = (q.z + n.z) / 2; near(n.x, n.y, 2, (x, y, o) => { for (const w of walls) if ((x * DX[w] + y * DY[w]) / LEN[w] > LEN[w] / 2 - .02) return; const t = clamp(x * ux + y * uy, 0, l), r = hypot(x - ux * t, y - uy * t); if (r < 1.4) put(o, 1 - step(.52, 1.35, r), lerp(n.z, e, t / l) - .12); }); }
+      for (let d = 0; d < 8; d++) { if (!n.out[d]) continue; const q = this.next(n, d); if (!q) continue; const l = LEN[d] / 2, ux = DX[d] / LEN[d], uy = DY[d] / LEN[d], e = this.edge(n, d, q); near(n.x, n.y, 2, (x, y, o) => { for (const w of walls) if ((x * DX[w] + y * DY[w]) / LEN[w] > LEN[w] / 2 - .02) return; const t = clamp(x * ux + y * uy, 0, l), r = hypot(x - ux * t, y - uy * t); if (r < 1.4) put(o, 1 - step(.52, 1.35, r), lerp(n.z, e, t / l) - .12); }); }
     }
     for (let o = 0; o < W * W; o++) if (tw[o]) hv[o] = h[o] < 0 && tw[o] < .5 ? h[o] : lerp(h[o], tz[o], tw[o]);
     for (let k = 0; k < 4; k++) for (let j = 1; j < W - 1; j++) for (let i = 1; i < W - 1; i++) { const o = j * W + i, w = tw[o]; if (w > .02 && w < .8 && h[o] > 0) hv[o] = min(hv[o], lerp(hv[o], (hv[o - 1] + hv[o + 1] + hv[o - W] + hv[o + W]) / 4, .8)); } // no crags left between two cuttings
@@ -174,21 +174,27 @@ export class View {
       const arms = [], set = new Set(); for (let d = 0; d < 8; d++) if (n.out[d]) arms.push(d); const lone = new Set(arms); for (const a of arms) for (const b of arms) { if (a >= b) continue; const t = (b - a + 8) & 7; if (t > 2 && t < 6) { set.add(a * 8 + b); lone.delete(a); lone.delete(b); } } if (n.st) { const d = n.st.o ? 2 : 0; set.add(d * 8 + d + 4); lone.delete(d); lone.delete(d + 4); }
       if (set.size || lone.size) ways.set(n, [set, lone]);
     }
+    const thin = (q) => q?.st && !q.st.size;
     for (const [n, [set, lone]] of ways) {
-      let lift = 0; const one = (c, a, b) => { if (n.kind !== 't') { this.strip(bed, iron, c, n.kind, lift); lift += .0015; } if (n.kind === 'b' && !n.st) this.bridge(work, n, c, a, b); };
-      for (const q of set) one(this.curve(n, q >> 3, q & 7), q >> 3, q & 7); for (const a of lone) { const c = this.curve(n, a, opp(a)).slice(0, 6); one(c, a, opp(a)); if (n.kind !== 't') this.buffer(work, c[5], c[4]); }
-      if (n.st && n.end && !n.out[n.face] && n.n < 2) { const c = this.curve(n, opp(n.face), n.face); this.buffer(work, c[7], c[6]); }
-      if (n.kind !== 't' && !n.st) for (let d = 0; d < 8; d++) if (n.out[d]) { const q = this.next(n, d); if (q?.kind === 't') this.portal(work, n, d, (n.z + q.z) / 2); }
+      if (n.st && !n.end) continue; // drawn with the station
+      const meet = this.meets(n), count = (a) => [...set].filter((q) => q >> 3 === a || (q & 7) === a).length;
+      for (const q of set) {
+        let a = q >> 3, b = q & 7; if (n.st ? b === opp(n.face) : count(b) > count(a)) [a, b] = [b, a]; if (n.st && (a !== opp(n.face) || !n.out[b])) continue; const c = this.curve(n, a, b), ta = thin(this.next(n, a)), tb = thin(this.next(n, b));
+        if (n.kind !== 't') { if (n.st?.size) this.throat(bed, iron, n, c); else if (n.st) { this.pad(bed, c, 'g'); this.single(bed, iron, c, 0); } else if (meet || ta || tb) { this.pad(bed, c, n.kind); for (const m of [MAIN, -MAIN]) { const off = (t) => { const k = t * t * (3 - 2 * t); return m * (ta ? k : 1) * (tb ? 1 - k : 1); }; this.single(bed, iron, c, off); } } else this.strip(bed, iron, c, n.kind, 0); }
+        if (n.kind === 'b' && !n.st) this.bridge(work, n, c, a, b);
+      }
+      for (const a of lone) { const c = this.curve(n, a, opp(a)).slice(0, 6); if (n.kind !== 't') { this.strip(bed, iron, c, n.kind, 0); this.buffer(work, c[5], c[4]); } if (n.kind === 'b' && !n.st) this.bridge(work, n, c, a, opp(a)); }
+      if (n.kind !== 't' && !n.st) for (let d = 0; d < 8; d++) if (n.out[d]) { const q = this.next(n, d); if (q?.kind === 't') this.portal(work, n, d, this.edge(n, d, q)); }
     }
-    for (const s of stations) this.throats(bed, iron, s);
-    const add = (g, m, cast = true) => { const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false; G.add(o); }; this.bedMat ||= mat({ key: 'bed', side: T.DoubleSide, vpars: 'attribute vec3 uvk; varying vec3 vU;', vmain: 'vU = uvk;', pars: 'varying vec3 vU;', body: 'float a = vU.z > .5 ? abs(vU.x) : abs(abs(vU.x) - .17); float s = (1. - smoothstep(.082, .088, a)) * step(fract(vU.y / .088), .5); float g = h21(floor(vW.xz * 38.)) * .16 + .9; diffuseColor.rgb = mix(diffuseColor.rgb * g, vec3(.17, .12, .1), s);' });
+    for (const s of stations) this.throats(bed, iron, work, s); this.laid = (this.laid || 0) + 1; this.signals();
+    const add = (g, m, cast = true) => { const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false; G.add(o); }; this.bedMat ||= mat({ key: 'bed', side: T.DoubleSide, vpars: 'attribute vec3 uvk; varying vec3 vU;', vmain: 'vU = uvk;', pars: 'varying vec3 vU;', body: 'float a = vU.z > .5 ? abs(vU.x) : abs(abs(vU.x) - .17); float s = (1. - smoothstep(.082, .088, a)) * step(fract(vU.y / .088), .5); if (vU.z > 1.5 && s < .5) discard; float g = h21(floor(vW.xz * 38.)) * .16 + .9; diffuseColor.rgb = mix(diffuseColor.rgb * g, vec3(.17, .12, .1), s);' });
     if (bed.p.length) { add(bed.build(), this.bedMat, false); add(iron.build(), this.solid, false); if (work.p.length) add(work.build(), this.solid); }
     for (const s of stations) { const g = this.model(`station${s.size}${this.sim.region.look}`, () => stationModel(s.size, this.sim.region.look)), m = new T.Mesh(g, this.solid); m.position.set(s.x, s.z * LEVEL + .01, s.y); if (s.o) m.rotation.y = s.p.x < s.x ? PI / 2 : -PI / 2; else if (s.p.y > s.y) m.rotation.y = PI; m.castShadow = m.receiveShadow = true; G.add(m); }
   }
   // The middle of the track through a tile, from one arm to another: points with a normal.
   curve(n, a, b, k = 8) {
-    const z0 = ((this.next(n, a)?.z ?? n.z) + n.z) / 2, z2 = ((this.next(n, b)?.z ?? n.z) + n.z) / 2, x0 = n.x + DX[a] / 2, y0 = n.y + DY[a] / 2, x2 = n.x + DX[b] / 2, y2 = n.y + DY[b] / 2, out = []; let v = 0, px = x0, py = y0;
-    for (let i = 0; i <= k; i++) { const t = i / k, u = 1 - t, x = u * u * x0 + 2 * u * t * n.x + t * t * x2, y = u * u * y0 + 2 * u * t * n.y + t * t * y2, z = u * u * z0 + 2 * u * t * n.z + t * t * z2, dx = u * (n.x - x0) + t * (x2 - n.x), dy = u * (n.y - y0) + t * (y2 - n.y), l = hypot(dx, dy); v += hypot(x - px, y - py); px = x; py = y; out.push({ x, y: z * LEVEL, z: y, nx: dy / l, nz: -dx / l, v }); }
+    const z0 = this.edge(n, a), z2 = this.edge(n, b), x0 = n.x + DX[a] / 2, y0 = n.y + DY[a] / 2, x2 = n.x + DX[b] / 2, y2 = n.y + DY[b] / 2, out = []; let v = 0, px = x0, py = y0; const meet = this.meets(n);
+    for (let i = 0; i <= k; i++) { const t = i / k, u = 1 - t, x = u * u * x0 + 2 * u * t * n.x + t * t * x2, y = u * u * y0 + 2 * u * t * n.y + t * t * y2, z = meet ? n.z + (z0 - n.z) * max(0, 1 - 2 * t) ** 2 + (z2 - n.z) * max(0, 2 * t - 1) ** 2 : u * u * z0 + 2 * u * t * n.z + t * t * z2, dx = u * (n.x - x0) + t * (x2 - n.x), dy = u * (n.y - y0) + t * (y2 - n.y), l = hypot(dx, dy); v += hypot(x - px, y - py); px = x; py = y; out.push({ x, y: z * LEVEL, z: y, nx: dy / l, nz: -dx / l, v, t }); }
     return out;
   }
   // The stop where track ends for now.
@@ -198,15 +204,31 @@ export class View {
     for (const o of [MAIN, -MAIN]) this.rails(iron, c, o);
   }
   rails(iron, c, off) { const h0 = .034, h1 = RAIL; for (const s of [-.045, .045]) for (let i = 1; i < c.length; i++) { const p = c[i - 1], q = c[i], P = (e, k, y) => { const o = (typeof off === 'function' ? off(e.t) : off) + s + k; return [e.x + e.nx * o, e.y + y, e.z + e.nz * o]; }, t = .007; iron.quad(P(p, t, h1), P(p, -t, h1), P(q, -t, h1), P(q, t, h1), '#d8d2c6'); iron.quad(P(p, -t, h0), P(q, -t, h0), P(q, -t, h1), P(p, -t, h1), '#6b5548'); iron.quad(P(q, t, h0), P(p, t, h0), P(p, t, h1), P(q, t, h1), '#6b5548'); } }
-  throats(bed, iron, s) {
-    const d = s.o ? 2 : 0, dx = DX[d], dy = DY[d], nx = dy, nz = -dx, y = s.z * LEVEL, pt = (u, t) => ({ x: s.x + dx * u, z: s.y + dy * u, y, nx, nz, v: u + 9, t }), flat = [pt(-1.5), pt(1.5)], wide = s.size ? 1.06 : .62; bed.run([pt(-1.52), pt(1.52)], [[-wide - .02, .02], [wide + .02, .02]], '#a89b85', -.004, 2);
-    for (let i = 0; i < s.plat.length; i++) { const o = PLAT[i]; bed.run(flat, [[-.1, .03], [.1, .03]], '#b5a78e', .002, 1, o); this.rails(iron, flat, o); for (const e of [1, -1]) for (const m of [MAIN, -MAIN]) { const c = []; for (let k = 0; k <= 10; k++) c.push(pt(e * (1.5 + k / 10), k / 10)); const off = (t) => lerp(o, m, t * t * (3 - 2 * t)); if (e < 0) c.reverse(); bed.run(c, [[-.1, .029], [.1, .029]], '#b5a78e', .001 * i, 1, off); this.rails(iron, c, off); } }
+  // Where tracks meet: one level bed for all of them, then each track by itself on its own sleepers.
+  pad(bed, c, kind) { const deck = kind === 'b', w = deck ? .4 : .34; bed.run(c, deck ? [[-w, .035], [w, .035]] : [[-.47, -.05], [-w, .032], [w, .032], [.47, -.05]], deck ? '#a59a88' : '#b5a78e', 0, 2); }
+  single(bed, iron, c, off) { bed.run(c, [[-.1, .0345], [.1, .0345]], '#b5a78e', .002, 3, off); this.rails(iron, c, off); }
+  // The end of a station, where its platforms come together and the line sets out.
+  throat(bed, iron, n, c) { const s = n.st, k = n.face === 0 || n.face === 2 ? 1 : -1, wide = s.size > 1 ? 1.1 : .66, w = (t) => lerp(wide, .36, t * t * (3 - 2 * t)); for (let i = 1; i < c.length; i++) { const a = c[i - 1], b = c[i], A = w(a.t), B = w(b.t); bed.face(a, b, A, B, .03, '#b5a78e'); } for (let i = 0; i < s.plat.length; i++) for (const m of [MAIN, -MAIN]) this.single(bed, iron, c, (t) => lerp(PLAT[i] * k, m, t * t * (3 - 2 * t))); }
+  throats(bed, iron, work, s) {
+    const d = s.o ? 2 : 0, dx = DX[d], dy = DY[d], nx = dy, nz = -dx, y = s.z * LEVEL, pt = (u, t) => ({ x: s.x + dx * u, z: s.y + dy * u, y, nx, nz, v: u + 9, t }), P = s.size ? PLAT.slice(0, s.plat.length) : [0], open = [1, -1].map((e) => { const n = this.sim.rail.nodes.get((((s.y + dy * e * s.h) * N + s.x + dx * e * s.h) << 4) | s.z); return !(n && (n.out[n.face] || n.n > 1)); }), end = (e, u) => e * (open[e > 0 ? 0 : 1] ? u + .12 : u);
+    const U = s.size ? 1.5 : .5, far = (e) => end(e, open[e > 0 ? 0 : 1] ? 1.5 : U), flat = [pt(far(-1)), pt(far(1))], wide = s.size > 1 ? 1.06 : s.size ? .62 : .17; bed.run(flat, [[-wide - .12, -.05], [-wide - .02, .026], [wide + .02, .026], [wide + .12, -.05]], '#b5a78e', 0, 2);
+    for (const o of P) { this.single(bed, iron, flat, o); for (const e of [1, -1]) if (open[e > 0 ? 0 : 1]) { const q = pt(end(e, 1.5)); work.at(q.x + nx * o, y + .03, q.z + nz * o, atan2(-dy * e, dx * e)); work.box(0, 0, 0, .07, .12, .17, '#5a4a42').box(-.045, .065, 0, .03, .05, .2, '#c8402f'); work.up(); } }
+  }
+  // ---- signals: posts beside the track, and arms that drop when the block beyond is clear
+  signals() {
+    const S = this.posts = []; if (this.masts) { this.world.remove(this.masts); this.masts.traverse((o) => o.isInstancedMesh && o.dispose()); } const list = [...this.sim.sig.values()].filter((q) => q.n.kind !== 't' && this.next(q.n, q.d)?.kind !== 't'), G = this.masts = new T.Group(); this.world.add(G); if (!list.length) return;
+    const make = (k, f, m) => { const q = new T.InstancedMesh(this.model(k, f), m, list.length); q.frustumCulled = false; G.add(q); return q; }, post = make('sigpost', signalModel, this.solid), arm = make('sigarm', armModel, this.solid), lamp = make('siglamp', () => { const g = new T.IcosahedronGeometry(1, 1); return g; }, (this.lampMat ||= new T.MeshBasicMaterial())); post.castShadow = arm.castShadow = true; G.arm = arm; G.lamp = lamp;
+    list.forEach((q, i) => { const { n, d } = q, l = LEN[d], ux = DX[d] / l, uz = DY[d] / l, z = this.edge(n, d) * LEVEL, off = q.start ? (n.st.size > 1 ? 1.2 : n.st.size ? .76 : .24) : n.kind === 'b' ? .37 : .4, back = q.start ? .04 : .1, x = n.x + ux * (l / 2 - back) + uz * off, Z = n.y + uz * (l / 2 - back) - ux * off, y = q.start ? n.z * LEVEL : z; const o = { q, i, x, y, z: Z, r: atan2(-uz, ux), side: 1, on: null, a: 0 }; E3.set(0, o.r, 0); M.compose(P3.set(x, y, Z), Q.setFromEuler(E3), S3.setScalar(1)); post.setMatrixAt(i, M); S.push(o); }); this.sigAt = 0; this.work(1, true);
+  }
+  work(dt, all) { // the arms, a few times a second, and smoothly while they move
+    const S = this.posts; if (!S?.length) return; const { arm, lamp } = this.masts, look = all || (this.sigAt -= dt) < 0; if (look) this.sigAt = .2; const big = clamp(this.at.d / 15, .8, 2.3), grow = abs(big - (this.sigBig || 0)) > .04; if (grow) this.sigBig = big; let any = false;
+    for (const o of S) { if (look) { const was = o.on; o.on = this.sim.stop4(o.q); if (was !== o.on || all) { lamp.setColorAt(o.i, CC.set(o.on ? '#ff3b25' : '#3ee07c')); lamp.instanceColor.needsUpdate = true; } } const to = o.on ? 0 : .95; if (all) o.a = to; else if (o.a === to && !grow) continue; o.a = abs(to - o.a) < .02 ? to : lerp(o.a, to, min(1, dt * 9)); any = true; E3.set(o.a, o.r, 0, 'YXZ'); M.compose(P3.set(o.x, o.y + .56, o.z), Q.setFromEuler(E3), S3.setScalar(1)); arm.setMatrixAt(o.i, M); M.compose(P3.set(o.x, o.y + .5 + .04 * this.sigBig, o.z), Q.identity(), S3.setScalar(.042 * this.sigBig)); lamp.setMatrixAt(o.i, M); } E3.order = 'YZX'; S3.setScalar(1); if (any) arm.instanceMatrix.needsUpdate = lamp.instanceMatrix.needsUpdate = true;
   }
   bridge(g, n, c, a, b) {
     const look = this.sim.region.look, wet = this.sim.land.g[n.y * N + n.x] < .15, steel = wet ? look !== 'vale' || this.broad(n) : look === 'mesa', S = { stone: '#c9b898', edge: '#e0d2b3', dark: '#a39274' }, w = .4, at = (p, o, y) => [p.x + p.nx * o, y, p.z + p.nz * o], k = c.length - 1, foot = (p) => min(this.levels(p.x, p.z), this.levels(p.x + p.nx * .3, p.z + p.nz * .3), this.levels(p.x - p.nx * .3, p.z - p.nz * .3)) * LEVEL - .12;
     if (look === 'snow') { S.stone = '#a9a59c'; S.edge = '#d8d6cd'; S.dark = '#87847c'; } const par = (h, t, q) => { for (const o of [w, -w]) for (let i = 1; i <= k; i++) { const p = c[i - 1], r = c[i], e = o > 0 ? 1 : -1; const A = at(p, o, p.y - .05), B = at(r, o, r.y - .05), C2 = at(r, o, r.y + h), D = at(p, o, p.y + h), I = at(p, o - e * t, p.y + h), J = at(r, o - e * t, r.y + h), K = at(p, o - e * t, p.y), L2 = at(r, o - e * t, r.y); if (e > 0) { g.quad(B, A, D, C2, q); g.quad(C2, D, I, J, S.edge); g.quad(K, L2, J, I, q); } else { g.quad(A, B, C2, D, q); g.quad(D, C2, J, I, S.edge); g.quad(L2, K, I, J, q); } } };
     if (!steel) {
-      par(.085, .035, S.stone); const und = c.map((p, i) => { const t = i / k, f = foot(p), tall = p.y - f, rise = min(.34, max(.05, tall - .1)), y = p.y - .1 - rise * (1 - sqrt(max(0, 1 - (2 * t - 1) ** 2 * .985))); return max(y, f); });
+      par(this.meets(n) ? -.01 : .085, .035, S.stone); const und = c.map((p, i) => { const t = i / k, f = foot(p), tall = p.y - f, rise = min(.34, max(.05, tall - .1)), y = p.y - .1 - rise * (1 - sqrt(max(0, 1 - (2 * t - 1) ** 2 * .985))); return max(y, f); });
       for (let i = 1; i <= k; i++) { const p = c[i - 1], q = c[i]; for (const o of [w, -w]) { const A = at(p, o, und[i - 1]), B = at(q, o, und[i]), D = at(p, o, p.y - .05), E = at(q, o, q.y - .05); o > 0 ? g.quad(B, A, D, E, S.stone) : g.quad(A, B, E, D, S.stone); } g.quad(at(p, w, und[i - 1]), at(q, w, und[i]), at(q, -w, und[i]), at(p, -w, und[i - 1]), S.dark); }
       for (const p of [c[0], c[k]]) { const f = foot(p); if (p.y - f > .2) this.pier(g, p, f, p.y - .12, .075, w + .01, S.stone); }
     } else {
@@ -231,10 +253,18 @@ export class View {
   // ---- trains
   makeTrains() { this.cars = new Map(); }
   put(k, make, cap = 90) { let m = this.cars.get(k); if (!m) { m = new T.InstancedMesh(this.model(k, make), this.painted, cap); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.setColorAt(0, CC.set('#fff')); this.cars.set(k, m); this.world.add(m); } return m; }
+  // What each tile of a way is: 1 where tracks meet, 2 in a small station, which has one track.
+  know(w) { w.drawn = this.laid; w.about = Uint8Array.from(w.k, (k) => { const n = this.sim.rail.nodes.get(k); return n ? (this.meets(n) ? 1 : 0) | (n.st && !n.st.size ? 2 : 0) : 0; }); const N2 = w.k.map((k) => this.sim.rail.nodes.get(k)); w.rim = w.p.map((p, i) => (i && N2[i] && N2[i - 1] ? this.edge(N2[i - 1], w.out[i - 1], N2[i]) : p[2])); w.rim.push(w.p[w.n - 1][2]); }
+  meets(n) { return this.sim.rail.arms(n) > 2; }
+  // How high the track is where it leaves a tile. Junctions and stations are level, and the slope
+  // begins outside them.
+  edge(n, d, q = this.next(n, d)) { if (!q || q.z === n.z) return n.z; const a = n.st || this.meets(n), b = q.st || this.meets(q); return a && !b ? n.z : b && !a ? q.z : (n.z + q.z) / 2; }
   // Where a point s along a train's way is, moved over to the track it uses there.
   spot(t, w, s, o) {
-    w.pos(s, t.vi || 0, o); const n = w.n, sign = (d) => (d === 0 || d === 2 ? 1 : -1); let off = MAIN; const mid = (c) => c * c * (3 - 2 * c);
-    if (s < w.cum[4]) { const p = PLAT[t.plat] * sign(w.in[0]); off = s < w.cum[3] ? p : lerp(p, MAIN, mid((s - w.cum[3]) / w.len[3])); } else if (s > w.cum[n - 4]) { const p = t.hi >= n - 1 && t.state === 'run' ? PLAT[t.plat2] * sign(w.out[n - 1]) : MAIN; off = s > w.cum[n - 3] ? p : lerp(MAIN, p, mid((s - w.cum[n - 4]) / w.len[n - 4])); }
+    w.pos(s, t.vi || 0, o); if (w.drawn !== this.laid) this.know(w); const n = w.n, sign = (d) => (d === 0 || d === 2 ? 1 : -1), mid = (c) => c * c * (3 - 2 * c), i = o.i ?? 0, c = clamp((s - w.cum[i]) / w.len[i], 0, 1), K = w.about; let off = MAIN;
+    if (K[i] & 2) off = 0; else if (i && K[i - 1] & 2) off = MAIN * mid(c) * (K[min(n - 1, i + 1)] & 2 ? 1 - mid(c) : 1); else if (i < n - 1 && K[i + 1] & 2) off = MAIN * (1 - mid(c));
+    else if (s < w.cum[4]) { const p = PLAT[t.plat] * sign(w.in[0]); off = s < w.cum[3] ? p : lerp(p, MAIN, mid(c)); } else if (s > w.cum[n - 4]) { const p = t.hi >= n - 1 && t.state === 'run' ? PLAT[t.plat2] * sign(w.out[n - 1]) : MAIN; off = s > w.cum[n - 3] ? p : lerp(MAIN, p, mid(c)); }
+    const z = w.p[i][2], a = w.rim[i] - z, b = w.rim[i + 1] - z; o.z = K[i] & 1 ? z + a * max(0, 1 - 2 * c) ** 2 + b * max(0, 2 * c - 1) ** 2 : z + a * (1 - c) ** 2 + b * c * c;
     o.X = o.x + o.dy * off; o.Z = o.y - o.dx * off; o.Y = o.z * LEVEL + RAIL; return o;
   }
   drawTrains(dt) {
@@ -273,15 +303,17 @@ export class View {
     const under = [], done = new Set(), dug = (n, q) => q && (n.kind === 't' || q.kind === 't'), id = (n, q) => [[n.x, n.y, n.z].join(), [q.x, q.y, q.z].join()].sort().join('/');
     const walk = (n, d) => { const w = []; for (;;) { const q = rail.next(n, d); if (!dug(n, q) || done.has(id(n, q))) return w; done.add(id(n, q)); w.push([q.x, q.y, q.z]); n = q; const e = [0, 1, -1].map((k) => (d + k + 8) % 8).find((k) => { const r = rail.next(q, k); return dug(q, r) && !done.has(id(q, r)); }); if (e === undefined) return w; d = e; } };
     for (const n of rail.nodes.values()) for (let d = 0; d < 8; d++) { const on = walk(n, d); if (!on.length) continue; const back = []; for (const k of [4, 3, 5]) if (!back.length) back.push(...walk(n, (d + k) % 8)); under.push(new Way([...back.reverse(), [n.x, n.y, n.z], ...on])); } if (under.length) G.add(this.ribbon(under, '#7fd0ff', { wide: .16 }));
-    if (tool !== 'track') return; const ends = []; for (const s of stations) for (const e of [-1, 1]) { const d = s.o ? 2 : 0; ends.push([s.x + DX[d] * e * 2.75, s.y + DY[d] * e * 2.75, s.z]); } for (const n of rail.nodes.values()) if (n.n === 1 && !n.st) { let d = 0; while (!n.out[d]) d++; ends.push([n.x - DX[d] * .3, n.y - DY[d] * .3, n.z]); }
+    if (tool !== 'track') return;
+    const ends = []; for (const s of stations) for (const e of [-1, 1]) { const d = s.o ? 2 : 0; ends.push([s.x + DX[d] * e * (s.h + .6), s.y + DY[d] * e * (s.h + .6), s.z]); } for (const n of rail.nodes.values()) if (n.n === 1 && !n.st) { let d = 0; while (!n.out[d]) d++; ends.push([n.x - DX[d] * .3, n.y - DY[d] * .3, n.z]); }
     const disc = this.model('disc', () => { const g = new T.CircleGeometry(1, 20); g.rotateX(-PI / 2); return g; }), put = (r, c, o, lift) => { const m = new T.InstancedMesh(disc, new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthTest: false, depthWrite: false }), max(1, ends.length)); m.size2 = () => { const k = r * clamp(this.at.d / 26, .45, 1.5); ends.forEach(([x, y, z], i) => { M.compose(P3.set(x, max(z * LEVEL, 0) + .1 + lift, y), Q.identity(), S3.setScalar(k)); m.setMatrixAt(i, M); }); S3.setScalar(1); m.instanceMatrix.needsUpdate = true; }; m.size2(); m.count = ends.length; m.renderOrder = 10; m.frustumCulled = false; G.add(m); return m; }; put(.34, '#fffaf0', 1, 0); put(.22, '#c8402f', 1, .004);
   }
   // A station held over the ground before it is built: green where it may stand, red where not.
-  station(q, size = 0) {
+  station(q, size = 0, joins = []) {
     this.away('standing'); if (!q) return; const G = this.standing = new T.Group(), look = this.sim.region.look, y = q.z * LEVEL + .03; this.world.add(G); this.heldMat ||= [mat({ key: 'held', transparent: true, emissive: '#1c1a12' }), mat({ key: 'held', transparent: true, emissive: '#8a2013' })];
     const m = new T.Mesh(this.model(`station${size}${look}`, () => stationModel(size, look)), this.heldMat[q.ok ? 0 : 1]); m.position.set(q.x, y, q.y); const p = q.p || { x: q.x, y: q.y }; if (q.o) m.rotation.y = p.x < q.x ? PI / 2 : -PI / 2; else if (p.y > q.y) m.rotation.y = PI; m.castShadow = true; G.add(m);
-    const f = new T.PlaneGeometry(5.3, 3.3); f.rotateX(-PI / 2); if (q.o) f.rotateY(PI / 2); const base = this.flat(f, q.ok ? '#fffaf0' : '#ff7a5c', .62); base.position.set(q.x, y + .02, q.y); base.renderOrder = -1; G.add(base);
-    const s = new T.Shape([new T.Vector2(0, -.55), new T.Vector2(.62, 0), new T.Vector2(0, .55)]); for (const e of [0, 1]) { const a = new T.ShapeGeometry(s); a.rotateX(-PI / 2); a.translate(2.7, 0, 0); a.rotateY((q.o ? PI / 2 : 0) + e * PI); const t = this.flat(a, '#fffaf0', .95); t.position.set(q.x, y + .05, q.y); G.add(t); }
+    const f = new T.PlaneGeometry(...(size ? [5.3, 3.3] : [3.3, 1.4])); f.rotateX(-PI / 2); if (q.o) f.rotateY(PI / 2); const base = this.flat(f, q.ok ? '#fffaf0' : '#ff7a5c', .62); base.position.set(q.x, y + .02, q.y); base.renderOrder = -1; G.add(base);
+    const s = new T.Shape([new T.Vector2(0, -.55), new T.Vector2(.62, 0), new T.Vector2(0, .55)]); for (const e of [0, 1]) { const a = new T.ShapeGeometry(s); a.rotateX(-PI / 2); a.translate(size ? 2.7 : 1.7, 0, 0); a.rotateY((q.o ? PI / 2 : 0) + e * PI); const t = this.flat(a, '#fffaf0', .95); t.position.set(q.x, y + .05, q.y); G.add(t); }
+    for (const w of joins) G.add(this.ribbon(w.way, '#9be3b4', { plan: true, wide: .22 }));
   }
   rub(list) { this.away('rubbed'); if (!list?.length) return; const w = []; for (const n of list) { let any = false; for (let d = 0; d < 8; d++) { const q = this.sim.rail.next(n, d); if (q && !(n.st && q.st === n.st)) { w.push(new Way([[n.x, n.y, n.z], [q.x, q.y, q.z]])); any = true; } } void any; } if (w.length) { this.rubbed = this.ribbon(w, '#ff5a3c', { wide: .42 }); this.world.add(this.rubbed); } }
   pick(line) { if (this.glowing) { this.world.remove(this.glowing); this.glowing.geometry.dispose(); this.glowing = null; } if (line) { this.glowing = this.ribbon(line.ways[0], HUES[line.color]); this.world.add(this.glowing); } }
@@ -323,7 +355,7 @@ export class View {
     air.uTime.value = time; const y = (this.sim.t / YEAR) % 1, L = this.look; air.uCold.value = L.snow || L.strata ? 0 : clamp(1 - abs(y < .5 ? y : y - 1) * 9, 0, 1) * .9; this.aim(dt); if (this.hints && abs(this.at.d - (this.hintD || 0)) > .4) { this.hintD = this.at.d; for (const m of this.hints.children) m.size2?.(); }
     for (const w of this.works) for (const [m, k, v] of w.spin) { if (k === 'nod') m.rotation.z = sin(time * 1.9 * v) * .28; else m.rotation.z = time * v; }
     this.chim = (this.chim || 0) - dt; if (this.chim < 0) { this.chim = .24; if (this.near) for (const w of this.works) for (const [x, h, z] of w.w.smoke) if (w.p.station && hypot(w.p.x - this.at.x, w.p.y - this.at.y) < this.at.d && Math.random() < .6) this.puff(w.p.x + x, w.m.position.y + h, w.p.y + z, .085, '#e9e2d6', 0, 0, 3.2); }
-    this.drawTrains(dt * min(3, speed)); this.drawSmoke(dt * (speed ? min(2, speed) : 0)); this.r.render(this.scene, this.cam);
+    this.drawTrains(dt * min(3, speed)); this.work(dt); this.drawSmoke(dt * (speed ? min(2, speed) : 0)); this.r.render(this.scene, this.cam);
   }
 }
 // The ballast, with where each point lies across and along the track kept for its shader.
@@ -331,8 +363,10 @@ class Strip {
   p = []; n = []; c = []; u = [];
   run(c, prof, color, lift = 0, one = 0, off = 0) {
     CC.set(color); const R = CC.r, G = CC.g, B = CC.b, O = (e) => (typeof off === 'function' ? off(e.t) : off), P = (e, [o, y]) => [e.x + e.nx * (o + O(e)), e.y + y + lift, e.z + e.nz * (o + O(e))];
-    for (let i = 1; i < c.length; i++) for (let j = 1; j < prof.length; j++) { const a = c[i - 1], b = c[i], s = prof[j - 1], t = prof[j], q = [P(a, s), P(a, t), P(b, t), P(b, s)], flat = s[1] === t[1]; const nx = flat ? 0 : Math.sign(s[0] + t[0]) * a.nx * .6, nz = flat ? 0 : Math.sign(s[0] + t[0]) * a.nz * .6; for (const k of [0, 2, 1, 0, 3, 2]) { this.p.push(...q[k]); this.n.push(nx, 1, nz); this.c.push(R, G, B); const e = k === 0 || k === 1 ? a : b, w = k === 0 || k === 3 ? s : t; this.u.push(one === 2 ? 9 : w[0], e.v, one === 1 ? 1 : 0); } }
+    for (let i = 1; i < c.length; i++) for (let j = 1; j < prof.length; j++) { const a = c[i - 1], b = c[i], s = prof[j - 1], t = prof[j], q = [P(a, s), P(a, t), P(b, t), P(b, s)], flat = s[1] === t[1]; const nx = flat ? 0 : Math.sign(s[0] + t[0]) * a.nx * .6, nz = flat ? 0 : Math.sign(s[0] + t[0]) * a.nz * .6; for (const k of [0, 2, 1, 0, 3, 2]) { this.p.push(...q[k]); this.n.push(nx, 1, nz); this.c.push(R, G, B); const e = k === 0 || k === 1 ? a : b, w = k === 0 || k === 3 ? s : t; this.u.push(one === 2 ? 9 : w[0], e.v, one === 1 ? 1 : one === 3 ? 2 : 0); } }
   }
+  // A piece of level ground between two points, as wide at each as asked.
+  face(a, b, A, B, y, color) { CC.set(color); const P = (e, o, h) => [e.x + e.nx * o, e.y + h, e.z + e.nz * o], quad = (q) => { for (const k of [0, 2, 1, 0, 3, 2]) { this.p.push(...q[k]); this.n.push(0, 1, 0); this.c.push(CC.r, CC.g, CC.b); this.u.push(9, 0, 0); } }; quad([P(a, -A, y), P(a, A, y), P(b, B, y), P(b, -B, y)]); quad([P(a, A, y), P(a, A + .12, -.05), P(b, B + .12, -.05), P(b, B, y)]); quad([P(a, -A - .12, -.05), P(a, -A, y), P(b, -B, y), P(b, -B - .12, -.05)]); }
   build() { const g = new T.BufferGeometry(), f = (a) => new T.Float32BufferAttribute(a, 3); g.setAttribute('position', f(this.p)); g.setAttribute('normal', f(this.n)); g.setAttribute('color', f(this.c)); g.setAttribute('uvk', f(this.u)); return g; }
 }
 export { CARGO };

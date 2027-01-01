@@ -131,9 +131,20 @@ export const WORKS = {
 export function wheelModel() { const g = new Geo(); for (const z of [-.11, .11]) { for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * PI, b = (i + 1) / 12 * 2 * PI, r = .2; g.bar([cos(a) * r, sin(a) * r, z], [cos(b) * r, sin(b) * r, z], .018, IRON); if (i % 3 === 0) g.bar([0, 0, z], [cos(a) * r, sin(a) * r, z], .011, IRON); } } return g.build(); }
 export function pumpModel() { const g = new Geo(); g.box(0, -.025, 0, .68, .05, .05, '#a63f2e'); g.side([[.3, .1], [.38, .03], [.39, -.05], [.34, -.13], [.3, -.1]], -.035, .035, INK); g.box(-.3, -.06, 0, .12, .13, .12, INK); return g.build(); }
 
+// A small station: one track, one platform and a hut to wait in.
+function halt(look) {
+  const g = new Geo(), wall = { snow: '#b4452f', mesa: '#e2b181' }[look] || '#e9d3a8', top = look === 'mesa' ? '#9a4b35' : SLATE, green = '#2f5d54', z = -.29;
+  g.box(0, -.02, z, 3, .1, .3, '#cdbf9f', { top: '#dccfae' }); g.box(0, .078, z + .132, 3, .006, .03, '#f3ead0'); for (const s of [1, -1]) g.box(s * 1.49, -.02, z, .03, .1, .3, '#b9ab8c');
+  g.box(-.1, .08, z - .07, .62, .25, .16, wall); g.roof(-.1, .33, z - .03, .7, .13, .26, top, { wall }); chimney(g, -.34, .36, z - .06); for (const x of [-.3, .1]) g.win(x, .16, z + .01, .08, .1); g.win(-.1, .08, z + .01, .1, .2, 'z', '#5d3b2e');
+  for (const x of [-1.25, .75, 1.3]) { g.bar([x, .08, z - .09], [x, .34, z - .09], .008, INK, 5); g.ball(x, .35, z - .09, .024, '#fff3c8', 1, 0); } for (const x of [-.8, .5]) g.box(x, .08, z - .08, .2, .035, .045, '#7b4a33');
+  for (const s of [-1, 1]) g.bar([1 + s * .13, .08, z - .1], [1 + s * .13, .25, z - .1], .008, INK, 5); g.box(1, .17, z - .1, .3, .08, .012, green); for (let x = -1.45; x < 1.5; x += .145) g.box(x, .08, z - .146, .018, .09, .01, '#fff8e6'); g.box(0, .13, z - .146, 2.95, .014, .01, '#fff8e6'); return g.build();
+}
+// A signal: its post and cap, and the arm by itself, which drops when the way is clear.
+export const signalModel = () => { const g = new Geo(); g.cyl(0, -.06, 0, .05, .04, .07, '#8b8577', { n: 8 }); g.bar([0, 0, 0], [0, .62, 0], .017, '#fff8e6', 6); g.bar([0, 0, 0], [0, .14, 0], .019, INK, 6); g.ball(0, .64, 0, .026, '#c8402f', 1, 0); return g.build(); };
+export const armModel = () => { const g = new Geo(); g.box(0, -.032, -.135, .02, .064, .27, '#d2402c'); g.box(0, -.033, -.2, .023, .066, .035, '#fff8e6'); return g.build(); };
 // ---- stations. The middle of the tile, rails along x. Platforms stand outside the tracks.
 export function stationModel(size, look) {
-  const g = new Geo(), deck = '#cdbf9f', edge = '#f3ead0', wall = { snow: '#b4452f', mesa: '#e2b181' }[look] || BRICK, top = look === 'mesa' ? '#9a4b35' : SLATE, far = size ? 1.28 : .83;
+  if (!size) return halt(look); size--; const g = new Geo(), deck = '#cdbf9f', edge = '#f3ead0', wall = { snow: '#b4452f', mesa: '#e2b181' }[look] || BRICK, top = look === 'mesa' ? '#9a4b35' : SLATE, far = size ? 1.28 : .83;
   const platform = (z, w) => { g.box(0, -.02, z, 3, .1, w, deck, { top: '#dccfae' }); for (const s of [1, -1]) g.box(0, .078, z + s * (w / 2 - .018), 3, .006, .03, edge); };
   const canopy = (z, w, x0, x1) => { for (let x = x0 + .15; x < x1; x += .42) g.bar([x, .08, z], [x, .38, z], .016, '#2f5d54', 6); g.side([[x0, .36], [x1, .36], [x1, .385], [x0, .385]], z - w / 2, z + w / 2, '#e9dfc5', '#2f5d54'); g.roof((x0 + x1) / 2, .385, z, x1 - x0, .07, w, top, { over: 0 }); for (const s of [1, -1]) for (let x = x0 + .03; x < x1; x += .09) g.tri([x, .36, z + s * w / 2], [x + .08, .36, z + s * w / 2], [x + .04, .325, z + s * w / 2], '#fff8e6'), g.tri([x + .08, .36, z + s * w / 2], [x, .36, z + s * w / 2], [x + .04, .325, z + s * w / 2], '#fff8e6'); };
   for (const s of [1, -1]) { platform(s * .735, .2); canopy(s * .735, .2, -.7, .7); if (size) { platform(s * 1.18, .2); canopy(s * 1.18, .2, -.5, .5); } for (const x of [-1.3, -.95, .95, 1.3]) { g.bar([x, .08, s * .77], [x, .34, s * .77], .008, INK, 5); g.ball(x, .35, s * .77, .022, '#fff3c8', 1, 0); } for (const x of [-1.1, 1.1]) { g.box(x, .08, s * .76, .18, .03, .04, '#7b4a33'); } }

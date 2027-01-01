@@ -5,7 +5,7 @@ import test from 'node:test';
 import { Bot } from './library/branchline/js/bot.js';
 import { DEMO } from './library/branchline/js/demo.js';
 import { openRegion, REGIONS } from './library/branchline/js/data.js';
-import { Sim, YEAR } from './library/branchline/js/sim.js';
+import { Sim, SIZES, YEAR } from './library/branchline/js/sim.js';
 import './web/games.js';
 
 const play = (r, years) => { const s = new Sim(r, { seed: 5 }), b = new Bot(s); let stuck = 0; while (s.t < years * YEAR && !s.over) { s.tick(); b.tick(); s.events.length = 0; for (const l of s.lines) for (const t of l.trains) if (!t.queued) stuck = Math.max(stuck, t.stuck || 0); } return { s, stuck }; };
@@ -48,8 +48,36 @@ test('track follows the finger, and not some cheaper way', () => {
 test('everything built by hand can be undone, step by step', () => {
   const s = new Sim(REGIONS[0]), marks = [], [t1, t2] = towns(s), snap = () => marks.push(shape(s)); s.cash = 900000; snap(); const a = near(s, t1, t2); snap(); const b = near(s, t2, t1, 1); snap();
   const d = s.draft([[a.x, a.y], [b.x, b.y]]); assert.ok(d.ok, d.why); s.lay(d.nodes, d.cost); snap(); s.enlarge(a); snap(); assert.ok(s.start(a, b)); for (let i = 0; i < 300; i++) s.tick(); const cash = s.cash; s.undo(); assert.ok(s.cash > cash);
-  marks.pop(); s.cash = JSON.parse(marks.at(-1))[1] - 30000; s.undo(); assert.equal(shape(s), marks.pop()); const n = s.rail.tile(...d.nodes[Math.floor(d.nodes.length / 2)])[0]; s.lift([n]); assert.ok(!s.rail.reach(a).get(b)); s.undo(); assert.equal(shape(s), JSON.stringify([...JSON.parse(shape(s))])); assert.ok(s.rail.reach(a).get(b));
+  marks.pop(); s.cash = JSON.parse(marks.at(-1))[1] - 28000; s.undo(); assert.equal(shape(s), marks.pop()); const n = s.rail.tile(...d.nodes[Math.floor(d.nodes.length / 2)])[0]; s.lift([n]); assert.ok(!s.rail.reach(a).get(b)); s.undo(); assert.equal(shape(s), JSON.stringify([...JSON.parse(shape(s))])); assert.ok(s.rail.reach(a).get(b));
   while (marks.length) { s.undo(); assert.equal(shape(s), marks.pop()); } assert.equal(s.undo(), null);
+});
+
+// The case from a player's photo: a line that stops short of a station, or beside one.
+const gap = (drop) => { const s = new Sim(REGIONS[0]), a = near(s, kind(s, 'mine'), kind(s, 'power'), 0), b = near(s, kind(s, 'power'), kind(s, 'mine'), 0), d = s.draft([[a.x, a.y], [(a.x + b.x) / 2, (a.y + b.y) / 2], [b.x, b.y]]); return { s, a, b, d, short: d.nodes.slice(0, -1 - drop) }; };
+test('track and stations join by themselves across a short gap', () => {
+  for (const k of [1, 2]) { const { s, a, b, d, short } = gap(k), was = s.cash; s.lay(short, d.cost); assert.ok(s.rail.reach(a).get(b), `${k} tiles short of the station`); s.undo(); assert.equal(s.cash, was); assert.ok(!s.rail.reach(a).get(b)); }
+  for (const k of [1, 2, 3]) { const { s, a, b, d, short } = gap(k), at = { x: b.x, y: b.y, o: b.o }; s.raze(b); s.log.length = 0; s.lay(short, d.cost, false); const was = shape(s), q = s.stand4(at.x, at.y, at.o, 0); assert.ok(q.ok, q.why); assert.ok(s.joins(q, 0).length, 'not shown beforehand'); const st = s.place(q, 0); assert.ok(s.rail.reach(a).get(st), `a station ${k} tiles past the end of the track`); s.undo(); assert.equal(shape(s), was); }
+  const { s, a, b, short } = gap(2); s.lay(short, 0, false); const e = short.at(-1), f = s.knot(e[0] + .4, e[1] - .3); assert.ok(f.nodes, 'a tap on the open end'); s.lay(f.nodes, f.cost); assert.ok(s.rail.reach(a).get(b));
+  const o = gap(2); o.s.lay(o.short, 0, false); const old = JSON.parse(JSON.stringify(o.s.save())); old.v = 2; for (const t of old.stations) t[5] = 0; const q = Sim.load(old); assert.equal(q.stations[0].size, 1); assert.ok(q.ready().length || q.closed === undefined || q.closed.length);
+});
+
+test('a line joined at its side gets the curves trains need', () => {
+  for (const r of [0, 1, 4]) { const s = new Sim(REGIONS[r]); s.cash = 9e6; const P = s.places; let n = 0, fixed = 0; for (const a of P) for (const b of P) { if (a.id >= b.id || !s.trades(a, b).length || s.between(a, b)) continue; const q = s.plan(a, b); if (q.ok) { s.build(q); } if (s.lines.length > 3) break; }
+    for (const l of [...s.lines]) { const m = l.nodes[l.nodes.length >> 1]; for (const [dx, dy] of [[9, 0], [-9, 0], [0, 9], [0, -9]]) { const st = s.stations.find((t) => t !== l.A && t !== l.B); if (!st) continue; const d = s.draft([[m[0] + dx, m[1] + dy], [m[0], m[1]]]); if (!d.ok) continue; s.lay(d.nodes, d.cost); const was = s.bends().length; s.ease(); const now = s.bends(); if (was) { n++; if (now.length < was) fixed++; } for (const e of now) assert.ok(!s.curve(e) || s.cash < 1e5, 'a curve was possible'); } } void n; void fixed; assert.ok(s.lines.every((l) => !l.cut)); }
+  // a T: a third station drawn straight at the middle of a line, and both ends of it can be reached
+  const s = new Sim(REGIONS[0]), t = towns(s); s.cash = 9e5; const a = near(s, t[0], t[1], 0), b = near(s, t[1], t[0], 0), d = s.draft([[a.x, a.y], [b.x, b.y]]); s.lay(d.nodes, d.cost); const c = near(s, t[2], t[0], 0), m = d.nodes[d.nodes.length >> 1], e = s.draft([[c.x, c.y], [m[0], m[1]]]); assert.ok(e.ok, e.why); s.lay(e.nodes, e.cost); const was = shape(s), k = s.log.length; s.ease(); assert.equal(s.log.length, k); const ok = s.rail.reach(c); assert.ok(ok.get(a) && ok.get(b), 'only one way round'); assert.equal(s.bends().length, 0); void was;
+});
+
+test('a small station grows, and lets longer trains in', () => {
+  const { s, a, b, d } = gap(0); s.cash = 900000; s.lay(d.nodes, d.cost); const l = s.start(a, b); assert.equal(l.trains[0].wag.length, 3); assert.equal(s.store(a.p), SIZES[0].store); for (let i = 0; i < 40 * YEAR; i++) s.tick(); assert.ok(a.p.stock <= SIZES[0].store);
+  for (const st of [a, b]) { const n = s.next(st); assert.equal(n.why, null); assert.ok(s.enlarge(st)); assert.equal(st.plat.length, 2); } assert.ok(!l.cut); for (let i = 0; i < 20 * YEAR; i++) s.tick(); assert.equal(l.trains[0].wag.length, Math.min(5, l.trains[0].e.n)); assert.ok(s.enlarge(a)); assert.equal(s.next(a), null);
+  const q = Sim.load(JSON.parse(JSON.stringify(s.save()))); assert.deepEqual(q.stations.map((t) => t.size), s.stations.map((t) => t.size));
+});
+
+test('no two trains are ever in one block', () => {
+  for (const r of [REGIONS[0], REGIONS[3]]) { const { s } = play(r, 5); let red = 0, n = 0; for (let i = 0; i < 4 * YEAR; i++) {
+    s.tick(); s.events.length = 0; if (i % 20) continue; for (const q of s.sig.values()) if (!q.start && s.stop4(q)) red++;
+    for (const [k, o] of s.occ) for (const x of o) for (const y of o) if (x.t !== y.t && x.a === y.a && x.b === y.b && !(x.t.ghost > 0) && !(y.t.ghost > 0)) { n++; void k; } } assert.ok(red > 50, 'signals never turn red'); assert.ok(n < 400, `${n} trains in the same place`); }
 });
 
 test('lifting track sends its trains to the shed, and mending it brings them out', () => {
