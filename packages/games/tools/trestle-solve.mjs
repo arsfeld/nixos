@@ -84,8 +84,8 @@ function solve(L, rounds, seed = 1) {
   if (!best) return null; const c = cost(best.d), nice = (v) => Math.ceil(v / 100) * 100;
   // The hint is a tidy bridge if one of the first ideas held, else the best one made a little safer.
   // Where there are towers, it shows what cables are for.
-  const wired = (d) => !L.towers.length || !L.mats.includes('c') || d.some((p) => p[4] === 'c'), idea = hint && cost(hint.d) < c * 3 && (wired(hint.d) || !wired(best.d)) ? hint.d : best.d, gold = nice(c * 1.2 + 150);
-  return { goals: [Math.max(nice(c * 1.65 + 200), gold + 300), gold], best: pack(best.d), idea: pack(idea) };
+  const wired = (d) => !L.towers.length || !L.mats.includes('c') || d.some((p) => p[4] === 'c'), idea = hint && cost(hint.d) < c * 3 && (wired(hint.d) || !wired(best.d)) ? hint.d : best.d, gold = nice(c * 1.45 + 150);
+  return { goals: [Math.max(nice(c * 2 + 200), gold + 300), gold], best: pack(best.d), idea: pack(idea) };
 }
 
 if (isMainThread) {

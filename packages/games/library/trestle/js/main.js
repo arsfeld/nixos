@@ -23,7 +23,7 @@ const calm = () => !save.opts.shake || matchMedia('(prefers-reduced-motion:reduc
 
 // ---------------------------------------------------------------- screens
 
-const view = new View($('#stage')); let state = '', level = null, design = [], past = [], future = [], sim = null, peaks = null, firstBad = null, born = new Map(), dirty = true, daily = 0, region = 0, tool = 'd', idea = false;
+const view = new View($('#stage')); let state = '', level = null, design = [], past = [], future = [], sim = null, peaks = null, firstBad = null, sag = null, born = new Map(), dirty = true, daily = 0, region = 0, tool = 'd', idea = false;
 const SHOW = [5, 9, 15, 22, 29, 34]; // the crossing that stands for each region on the title and in the list
 function screen(s) { state = s; body.dataset.s = s; for (const [id, on] of [['title', s === 'title'], ['map', s === 'map'], ['build', s === 'build'], ['run', s === 'run']]) $('#' + id).hidden = !on; $('#finger').hidden = true; clearChip(); view.calm = calm(); }
 let veiling = 0; function veil(f) { const v = $('#veil'), n = ++veiling; v.classList.remove('off'); setTimeout(() => { if (n !== veiling) return; f(); view.draw(0); requestAnimationFrame(() => requestAnimationFrame(() => { v.classList.add('off'); last = 0; })); }, 380); }
@@ -161,7 +161,7 @@ for (const t of ['gesturestart', 'gesturechange', 'dblclick']) document.addEvent
 let chip = null; function clearChip() { chip?.remove(); chip = null; }
 function drawBuild(now) {
   let growing = false; const grow = (p) => { const t = born.get(p); if (t === undefined) return 1; const k = Math.max(.02, (now - t) / 170); if (k >= 1) { born.delete(p); return 1; } growing = true; return 1 - (1 - k) ** 3; };
-  if (dirty) { view.bridge.design(level, design, { grow, peaks, first: firstBad, hover: hovered && design.includes(hovered) ? hovered : null }); view.fresh = 2; } dirty = growing;
+  if (dirty) { view.bridge.design(level, design, { grow, peaks, first: sag ? null : firstBad, hover: hovered && design.includes(hovered) ? hovered : null }); view.fresh = 2; } dirty = growing;
   const m = view.marks, k = wpp(), px = (n) => n * k; m.begin(); const g = drag?.kind === 'draw' ? drag : null, from = g ? g.from : arm, mat = MATS[tool];
   if (tool !== 'cut') for (const [x, y, a] of spots) { if (a) continue; const r = from && mat && hyp(x - from[0], y - from[1]) <= mat.max + 1e-6 && !(x === from[0] && y === from[1]) && !refuse(level, [...from, x, y, tool]); m.dot(DOT, x, y, px(r ? 3.4 : 1.7), r ? AMBER : INK, r ? .95 : from ? .2 : .42); }
   if (idea && level.idea) for (const p of level.idea) m.line(p[0], p[1], p[2], p[3], px(p[4] === 'd' ? 3 : 2), { d: INK, t: '#e8b06a', s: '#ff8f70', c: '#9fd8ff' }[p[4]], .9, true);
@@ -172,14 +172,14 @@ function drawBuild(now) {
   if (from) m.dot(DISC, from[0], from[1], px(14 + pulse * 2), AMBER, 1);
   if (g?.plan) { for (const p of g.plan) { m.line(...p.slice(0, 4), tool === 'd' ? Math.max(.07, px(4)) : Math.max(.05, px(3)), INK, .95); if (p !== g.plan.at(-1)) m.dot(DISC, p[2], p[3], px(8), INK, 1); } m.dot(DISC, ...g.to, px(15), INK, 1); if (g.touch) m.dot(RING, ...g.to, px(34), AMBER, .4); }
   if (drag?.kind === 'move') { m.dot(DISC, ...drag.to, px(16), AMBER, 1); if (drag.bad) m.dot(CROSS, ...drag.bad, px(9), RED, 1); }
-  if (firstBad && !drag) m.dot(CROSS, (firstBad[0] + firstBad[2]) / 2, (firstBad[1] + firstBad[3]) / 2, px(9 + pulse * 2), RED, 1); m.end();
+  if (firstBad && !drag) m.dot(CROSS, ...(sag || [(firstBad[0] + firstBad[2]) / 2, (firstBad[1] + firstBad[3]) / 2]), px(9 + pulse * 2), RED, 1); m.end();
   if (g?.to) { if (!chip) { chip = document.createElement('div'); chip.className = 'chip'; body.append(chip); } const [sx, sy] = view.toScreen(...g.to), c = cost(g.plan.filter((p) => !design.some((q) => same(p, q)))); chip.textContent = '+' + money(c); chip.style.left = clamp(sx, 40, view.w - 40) + 'px'; chip.style.top = sy - (g.touch ? 48 : 22) + 'px'; } else if (chip) clearChip();
   const c = cost(design); if (Math.abs(shown - c) > .5) { shown += (c - shown) * .3; if (Math.abs(shown - c) < 6) shown = c; $('#bill b').textContent = money(Math.round(shown / 10) * 10); } if (!design.length && $('#bill b').textContent !== '$0' && c === 0 && shown < 1) $('#bill b').textContent = '$0';
 }
 
 // ---------------------------------------------------------------- lessons
 
-const TIPS = { 1: 'A triangle keeps its shape. Brace the road with triangles down to the rock.', 2: 'No rock to lean on here. Build a row of triangles along the road, above it or below.', 3: 'The rock in the river will hold a bolt too.', 4: 'The road may climb, but not too steeply.', 5: 'A bus is heavy. A beam can also lie along the road to stiffen it.', 6: 'Steel carries more than three times what timber can.', 7: 'Save steel for the pieces that work hardest. After a drive, they show red.', 12: 'Boats need the striped channel. Nothing may be built inside it.', 14: 'Tall masts are coming. Take the road up and over them.', 18: 'Cable can only pull. Hang the road from the tower with it.', 19: 'Two towers. A cable from high up lifts better than a flat one.', 24: 'A train is long and heavy, and loads the whole bridge at once.' };
+const TIPS = { 1: 'A triangle keeps its shape. Brace the road with triangles down to the rock.', 2: 'No rock to lean on here. Build a row of triangles along the road, above it or below.', 3: 'The rock in the river will hold a bolt too.', 4: 'The road may climb, but not too steeply.', 5: 'A bus is heavy. Deep triangles carry more than shallow ones.', 6: 'Steel carries more than three times what timber can.', 7: 'Save steel for the pieces that work hardest. After a drive, they show red.', 12: 'Boats need the striped channel. Nothing may be built inside it.', 14: 'Tall masts are coming. Take the road up and over them.', 18: 'Cable can only pull. Hang the road from the tower with it.', 19: 'Two towers. A cable from high up lifts better than a flat one.', 24: 'A train is long and heavy, and loads the whole bridge at once.' };
 // The first crossing teaches by letting the bridge fall down once.
 const L0 = [[0, -2, 2, 0, 't'], [4, -2, 2, 0, 't']]; const inLesson = () => state === 'build' && level === LEVELS[0] && !save.done[0], has = (p) => design.some((q) => same(p, q));
 function lessonGhost() { if (!inLesson()) return null; if (roadGap(level, design)) return [[0, 0, 4, 0, 'd']]; if (!save.seen.fell) return null; const left = L0.filter((p) => !has(p)); return left.length && tool === 't' ? left : null; }
@@ -198,7 +198,7 @@ function go() {
   if (roadGap(level, design)) { Sound.no(); toast('The road does not reach the other side yet'); return; }
   screen('run'); arm = null; peaks = null; firstBad = null; sim = new Sim(level, design); view.bridge.of = null; view.traffic(sim); view.sail = level.boats.length ? .01 : 0; view.overlay.visible = false; heatOn = save.opts.heat ? .75 : 0; view.heat(heatOn); $('#xray').setAttribute('aria-pressed', !!heatOn); $('#key').hidden = !heatOn; speed = save.opts.fast ? 2 : 1; $('#fast').setAttribute('aria-pressed', speed > 1); look = { yaw: 0, pitch: 0, zoom: 1 }; slowT = 0; endT = 0; told = false; Sound.go(); Sound.mood(1); $('#intro').hidden = true; who(); }
 function who() { const n = sim.rides.length, d = sim.done; $('#who').textContent = n === 1 ? 'Test drive' : `${d} of ${n} across`; }
-function stopRun() { const d = design, w = sim; peaks = new Map(); w.parts.slice(0, d.length).forEach((p, i) => peaks.set(d[i], p.peak)); firstBad = w.first ? d[w.first.i] : null; sim = null; view.traffic(null); view.bits.clear(); closeCard(); startBuild(false); }
+function stopRun() { const d = design, w = sim; peaks = new Map(); w.parts.slice(0, d.length).forEach((p, i) => peaks.set(d[i], p.m === 'd' ? p.hard : p.peak)); firstBad = w.first ? d[w.first.i] : null; sag = null; if (w.first?.bent) { const e = [firstBad.slice(0, 2), firstBad.slice(2, 4)]; if (w.first.end) e.reverse(); sag = e.find((q) => !isAnchor(level, ...q)) || null; } sim = null; view.traffic(null); view.bits.clear(); closeCard(); startBuild(false); }
 function runFrame(dt) {
   const real = dt; if (slowT > 0) { slowT -= real; const k = slowT > .25 ? .22 : .22 + (1 - slowT / .25) * .78; dt *= k; view.slow = 1 - k; } else { view.slow = 0; dt *= speed; } sim.run(Math.min(dt, .1));
   for (const e of sim.events) {
@@ -222,7 +222,7 @@ function win() {
 }
 function lose() {
   const o = sim.over, f = sim.first, m = f && MATS[f.m]; if (level === LEVELS[0] && !save.seen.fell) { save.seen.fell = 1; keep(); } Sound.quiet(); Sound.mood(0);
-  const t = f ? [f.bent ? 'The road folded' : `The ${m.word} gave way`, f.bent ? 'It sagged until the deck came apart. Triangles above or below the road will keep it straight.' : f.push ? 'It was crushed: too much weight pushing along it. A shorter span or a stronger piece there will help.' : f.m === 'd' ? 'The road was pulled apart. Hold it up nearer the middle, or stiffen it with a beam.' : 'It was pulled apart. Share the load with another triangle, or use something stronger there.'] : o.why === 'stuck' ? [`The ${RIDES[o.ride.kind].name} got stuck`, 'The road sags or climbs too steeply for it.'] : [`The ${RIDES[o.ride.kind].name} went over`, 'The road tipped it off. Hold the deck steadier.'];
+  const t = f ? [f.bent ? 'The road sagged' : `The ${m.word} gave way`, f.bent ? 'Nothing stiff was holding it up. Bolt a triangle to the joint marked with a red cross, above or below the road.' : f.push ? 'It was crushed: too much weight pushing along it. A shorter span or a stronger piece there will help.' : f.m === 'd' ? 'The road was pulled apart. Hold it up nearer the middle, or stiffen it with a beam.' : 'It was pulled apart. Share the load with another triangle, or use something stronger there.'] : o.why === 'stuck' ? [`The ${RIDES[o.ride.kind].name} got stuck`, 'The road sags or climbs too steeply for it.'] : [`The ${RIDES[o.ride.kind].name} went over`, 'The road tipped it off. Hold the deck steadier.'];
   card(`<h3>${t[0]}</h3><p>${t[1]}</p><div class="row"><button class="big" data-a="edit">Back to the bridge</button></div>`, 'side');
 }
 

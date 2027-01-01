@@ -29,6 +29,10 @@ test('a road with nothing to hold it up falls', () => {
   }
 });
 
+test('an overloaded bridge breaks in its frame, not in its deck', () => {
+  for (const L of LEVELS) { const { first } = trial(L, L.idea, { rides: ['train', 'tanker'] }); assert.ok(!first || first.m !== 'd' || first.bent, `${L.name}: the deck snapped`); }
+});
+
 test('a bridge comes back from its save as it was', () => { for (const L of LEVELS) assert.deepEqual(unpack(pack(L.best)), L.best); });
 
 test('two saves are joined without losing a star or a bridge', () => {

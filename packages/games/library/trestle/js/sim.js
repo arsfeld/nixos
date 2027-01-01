@@ -5,9 +5,10 @@
 // [x1, y1, x2, y2, material], whose ends are whole numbers; pieces that share an end are bolted
 // together there. Every piece is a stiff spring between two joints: it is only ever pulled or
 // pushed along its length, and it breaks when that is more than its material can take. `give` is how
-// much it stretches before then: small, or a bare road could hang between the banks like a rope.
+// much it stretches before then. The deck is strong on purpose: a bridge should fail in its frame,
+// where there is something to think about, so what the deck minds is being left to sag (see FOLD).
 export const MATS = {
-  d: { name: 'Deck', word: 'deck', max: 2.3, cost: 180, weight: 1.3, strength: 125, give: .0045 },
+  d: { name: 'Deck', word: 'deck', max: 2.3, cost: 180, weight: 1.3, strength: 600, give: .0216 },
   t: { name: 'Timber', word: 'timber', max: 3, cost: 90, weight: .6, strength: 130, give: .009 },
   s: { name: 'Steel', word: 'steel beam', max: 4, cost: 230, weight: 1.1, strength: 480, give: .0055 },
   c: { name: 'Cable', word: 'cable', max: 12, cost: 60, weight: .16, strength: 300, give: .012, slack: true },
@@ -21,9 +22,9 @@ export const RIDES = {
   tanker: { name: 'tanker', speed: 2.8, bodies: [{ w: 60, l: 1.05, lo: .05, hi: 1.35, wheels: [[-.6, .33], [.66, .33]], hitch: -.55 }, { w: 150, l: 2.1, lo: .25, hi: 1.35, wheels: [[-1.55, .33], [-.8, .33]], hitch: 1.55 }] },
   train: { name: 'train', speed: 2.8, bodies: [{ w: 170, l: 1.9, lo: .05, hi: 1.3, wheels: [[-1.3, .3], [-.45, .3], [.45, .3], [1.3, .3]], hitch: -2.12 }, ...[0, 1].map((i) => ({ w: 100, l: 1.7, lo: .05, hi: 1.05, wheels: [[-1.15, .27], [1.15, .27]], hitch: 1.9, tail: i ? 0 : -1.9 }))] },
 };
-// A road is not a rope: a stretch of deck comes apart once it is turned this far (as a sine) from how
-// it was laid, so a sagging chain of deck is no bridge.
-const BEND = .19;
+// A road is not a rope: it folds where two stretches of deck turn this far against each other (FOLD),
+// or one turns this far from how it was laid (BEND), both as sines. A frame of triangles comes nowhere near.
+const FOLD = .16, BEND = .24;
 export const G = 10, STEP = 1 / 960, MARGIN = 3.2;
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), hyp = Math.hypot;
 
@@ -80,13 +81,13 @@ export class Sim {
     const node = (x, y) => { const k = x + ',' + y; if (!at.has(k)) { const i = this.n++; at.set(k, i); this.x[i] = x; this.y[i] = y; this.fixed[i] = +isAnchor(level, x, y); } return at.get(k); };
     // f: the force now; load: the same as a share of strength, evened out; peak: its highest.
     this.parts = design.map((p, i) => { const m = MATS[p[4]], a = node(p[0], p[1]), b = node(p[2], p[3]), len = hyp(p[2] - p[0], p[3] - p[1]); return this.part(a, b, len, p[4], i); });
-    this.home = this.n; this.decks = this.parts.filter((p) => p.m === 'd');
+    this.home = this.n; this.decks = this.parts.filter((p) => p.m === 'd'); for (const p of this.decks) p.next = this.decks.filter((q) => q !== p && (q.a === p.a || q.b === p.b || q.a === p.b || q.b === p.a)); // the road on either side
     for (const p of this.parts) this.weigh(p, 1);
     this.rides = rides.map((kind, i) => this.ride(kind, i)); let x = level.from[0] - 3.2;
     for (const r of this.rides) for (const b of r.bodies) { b.x = x - b.spec.l; b.y = level.from[1] + b.spec.wheels[0][1]; x = b.x - b.spec.l - (r.bodies.at(-1) === b ? level.gap || 5 : .35); this.seat(b); }
     this.done = 0; this.max = 0;
   }
-  part(a, b, len, m, i) { const M = MATS[m]; return { a, b, len, m, i, k: M.strength / (M.give * len), s: M.strength, slack: !!M.slack, f: 0, load: 0, peak: 0, push: 0, dead: false, half: 0, w: M.weight * len, bent: false, ux: (this.x[b] - this.x[a]) / len, uy: (this.y[b] - this.y[a]) / len }; }
+  part(a, b, len, m, i) { const M = MATS[m]; return { a, b, len, m, i, k: M.strength / (M.give * len), s: M.strength, slack: !!M.slack, next: [], turn: 0, fold: 0, hard: 0, f: 0, load: 0, peak: 0, push: 0, dead: false, half: 0, w: M.weight * len, bent: false, ux: (this.x[b] - this.x[a]) / len, uy: (this.y[b] - this.y[a]) / len }; }
   weigh(p, k) { for (const n of [p.a, p.b]) { this.mass[n] += k * (p.w / 2 / G + .06); this.float[n] += k * p.w / 2 * (p.m === 't' ? 1.35 : p.m === 'd' ? 1.12 : .25); } }
   ride(kind, i) { const spec = RIDES[kind]; return { kind, spec, i, state: 'wait', bodies: spec.bodies.map((s) => ({ spec: s, x: 0, y: 0, a: 0, vx: 0, vy: 0, w: 0, m: s.w / G * .86, inertia: s.w / G * .86 * (4 * s.l * s.l + (s.hi - s.lo) ** 2) / 12, wet: 0, wheels: s.wheels.map(([x, r]) => ({ lx: x, r, x: 0, y: 0, vx: 0, vy: 0, m: s.w / G * .14 / s.wheels.length, load: s.w / s.wheels.length, spin: 0, on: false })) })), stuck: 0 }; }
   seat(b) { for (const w of b.wheels) { w.x = b.x + w.lx; w.y = b.y; w.vx = w.vy = 0; } }
@@ -101,7 +102,7 @@ export class Sim {
       if (p.dead) continue; const a = p.a, b = p.b, dx = x[b] - x[a], dy = y[b] - y[a], d = Math.sqrt(dx * dx + dy * dy) || 1e-9, ux = dx / d, uy = dy / d;
       let f = p.k * (d - p.len); if (p.slack && f < 0) f = 0; const c = f || !p.slack ? p.damp || (p.damp = .16 * Math.sqrt(p.k * Math.min(mass[a], mass[b]))) : 0;
       const F = f + c * ((vx[b] - vx[a]) * ux + (vy[b] - vy[a]) * uy); fx[a] += F * ux; fy[a] += F * uy; fx[b] -= F * ux; fy[b] -= F * uy;
-      p.f = f; let l = Math.abs(f) / p.s; if (p.m === 'd' && !p.half) { const t = Math.abs(p.ux * uy - p.uy * ux) / BEND; p.bent = t > l; if (p.bent) l = t; } p.load += (l - p.load) * .06; if (p.load > p.peak) { p.peak = p.load; p.push = f < 0 ? 1 : 0; } if (p.load > 1 && !p.half) this.snap(p);
+      p.f = f; let l = Math.abs(f) / p.s; if (p.m === 'd' && !p.half) { p.turn = (p.ux * uy - p.uy * ux); let t = Math.abs(p.turn) / BEND; p.fold = y[b] < y[a] ? 1 : 0; for (const q of p.next) if (!q.dead) { const u = Math.abs(p.turn - q.turn) / FOLD; if (u > t) { t = u; p.fold = q.a === b || q.b === b ? 1 : 0; } } p.hard = Math.max(p.hard, p.load > 1 ? 0 : l); p.bent = t > l; if (p.bent) l = t; } p.load += (l - p.load) * .06; if (p.load > p.peak) { p.peak = p.load; p.push = f < 0 ? 1 : 0; } if (p.load > 1 && !p.half) this.snap(p);
     }
     for (const r of this.rides) this.drive(r, g, h);
     const air = 1 - .22 * h, wetK = 1 - 3.4 * h;
@@ -120,7 +121,7 @@ export class Sim {
   // A piece breaks in the middle, and each half goes on hanging from its joint.
   snap(p) {
     const push = p.f < 0, x = (this.x[p.a] + this.x[p.b]) / 2, y = (this.y[p.a] + this.y[p.b]) / 2; p.dead = true; this.weigh(p, -1);
-    const e = { type: 'snap', i: p.i, m: p.m, push, bent: !!p.bent, x, y, t: this.t, len: p.len }; if (!this.first) { this.first = e; } this.events.push(e); p.damp = 0;
+    const e = { type: 'snap', i: p.i, m: p.m, push, bent: !!p.bent, end: p.fold, x, y, t: this.t, len: p.len }; if (!this.first) { this.first = e; } this.events.push(e); p.damp = 0;
     for (const n of [p.a, p.b]) {
       const c = this.n++; this.x[c] = x + (this.x[n] - x) * .04; this.y[c] = y + (this.y[n] - y) * .04; this.vx[c] = (this.vx[p.a] + this.vx[p.b]) / 2 + (n === p.a ? -.5 : .5); this.vy[c] = (this.vy[p.a] + this.vy[p.b]) / 2 + (push ? .9 : -.3); this.loose[c] = 1;
       const q = this.part(n, c, p.len * .48, p.m, p.i); q.half = n === p.a ? 1 : 2; q.k *= .5; this.weigh(q, 1); this.mass[n] = Math.max(this.mass[n], .04); this.parts.push(q);
