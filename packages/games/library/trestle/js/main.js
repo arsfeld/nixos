@@ -85,11 +85,12 @@ function settle() { dirty = true; firstBad = firstBad && design.includes(firstBa
 function step(from, to) { if (!from.length) return Sound.no(); to.push(snapshot()); design = from.pop(); Sound.off(); arm = null; settle(); }
 const joints = () => { const m = new Map(); for (const a of level.anchors) m.set(a.join(), a); for (const p of design) { m.set(p[0] + ',' + p[1], [p[0], p[1]]); m.set(p[2] + ',' + p[3], [p[2], p[3]]); } return [...m.values()]; };
 // Lay a piece. One that runs over a joint on its way is bolted there too.
-let laid = 0; function lay(x1, y1, x2, y2, m) {
+let laid = 0; function lay(x1, y1, x2, y2, m, wait = 0) {
   const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy, mid = m === 'c' ? [] : joints().map(([x, y]) => [x, y, ((x - x1) * dx + (y - y1) * dy) / l2]).filter(([x, y, t]) => t > .01 && t < .99 && Math.abs((x - x1) * dy - (y - y1) * dx) < 1e-6).sort((a, b) => a[2] - b[2]), pts = [[x1, y1], ...mid, [x2, y2]]; let n = 0;
-  for (let i = 1; i < pts.length; i++) { const p = [pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], m]; if (refuse(level, p)) continue; const j = design.findIndex((q) => clash(p, q)); if (j >= 0 && design[j][4] === m) continue; if (j >= 0) design = design.filter((_, k) => k !== j); design = [...design, p]; born.set(p, performance.now()); n++; }
-  if (n) { Sound.put(m, laid++); const [sx, sy] = [x2, y2]; view.bits.puff(sx, sy, HALF, { s: .1, grow: 3, life: .35, a: .5, col: '#fff3d6' }); if (navigator.vibrate) navigator.vibrate(6); } return n;
+  for (let i = 1; i < pts.length; i++) { const p = [pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1], m]; if (refuse(level, p)) continue; const j = design.findIndex((q) => clash(p, q)); if (j >= 0 && design[j][4] === m) continue; if (j >= 0) design = design.filter((_, k) => k !== j); design = [...design, p]; born.set(p, performance.now() + wait); n++; }
+  if (n) { setTimeout(() => Sound.put(m, laid++), wait); const [sx, sy] = [x2, y2]; view.bits.puff(sx, sy, HALF, { s: .1, grow: 3, life: .35, a: .5, col: '#fff3d6' }); if (navigator.vibrate) navigator.vibrate(6); } return n;
 }
+const layAll = (plan) => plan.forEach((p, i) => lay(...p, i * 55));
 
 // ---------------------------------------------------------------- hands
 
@@ -104,17 +105,27 @@ cv.addEventListener('pointerdown', (e) => {
   const wipe = e.button === 2 || tool === 'cut'; if (e.button === 1) { drag = { kind: 'pan', px, py, sx: px, sy: py }; return; }
   if (wipe) { const p = pieceAt(px, py, reach(e)); if (p || tool === 'cut') { drag = { kind: 'erase', was: snapshot(), sx: px, sy: py, px, py, hit: 0 }; if (p) wipeOut(p); return; } drag = { kind: 'pan', px, py, sx: px, sy: py }; return; }
   const j = near(px, py, reach(e) * 1.25, tool === 'move' ? joints().filter((q) => !isAnchor(level, ...q)) : joints());
-  if (tool === 'move') { if (j) { drag = { kind: 'move', at: j, to: j, was: snapshot(), px, py, sx: px, sy: py, touch: e.pointerType !== 'mouse' }; arm = null; } else drag = { kind: 'pan', px, py, sx: px, sy: py }; dirty = true; return; }
-  if (arm && !(j && same([...arm, ...arm], [...j, ...j]))) { const t = target(arm, px, py, reach(e) * 1.4); if (t) { const a = arm; change(() => lay(...a, ...t, tool)); arm = t; drag = { kind: 'draw', from: t, to: null, px, py, sx: px, sy: py, chain: 0, touch: e.pointerType !== 'mouse', kept: true }; dirty = true; return; } }
-  if (j) { drag = { kind: 'draw', from: j, to: null, px, py, sx: px, sy: py, chain: 0, touch: e.pointerType !== 'mouse', was: arm }; arm = null; Sound.tap(); dirty = true; } else { drag = { kind: 'pan', px, py, sx: px, sy: py }; }
+  if (tool === 'move') { if (j) { drag = { kind: 'move', at: j, to: j, was: snapshot(), px, py, sx: px, sy: py, ...grip(j, px, py), touch: e.pointerType !== 'mouse' }; arm = null; } else drag = { kind: 'pan', px, py, sx: px, sy: py }; dirty = true; return; }
+  // With a bolt chosen, a press shows the piece to this spot; it is laid when the finger lifts. A drag that began on another bolt draws from that one instead.
+  if (arm && !(j && j.join() === arm.join())) { const plan = reachFor(arm, px, py), to = plan && plan.at(-1).slice(2, 4); if (to) { const [sx, sy] = view.toScreen(...to); if (j ? to.join() === j.join() : plan.length === 1 && hyp(sx - px, sy - py) <= reach(e) * 1.4) { drag = { kind: 'draw', from: arm, to, plan, alt: j, px, py, sx: px, sy: py, ox: 0, oy: 0, touch: e.pointerType !== 'mouse', kept: true }; arm = null; knockTick(); dirty = true; return; } } }
+  if (j) { drag = { kind: 'draw', from: j, to: null, plan: null, px, py, sx: px, sy: py, ...grip(j, px, py), touch: e.pointerType !== 'mouse', was: arm }; arm = null; Sound.tap(); dirty = true; } else { drag = { kind: 'pan', px, py, sx: px, sy: py }; }
 });
-// The best place for the far end: the open spot nearest the pointer that the material can reach.
-function target(from, px, py, tight = 1e9) {
-  const at = view.toPlane(px, py); if (!at) return null; const [x, y] = at, m = MATS[tool]; let b = null, d = 1e9; const js = new Set(joints().map((p) => p.join())), r = Math.ceil(m.max); if (hyp(x - from[0], y - from[1]) < .42) return null;
-  for (let i = Math.max(level.x0, from[0] - r); i <= Math.min(level.x1, from[0] + r); i++) for (let k = from[1] - r; k <= from[1] + r; k++) { if (i === from[0] && k === from[1]) continue; const q = hyp(i - x, k - y) - (js.has(i + ',' + k) ? .16 : 0); if (q < d && !refuse(level, [from[0], from[1], i, k, tool])) { d = q; b = [i, k]; } }
-  if (b && tight < 1e8) { const [sx, sy] = view.toScreen(...b); if (hyp(sx - px, sy - py) > tight) return null; } if (b && hyp(b[0] - x, b[1] - y) > hyp(from[0] - x, from[1] - y) + .3) return null; return b;
+// A finger never lands dead on a bolt. How far off it was is made up for, so a straight drag stays straight.
+const grip = (j, px, py) => { const [x, y] = view.toScreen(...j); return { ox: x - px, oy: y - py }; };
+const aimed = (g) => { const k = g.kind === 'move' ? 1 : clamp(1 - hyp(g.px - g.sx, g.py - g.sy) * wpp() / 4, 0, 1); return [g.px + g.ox * k, g.py + g.oy * k]; };
+// What would be laid from a bolt toward the pointer: one piece, or for a road as many as it takes. Null if nothing fits.
+function reachFor(from, px, py, held) {
+  const at = view.toPlane(px, py); if (!at) return null; let [x, y] = at; const m = MATS[tool], [fx, fy] = from, road = tool === 'd', js = new Set(joints().map((p) => p.join())), far = hyp(x - fx, y - fy); if (far < .42) return null;
+  if (!road && far > m.max) { x = fx + (x - fx) * m.max / far; y = fy + (y - fy) * m.max / far; }
+  let end = null, d = 1e9; const X = Math.round(x), Y = Math.round(y), flat = road ? .3 + Math.min(.4, Math.abs(x - fx) * .05) : 0; // a road would rather be level
+  for (let i = Math.max(level.x0, X - 2); i <= Math.min(level.x1, X + 2); i++) for (let k = Y - 2; k <= Y + 2; k++) { if (i === fx && k === fy) continue; const q = hyp(i - x, k - y) - (js.has(i + ',' + k) ? .22 : 0) - (k === fy ? flat : 0) - (held && held[0] === i && held[1] === k ? .12 : 0); if (q < d && (road ? openAt(level, i, k) : !refuse(level, [fx, fy, i, k, tool]))) { d = q; end = [i, k]; } }
+  if (!end || hyp(end[0] - x, end[1] - y) > 1.2) return null; if (!road) return [[fx, fy, ...end, tool]];
+  const L = hyp(end[0] - fx, end[1] - fy), ux = (end[0] - fx) / L, uy = (end[1] - fy) / L, plan = []; let [cx, cy] = from;
+  while (cx !== end[0] || cy !== end[1]) { let b = null, s = 1e9; const done = (cx - fx) * ux + (cy - fy) * uy;
+    for (let i = cx - 2; i <= cx + 2; i++) for (let k = cy - 2; k <= cy + 2; k++) { const on = (i - fx) * ux + (k - fy) * uy, off = Math.abs((i - fx) * uy - (k - fy) * ux); if (on < done + .5 || on > L + .01 || off > .75) continue; const q = off * 3 - on; if (q < s && !refuse(level, [cx, cy, i, k, tool])) { s = q; b = [i, k]; } }
+    if (!b) break; plan.push([cx, cy, ...b, tool]); [cx, cy] = b; }
+  return plan.length ? plan : null;
 }
-const lift = (g, px, py) => (g.touch ? Math.min(44, Math.max(0, hyp(px - g.sx, py - g.sy) - 16)) : 0);
 cv.addEventListener('pointermove', (e) => {
   const f = fingers.get(e.pointerId); if (!f) { hover(e); return; } const ox = f[0], oy = f[1]; f[0] = e.clientX; f[1] = e.clientY; idle = 0;
   if (fingers.size === 2 && pinch) { const [a, b] = [...fingers.values()], d = hyp(a[0] - b[0], a[1] - b[1]), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; if (state === 'build') { zoom(pinch.d / d, x, y); const k = wpp(); cam.x -= (x - pinch.x) * k; cam.y += (y - pinch.y) * k; aim(); snapEye(); } else if (state === 'run') look.zoom = clamp(look.zoom * pinch.d / d, .45, 2); pinch = { d, x, y }; return; }
@@ -126,11 +137,9 @@ cv.addEventListener('pointermove', (e) => {
 });
 function snapEye() { Object.assign(view.eye, { x: view.goal.x, y: view.goal.y, dist: view.goal.dist }); dirty = true; }
 function pull() { // the piece in hand follows the pointer
-  const g = drag, py = g.py - lift(g, g.px, g.py); if (g.kind === 'move') { const at = view.toPlane(g.px, py), x = clamp(Math.round(at[0]), level.x0, level.x1), y = Math.round(at[1]); if (x === g.to[0] && y === g.to[1]) return; const moved = g.was.map((p) => { const a = p[0] === g.at[0] && p[1] === g.at[1], b = p[2] === g.at[0] && p[3] === g.at[1]; return a || b ? [a ? x : p[0], a ? y : p[1], b ? x : p[2], b ? y : p[3], p[4]] : p; }); g.bad = !openAt(level, x, y) || moved.some((p, i) => p !== g.was[i] && (refuse(level, p) || moved.some((q, k) => k !== i && clash(p, q)))) ? [x, y] : null; if (g.bad) { dirty = true; return; } g.to = [x, y]; design = moved; Sound.tap(); dirty = true; bill(); return; }
-  if (!g.moved && hyp(g.px - g.sx, g.py - g.sy) < 9) return; g.moved = 1; let t = target(g.from, g.px, py); const at = view.toPlane(g.px, py);
-  // A road goes on being laid for as long as the pointer leads it.
-  for (let n = 0; tool === 'd' && t && at && n < 8; n++) { const far = hyp(at[0] - g.from[0], at[1] - g.from[1]); if (far < MATS.d.max + .75 || hyp(at[0] - t[0], at[1] - t[1]) > far - 1) break; if (!g.chain) { past.push(snapshot()); future = []; } g.chain++; lay(...g.from, ...t, tool); g.from = t; settle(); t = target(g.from, g.px, py); }
-  if ((t && t.join()) !== (g.to && g.to.join())) { g.to = t; dirty = true; if (t) knockTick(); }
+  const g = drag; if (g.kind === 'move') { const at = view.toPlane(...aimed(g)), x = clamp(Math.round(at[0]), level.x0, level.x1), y = Math.round(at[1]); if (x === g.to[0] && y === g.to[1]) return; const moved = g.was.map((p) => { const a = p[0] === g.at[0] && p[1] === g.at[1], b = p[2] === g.at[0] && p[3] === g.at[1]; return a || b ? [a ? x : p[0], a ? y : p[1], b ? x : p[2], b ? y : p[3], p[4]] : p; }); g.bad = !openAt(level, x, y) || moved.some((p, i) => p !== g.was[i] && (refuse(level, p) || moved.some((q, k) => k !== i && clash(p, q)))) ? [x, y] : null; if (g.bad) { dirty = true; return; } g.to = [x, y]; design = moved; Sound.tap(); dirty = true; bill(); return; }
+  if (!g.moved && hyp(g.px - g.sx, g.py - g.sy) < (g.touch ? clamp(.4 / wpp(), 7, 12) : 7)) return; if (!g.moved && g.alt) Object.assign(g, { from: g.alt, alt: null, kept: false, to: null, plan: null }, grip(g.alt, g.sx, g.sy)); g.moved = 1;
+  const plan = reachFor(g.from, ...aimed(g), g.to), to = plan && plan.at(-1).slice(2, 4), was = g.plan && g.plan.join(); g.plan = plan; g.to = to; if ((plan && plan.join()) !== was) { dirty = true; if (plan) knockTick(); } // only shown: nothing is laid until the finger lifts
 }
 let tickAt = 0; const knockTick = () => { const n = performance.now(); if (n - tickAt > 50) { tickAt = n; Sound.tap(); } };
 function wipeOut(p) { design = design.filter((q) => q !== p); drag.hit++; Sound.off(); for (let i = 0; i < 4; i++) view.bits.chip((p[0] + p[2]) / 2 + (Math.random() - .5) * (p[2] - p[0]) * .8, (p[1] + p[3]) / 2 + (Math.random() - .5) * (p[3] - p[1]) * .8, HALF, { col: COLS[p[4]], vx: Math.random() - .5, vy: 1.5, vz: 1 + Math.random(), life: .8 }); dirty = true; bill(); }
@@ -138,10 +147,10 @@ let hovered = null; function hover(e) { if (state !== 'build') return; const p =
 function up(e) {
   if (!fingers.delete(e.pointerId)) return; if (fingers.size) { pinch = null; drag = null; return; } pinch = null; const g = drag; drag = null; dirty = true; if (!g || state !== 'build') return;
   if (e.type === 'pointercancel') { if (g.kind === 'erase' || g.kind === 'move') { design = g.was; settle(); } return; }
-  if (g.kind === 'draw') { if (g.to && g.moved) { const f = () => lay(...g.from, ...g.to, tool); if (g.chain) { f(); settle(); } else change(f); } else if (!g.moved && !g.kept) arm = g.was && g.was.join() === g.from.join() ? null : g.from; else if (g.kept && !g.moved) arm = g.from; else if (g.moved && !g.to && !g.chain) { Sound.no(); why(g); } }
+  if (g.kind === 'draw') { if (g.plan) { change(() => layAll(g.plan)); if (g.kept) arm = g.to; } else if (!g.moved) arm = g.was && g.was.join() === g.from.join() ? null : g.from; else why(g); }
   else if (g.kind === 'erase') { if (g.hit) { past.push(g.was); future = []; settle(); } else if (hyp(e.clientX - g.sx, e.clientY - g.sy) < 6) toast('Tap a piece to take it away'); } else if (g.kind === 'move') { if (g.to !== g.at) { past.push(g.was); future = []; settle(); } if (g.bad) { Sound.no(); toast('That stretches a piece too far, or is not open'); } } else if (g.kind === 'pan' && !g.go) { arm = null; }
 }
-function why(g) { const at = view.toPlane(g.px, g.py - lift(g, g.px, g.py)); if (!at) return; const x = Math.round(at[0]), y = Math.round(at[1]), r = refuse(level, [...g.from, x, y, tool]); toast({ steep: 'Too steep to drive up', long: `${MATS[tool].name} cannot reach that far`, ground: 'There is rock or water there', boat: 'Boats need the striped channel' }[r] || 'Nothing to bolt to there'); }
+function why(g) { const at = view.toPlane(...aimed(g)); if (!at) return; const dx = at[0] - g.from[0], dy = at[1] - g.from[1]; if (hyp(dx, dy) < .8) return; Sound.no(); const r = tool === 'd' && Math.abs(dy) > Math.abs(dx) * .7 ? 'steep' : refuse(level, [...g.from, Math.round(at[0]), Math.round(at[1]), tool]); toast({ steep: 'Too steep to drive up', ground: 'There is rock or water there', boat: 'Boats need the striped channel' }[r] || 'Nothing to bolt to there'); }
 for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, up); cv.addEventListener('contextmenu', (e) => e.preventDefault());
 function zoom(k, px, py) { const a = view.toPlane(px, py); cam.dist *= k; aim(); snapEye(); view.place(view.eye); const b = view.toPlane(px, py); if (a && b) { cam.x += a[0] - b[0]; cam.y += a[1] - b[1]; aim(); snapEye(); view.place(view.eye); } }
 cv.addEventListener('wheel', (e) => { e.preventDefault(); idle = 0; const k = Math.exp(clamp(e.deltaY, -80, 80) * .0022); if (state === 'build') zoom(k, e.clientX, e.clientY); else if (state === 'run') look.zoom = clamp(look.zoom * k, .45, 2); }, { passive: false });
@@ -151,7 +160,7 @@ for (const t of ['gesturestart', 'gesturechange', 'dblclick']) document.addEvent
 
 let chip = null; function clearChip() { chip?.remove(); chip = null; }
 function drawBuild(now) {
-  let growing = false; const grow = (p) => { const t = born.get(p); if (t === undefined) return 1; const k = (now - t) / 170; if (k >= 1) { born.delete(p); return 1; } growing = true; return 1 - (1 - k) ** 3; };
+  let growing = false; const grow = (p) => { const t = born.get(p); if (t === undefined) return 1; const k = Math.max(.02, (now - t) / 170); if (k >= 1) { born.delete(p); return 1; } growing = true; return 1 - (1 - k) ** 3; };
   if (dirty) { view.bridge.design(level, design, { grow, peaks, first: firstBad, hover: hovered && design.includes(hovered) ? hovered : null }); view.fresh = 2; } dirty = growing;
   const m = view.marks, k = wpp(), px = (n) => n * k; m.begin(); const g = drag?.kind === 'draw' ? drag : null, from = g ? g.from : arm, mat = MATS[tool];
   if (tool !== 'cut') for (const [x, y, a] of spots) { if (a) continue; const r = from && mat && hyp(x - from[0], y - from[1]) <= mat.max + 1e-6 && !(x === from[0] && y === from[1]) && !refuse(level, [...from, x, y, tool]); m.dot(DOT, x, y, px(r ? 3.4 : 1.7), r ? AMBER : INK, r ? .95 : from ? .2 : .42); }
@@ -161,10 +170,10 @@ function drawBuild(now) {
   const pulse = .5 + .5 * Math.sin(view.t * 4), js = joints(), many = clamp(8 / Math.max(1, 23 * k * 1), 5, 8); void many; const free = !design.length;
   if (tool !== 'cut') for (const [x, y] of js) { const an = isAnchor(level, x, y), hot = warm && warm[0] === x && warm[1] === y; if (tool === 'move' && an) continue; m.dot(RING, x, y, px((an ? 7.5 : 6) + (hot ? 2.5 : 0) + (an && free ? pulse * 1.5 : 0)), an ? AMBER : INK, 1); if (an && free) m.dot(DISC, x, y, px(12 + pulse * 7), AMBER, .6 * (1 - pulse)); }
   if (from) m.dot(DISC, from[0], from[1], px(14 + pulse * 2), AMBER, 1);
-  if (g?.to) { m.line(...g.from, ...g.to, tool === 'd' ? Math.max(.07, px(4)) : Math.max(.05, px(3)), INK, .95); m.dot(DISC, g.to[0], g.to[1], px(15), INK, 1); }
+  if (g?.plan) { for (const p of g.plan) { m.line(...p.slice(0, 4), tool === 'd' ? Math.max(.07, px(4)) : Math.max(.05, px(3)), INK, .95); if (p !== g.plan.at(-1)) m.dot(DISC, p[2], p[3], px(8), INK, 1); } m.dot(DISC, ...g.to, px(15), INK, 1); if (g.touch) m.dot(RING, ...g.to, px(34), AMBER, .4); }
   if (drag?.kind === 'move') { m.dot(DISC, ...drag.to, px(16), AMBER, 1); if (drag.bad) m.dot(CROSS, ...drag.bad, px(9), RED, 1); }
   if (firstBad && !drag) m.dot(CROSS, (firstBad[0] + firstBad[2]) / 2, (firstBad[1] + firstBad[3]) / 2, px(9 + pulse * 2), RED, 1); m.end();
-  if (g?.to) { if (!chip) { chip = document.createElement('div'); chip.className = 'chip'; body.append(chip); } const [sx, sy] = view.toScreen(...g.to), c = cost([[...g.from, ...g.to, tool]]); chip.textContent = '+' + money(c); chip.style.left = clamp(sx, 40, view.w - 40) + 'px'; chip.style.top = sy - 22 + 'px'; } else if (chip) clearChip();
+  if (g?.to) { if (!chip) { chip = document.createElement('div'); chip.className = 'chip'; body.append(chip); } const [sx, sy] = view.toScreen(...g.to), c = cost(g.plan.filter((p) => !design.some((q) => same(p, q)))); chip.textContent = '+' + money(c); chip.style.left = clamp(sx, 40, view.w - 40) + 'px'; chip.style.top = sy - (g.touch ? 48 : 22) + 'px'; } else if (chip) clearChip();
   const c = cost(design); if (Math.abs(shown - c) > .5) { shown += (c - shown) * .3; if (Math.abs(shown - c) < 6) shown = c; $('#bill b').textContent = money(Math.round(shown / 10) * 10); } if (!design.length && $('#bill b').textContent !== '$0' && c === 0 && shown < 1) $('#bill b').textContent = '$0';
 }
 
