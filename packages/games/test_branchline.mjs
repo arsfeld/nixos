@@ -158,3 +158,9 @@ test('track passes over other track, and neither line waits for the other', () =
 });
 
 test('a goal can still be won after any number of years', () => { const s = new Sim(REGIONS[0]); s.t = 80 * YEAR; s.places.find((p) => p.kind === 'town').pop = 2600; s.judge(); assert.equal(s.stars[2], 1); });
+
+test('the accounts add up, month by month, and say what the loan costs', () => {
+  const { s } = play(REGIONS[0], 3.5), A = s.ledger(), sum = s.past.reduce((n, q) => n + q.p, 0); assert.equal(s.past.length, 12); assert.equal(A.months, 12);
+  assert.ok(Math.abs(A.left - sum) < 40, `${A.left} against ${sum}`); assert.ok(A.inc > 0 && A.run > 0 && A.keep > 0); s.loan = 120000; assert.equal(s.pace().loan, 500);
+  const old = JSON.parse(JSON.stringify(s.save())); for (const q of old.past) delete q.m; old.was = { p: old.was.p }; const q = Sim.load(old); assert.equal(q.ledger().months, 0); const to = q.t + YEAR / 4; while (q.t < to) q.tick(); assert.ok(q.ledger().months >= 1);
+});

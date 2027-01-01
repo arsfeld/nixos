@@ -24,6 +24,7 @@ const CROSS = new Uint8Array(4096); for (let i = 0; i < 4096; i++) { const a = i
 const leg = (nodes) => ({ nodes, ways: [new Way(nodes), new Way([...nodes].reverse())] });
 // Whether a way still runs from the middle of one station to the middle of another.
 const spans = (p, a, b) => (!a || (p[1][0] === a.x && p[1][1] === a.y)) && p[p.length - 2][0] === b.x && p[p.length - 2][1] === b.y;
+export const LOAN = .05; // what the bank asks for in a year
 export class Sim {
   constructor(region, { seed = 1, land } = {}) {
     this.region = region; this.land = land || new Land(region); this.rail = new Rail(this.land); this.seed = seed; this.rolls = 0;
@@ -476,14 +477,19 @@ export class Sim {
       p.got = {};
     }
     const fire = this.has('firing') ? .75 : 1; for (const l of this.lines) { const run = (l.trains.reduce((s, t) => s + t.e.run, 0) * fire + l.path.reduce((n, w) => n + this.rent(w), 0)) / 12; l.now.run += run; p0.run += run; this.cash -= run; this.manage(l); }
-    const keep = this.stations.reduce((s, q) => s + SIZES[q.size].keep, 0) / 12, interest = this.loan * .05 / 12; p0.keep += keep; p0.interest += interest; this.cash -= keep + interest;
-    this.past.push({ p: p0.inc - p0.run - p0.keep - p0.interest - (this.was?.p || 0), u: { ...p0.units } }); this.was = { p: p0.inc - p0.run - p0.keep - p0.interest };
+    const keep = this.stations.reduce((s, q) => s + SIZES[q.size].keep, 0) / 12, interest = this.loan * LOAN / 12; p0.keep += keep; p0.interest += interest; this.cash -= keep + interest;
+    const w = this.was || {}, m2 = {}; for (const k of ['inc', 'run', 'keep', 'interest', 'built']) m2[k] = round(p0[k] - (w[k] || 0)); // what came in and went out this month
+    this.past.push({ p: p0.inc - p0.run - p0.keep - p0.interest - (w.p || 0), u: { ...p0.units }, ...(w.p && w.inc === undefined ? {} : { m: m2 }) }); this.was = { p: p0.inc - p0.run - p0.keep - p0.interest, inc: p0.inc, run: p0.run, keep: p0.keep, interest: p0.interest, built: p0.built };
     if (this.past.length > 12) this.past.shift();
     if (m === 0) this.yearly();
     this.talk(); this.judge(); this.bank();
   }
   // Takings less costs over the last twelve months, and what was carried in them.
   trailing() { const u = {}, a = this.past; let p = 0; for (let i = 0; i < a.length; i++) { p += a[i].p; const before = i ? a[i - 1].u : this.head || {}; for (const c in a[i].u) { const d = a[i].u[c] - (before[c] || 0); u[c] = (u[c] || 0) + (d < 0 ? a[i].u[c] : d); } } return { p, u }; }
+  // Where the money of the last months came from and went, as far back as it is known; before the first
+  // month of it, this year so far.
+  ledger() { const L = this.past.filter((q) => q.m), sum = (k) => (L.length ? L.reduce((s, q) => s + q.m[k], 0) : this.now[k]), o = { months: L.length }; for (const k of ['inc', 'run', 'keep', 'interest', 'built']) o[k] = sum(k); o.left = o.inc - o.run - o.keep - o.interest; return o; }
+  pace() { const a = this.past; return { last: a.length ? a[a.length - 1].p : 0, usual: a.length ? a.reduce((s, q) => s + q.p, 0) / a.length : 0, loan: this.loan * LOAN / 12 }; }
   yearly() {
     this.books.push({ year: this.year - 1, ...this.now, cash: round(this.cash), value: this.value() }); if (this.books.length > 60) this.books.shift();
     for (const l of this.lines) { l.last = l.now; l.now = this.page(); } this.now = this.page(); this.was = { p: 0 };
