@@ -1,5 +1,5 @@
 /* The board on screen: turns the rules into light, motion and sound. */
-const C = { dust: [.8, .86, 1], star: [1, .74, .22], charm: [.25, .98, .76], wander: [1, .5, .62], glass: [.62, .8, 1], brass: [1, .8, .46], stream: [.62, .95, 1], ball: [1, .86, .55], twin: [.6, .92, 1], aim: [1, .97, .88], thread: [1, .85, .5] };
+const C = { dust: [.8, .86, 1], star: [1, .74, .22], charm: [.25, .98, .76], wander: [1, .5, .62], glass: [.62, .8, 1], brass: [1, .8, .46], stream: [.62, .95, 1], ice: [.7, .92, 1], petal: [1, .66, .76], ball: [1, .86, .55], twin: [.6, .92, 1], aim: [1, .97, .88], thread: [1, .85, .5] };
 const PEGC = [C.dust, C.star, C.charm, C.wander];
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
 const ease = t => 1 - (1 - t) ** 3, back = t => t <= 0 ? 0 : t >= 1 ? 1 : 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
@@ -32,7 +32,7 @@ class Game {
   /* ---------- title ---------- */
   attract(id) {
     this.state = 'title'; this.sim = null; this.after = []; this.parts = []; this.rings = []; this.trail = []; this.zoom = 1; this.slow = 1; this.fx.dim = 0; this.leap = null; this.endAt = 0;
-    const pool = id ? [id] : ['whale', 'fox', 'moth', 'heron', 'jerboa', 'octopus', 'spider', 'bat']; this.show = { list: pool, k: 0, t: 0, id: pool[0] }; this.setSky(HOME[pool[0]] ?? 0);
+    const pool = id ? [id] : Object.keys(COMPANIONS); this.show = { list: pool, k: 0, t: 0, id: pool[0] }; this.setSky(HOME[pool[0]] ?? 0);
   }
   drawShow(dt) {
     if (this.ch < 480) return; const S = this.show, g = this.gl, F = FIGURES[S.id], port = this.cw < this.ch;
@@ -54,9 +54,9 @@ class Game {
   }
   aimAt(x, y) {
     if (!this.sim) return; let drop = 0, a = 0; const hb = this.sim.held;
-    if (hb) { for (let i = 0; i < 6; i++) { a = Math.atan2(x - hb.x, y - drop - hb.y); const t = Math.min(.75, Math.hypot(x - hb.x, y - drop - hb.y) / LAUNCH); drop = .5 * G * t * t; } this.aim = this.aimTo = a; return; }
+    if (hb) { for (let i = 0; i < 6; i++) { a = Math.atan2(x - hb.x, y - drop - hb.y); const t = Math.min(.75, Math.hypot(x - hb.x, y - drop - hb.y) / LAUNCH); drop = .5 * this.sim.g * t * t; } this.aim = this.aimTo = a; return; }
     // aim so that the falling arc, not a straight line, passes under the finger
-    for (let i = 0; i < 6; i++) { a = Math.atan2(x - MOUTH[0], Math.max(-5, y - drop - MOUTH[1])); const [mx, my] = Sim.muzzle(a), t = Math.min(.75, Math.hypot(x - mx, y - drop - my) / LAUNCH); drop = .5 * G * t * t; }
+    for (let i = 0; i < 6; i++) { a = Math.atan2(x - MOUTH[0], Math.max(-5, y - drop - MOUTH[1])); const [mx, my] = Sim.muzzle(a), t = Math.min(.75, Math.hypot(x - mx, y - drop - my) / LAUNCH); drop = .5 * this.sim.g * t * t; }
     this.aimTo = clamp(a, -1.62, 1.62);
   }
   nudge(d) { if (this.sim && this.sim.held) { this.aim = this.aimTo += d; return; } this.aimTo = clamp(this.aimTo + d, -1.62, 1.62); this.preview = 1; }
@@ -82,6 +82,9 @@ class Game {
       }
       if (e.e === 'crack') { const p = e.p; p.hitT = this.t; Sound.crack(pan(p.x)); this.spark(p.x, p.y, 16, [1, .5, .2], 30, .7); this.spark(p.x, p.y, 8, [.5, .35, .35], 24, .8, 0, .8); this.ring(p.x, p.y, 7, [1, .6, .3], .4); this.shake = .4; this.ui.shot(); }
       if (e.e === 'spring') { Sound.spring(pan(e.x)); this.ring(e.x, e.y, 9, TONES[4].glow, .4, .22); }
+      if (e.e === 'drum') { e.q.hitT = this.t; Sound.drum(pan(e.x), e.q.n); this.ring(e.q.x, e.q.y, e.q.r * 2.4, [1, .7, .5], .45, .2); this.spark(e.x, e.y, 10, C.star, 36, .5); this.shake = Math.max(this.shake, .5); this.ui.shot(); }
+      if (e.e === 'drop') { e.p.goneT = this.t; Sound.crack(pan(e.p.x)); this.spark(e.p.x, e.p.y, 10, C.ice, 22, .6); }
+      if (e.e === 'shatter') { Sound.shatter(pan(e.x)); this.spark(e.x, e.y, 20, C.ice, 34, .7); this.ring(e.x, e.y, 8, C.ice, .4); }
       if (e.e === 'arm') { Sound.arm(pan(e.x)); this.spark(e.x, e.y, 9, C.brass, 30, .4); this.shake = Math.max(this.shake, .3); }
       if (e.e === 'silk') { this.silk.push({ ...e, t: 0 }); Sound.silk(this.silk.length); }
       if (e.e === 'echo') { for (const p of e.gone) { p.goneT = this.t; this.spark(p.x, p.y, 3, PEGC[p.kind], 14, .5); } Sound.echo(); this.trail = []; for (let i = 0; i < 3; i++) this.ring(e.x, e.y, 14 + i * 12, C.twin, .7 + i * .2, .08, .8); this.guide = { t: 0, x: e.x, y: e.y }; this.ui.toast('Orrin’s echo flies again.'); }
@@ -92,7 +95,7 @@ class Game {
       if (e.e === 'lost') { Sound.lost(); this.spark(e.x, H, 10, C.ball, 20, .6, 26); }
       if (e.e === 'gift') { Sound.gift(); this.ui.pop(e.x, e.y - 5, e.n + ' in a row: extra wish', 9); this.ui.hud(); }
       if (e.e === 'feat') this.ui.pop(e.x, e.y - 5, e.name + ' +' + e.pts, 8);
-      if (e.e === 'power') { Sound.power(e.k); const c = TONES[HOME[e.k]].glow; this.ring(e.x, e.y, 26, c, .8, .1); this.ripple(...this.uv(e.x, e.y), .014); this.spark(e.x, e.y, 26, c, 44, .8); this.guide = { t: 0, x: e.x, y: e.y }; if (e.k === 'octopus') { e.p.goneT = this.t; this.state = 'hold'; this.hurry = false; this.aim = this.aimTo = 0; this.trail = []; Sound.hold(); this.ui.holding(); } this.ui.power(e.k); if (e.k === 'fox') { this.spark(W - e.x, e.y, 20, C.twin, 34); this.ring(W - e.x, e.y, 14, C.twin); } }
+      if (e.e === 'power') { Sound.power(e.k); const c = TONES[HOME[e.k]].glow; this.ring(e.x, e.y, 26, c, .8, .1); this.ripple(...this.uv(e.x, e.y), .014); this.spark(e.x, e.y, 26, c, 44, .8); this.guide = { t: 0, x: e.x, y: e.y }; if (e.k === 'octopus') { e.p.goneT = this.t; this.state = 'hold'; this.hurry = false; this.aim = this.aimTo = 0; this.trail = []; Sound.hold(); this.ui.holding(); } this.ui.power(e.k); if (e.k === 'panda') { this.ring(e.p.x, e.p.y, BLOOM * 1.1, C.petal, .9, .14); for (let i = 0; i < 26; i++) { const a = i * .2417, r = BLOOM * (.3 + .7 * Math.random()); this.parts.push({ x: e.p.x + Math.cos(a) * r * .4, y: e.p.y + Math.sin(a) * r * .4, vx: Math.cos(a) * r * 1.9, vy: Math.sin(a) * r * 1.9, l: 1.1, t: 0, col: C.petal, s: .9, g: 12 }); } } if (e.k === 'fox') { this.spark(W - e.x, e.y, 20, C.twin, 34); this.ring(W - e.x, e.y, 14, C.twin); } }
       if (e.e === 'beat') { Sound.beat(); for (let i = 0; i < 12; i++) this.parts.push({ x: e.x, y: e.y, vx: -e.dx * 30 + (Math.random() - .5) * 30, vy: -e.dy * 30 + (Math.random() - .5) * 30, l: .6, t: 0, col: [.8, .86, 1], s: .8, g: 0 }); this.ring(e.x, e.y, 11, [.8, .86, 1]); this.ui.hud(); }
       if (e.e === 'breach') { Sound.breach(); this.leap = { x: clamp(e.x, 16, 84), t: 0 }; this.spark(e.x, H, 46, [.7, .95, 1], 52, 1, 52, .8); this.shake = 1; this.buzz([20, 30, 30]); this.ui.hud(); }
       if (e.e === 'awake') this.wake(e.p);
@@ -102,7 +105,7 @@ class Game {
   uv(x, y) { const [a, b] = this.toScreen(x, y); return [a / this.cw, 1 - b / this.ch]; }
   link(star) { for (const e of this.edges) if (!e.on && (e.a === star || e.b === star)) { const o = e.a === star ? e.b : e.a; if (this.starPeg[o] && this.starPeg[o].lit) { e.on = true; e.from = star; } } }
   settle(e) {
-    this.silk.forEach(k => k.end = 1); this.state = 'clear'; this.hurry = false; this.trail = []; const lit = e.lit.sort((a, b) => a.hitT - b.hitT), step = Math.min(.045, .9 / Math.max(1, lit.length));
+    this.silk.forEach(k => k.end = 1);  this.state = 'clear'; this.hurry = false; this.trail = []; const lit = e.lit.sort((a, b) => a.hitT - b.hitT), step = Math.min(.045, .9 / Math.max(1, lit.length));
     lit.forEach((p, i) => this.wait(.15 + i * step, () => { p.gone = true; p.goneT = this.t; Sound.pop(i, p.kind === 1); this.spark(p.x, p.y, p.kind ? 7 : 4, PEGC[p.kind], 14, .6, 8, .4); }));
     this.ui.settled(e.s, e.pts); if (e.s.back) this.ui.toast('Nothing touched. Have that wish back.');
     this.wait(.3 + lit.length * step + .15, () => {
@@ -129,7 +132,7 @@ class Game {
     const n = s.wishes, M = T + 1.9; s.kept = n; for (let i = 0; i < n; i++) this.wait(M + i * .3, () => { s.wishes--; s.score += 2500; Sound.meteor(i); const x = 8 + Math.random() * 50; this.met = this.met || []; this.met.push({ x, y: -12 + Math.random() * 20, t: 0, a: .5 + Math.random() * .25 }); this.ui.hud(); this.ui.pop(x + 26, 30 + (i % 4) * 7, '+2500', 9); });
     this.wait(M + n * .3 + .9, () => { this.state = 'won'; this.wonT = this.t; this.ui.win(); });
   }
-  starXY(i) { const [cx, cy, sc] = this.L.at, [x, y] = this.F.s[i]; let k = this.creature ? ease(clamp(this.creature.t / 2.4, 0, 1)) : 0; const m = this.lift(), q = m.s; return [m.x + (x - 50) * sc * q, m.y + (y - 50) * sc * q + (k ? Math.sin(this.t * .9) * .8 * k : 0)]; }
+  starXY(i) { const [cx, cy, sc] = this.L.at, [x, y] = this.F.s[i]; let k = this.creature ? ease(clamp(this.creature.t / 2.4, 0, 1)) : 0; const m = this.lift(), q = m.s; if (this.L.spin && k < 1) { const p = this.starPeg[i]; if (p && p.orbit) return [lerp(p.x, m.x + (x - 50) * sc * q, k), lerp(p.y, m.y + (y - 50) * sc * q, k)]; } return [m.x + (x - 50) * sc * q, m.y + (y - 50) * sc * q + (k ? Math.sin(this.t * .9) * .8 * k : 0)]; }
   // where the woken creature floats; it makes room when the results arrive
   lift() { const [cx, cy] = this.L.at, k = this.creature ? ease(clamp(this.creature.t / 2.4, 0, 1)) : 0, e = this.wonT == null ? 0 : ease(clamp((this.t - this.wonT) / .8, 0, 1)); let y = cy - k * this.rise(), x = lerp(cx, 50, k), s = 1; if (e && !this.wide) { const top = this.toBoard(0, 62)[1], bot = this.toBoard(0, this.panelTop || this.ch * .42)[1]; s = lerp(1, clamp((bot - top) / 92, .4, 1), e); y = lerp(y, (top + bot) / 2, e); } else if (e) x = lerp(x, x - Math.min(this.ox / this.s, 46) * .9, e); return { x, y, s }; }
   rise() { return this.cw < this.ch * .8 ? 24 : 6; }
@@ -149,7 +152,7 @@ class Game {
     if (s) {
       let slow = this.slow;
       if (this.state === 'fly') { // a held breath when the last sleeping star is about to be struck
-        let near = false; if (s.left === 1) { const p = s.pegs.find(q => q.kind === 1 && !q.lit); if (p) for (const b of s.balls) { const dx = p.x - b.x, dy = p.y - b.y, d = Math.hypot(dx, dy), v = Math.hypot(b.vx, b.vy) || 1, al = (dx * b.vx + dy * b.vy) / v; if (d < 17 && al > 0 && d * d - al * al < 26) { near = true; this.hushP = p; } } }
+        let near = false; if (s.left === 1) { const p = s.pegs.find(q => q.kind === 1 && !q.lit); if (p && s.open(p) >= .5) for (const b of s.balls) { const dx = p.x - b.x, dy = p.y - b.y, d = Math.hypot(dx, dy), v = Math.hypot(b.vx, b.vy) || 1, al = (dx * b.vx + dy * b.vy) / v; if (d < 17 && al > 0 && d * d - al * al < 26) { near = true; this.hushP = p; } } }
         if (near !== this.hushed) { this.hushed = near; Sound.hush(near); } if (near) slow = .2; else if (this.hurry) slow = 2.4;
       }
       const tz = this.hushed ? 1.55 : 1; this.zoom += (tz - this.zoom) * Math.min(1, raw * (this.hushed ? 5 : 3)); if (this.hushed) { this.fo[0] += (this.hushP.x - this.fo[0]) * raw * 6; this.fo[1] += (this.hushP.y - this.fo[1]) * raw * 6; }
@@ -193,6 +196,8 @@ class Game {
     if (over > 0) for (const q of s.streams) g.q(K.STREAM, q.x + q.w / 2, q.y + q.h / 2, q.w / 2 + 1, q.h / 2 + 1, C.stream, .95 * over, 0, Math.atan2(q.fy, q.fx));
     for (const k of this.silk) { const e = ease(clamp(k.t / .22, 0, 1)), a = k.end ? clamp(1 - (k.t - (k.et || 0)) / .6, 0, 1) : 1; if (a > 0) g.seg(k.x0, k.y0, lerp(k.x0, k.x1, e), lerp(k.y0, k.y1, e), 1.1, [.95, .97, 1], .85 * a, .13); }
     s.wells.forEach((w, i) => { for (const [q, c] of [[w.a, [.55, .85, 1]], [w.b, [1, .62, .9]]]) g.q(K.WELL, q[0], q[1], 7.4, 7.4, c, over, 0, c[0] < .9 ? 1 : -1); });
+    for (const q of s.drums) { const k = clamp((T - (q.hitT ?? -9)) / .35, 0, 1), r = q.r * 1.3 * (1 + (1 - k) * .22 * Math.cos(k * 9)); g.q(K.GLOW, q.x, q.y, q.r * 2.6, q.r * 2.6, [1, .5, .55], .3 * over); g.q(K.DRUM, q.x, q.y, r, r, [.9, .24, .38], over, 0, 1 - k, q.x); }
+    for (const f of s.falls) { g.q(K.STREAK, f.x, f.y - 5, 6, 1.1, C.ice, .9, Math.PI / 2); g.q(K.GLOW, f.x, f.y, 6, 6, C.ice, .5); g.q(K.ICE, f.x, f.y + 1, 2.7, 5, C.ice); }
     // aim line, under the stars it points at
     if (this.state === 'aim' || s.held && this.state === 'hold') { const tr = s.trace(this.aim, 88, s.held ? [s.held.x, s.held.y] : null), P = tr.pts; let L = 0, nx = 2 - (T * 9 % 3.1); for (let i = 1; i < P.length; i++) { const dx = P[i][0] - P[i - 1][0], dy = P[i][1] - P[i - 1][1], l = Math.hypot(dx, dy); if (l > 30) continue; while (nx < L + l) { const k = (nx - L) / l; const f = clamp(1.12 - nx / 92, .1, 1); g.q(K.DOT, P[i - 1][0] + dx * k, P[i - 1][1] + dy * k, .3 + .28 * f, .3 + .28 * f, C.aim, .95 * f); nx += 3.1; } L += l; } if (tr.hit) { const e = P[P.length - 1]; g.q(K.RING, e[0], e[1], 2.6, 2.6, C.aim, .9, 0, .16); if (tr.hit.kind != null) g.q(K.RING, tr.hit.x, tr.hit.y, 4 + Math.sin(T * 6) * .3, 4 + Math.sin(T * 6) * .3, PEGC[tr.hit.kind], .7, 0, .14); } }
     for (const p of s.pegs) {
@@ -201,18 +206,20 @@ class Game {
       const b = back(clamp((age - p.born) / .45, 0, 1)); if (b <= 0) continue; const hk = clamp((T - p.hitT) / .3, 0, 1), pulse = 1 + (1 - hk) * .38 * Math.cos(hk * 9), lit = p.lit ? 1 : 0;
       if (this.creature && p.kind === 1) { const [x, y] = this.starXY(p.star); g.q(K.FLARE, x, y, 4.2, 4.2, C.thread, .5 * (.7 + .3 * tw)); continue; }
       if (p.bar) { const l = Math.hypot(p.x1 - p.x0, p.y1 - p.y0) / 2, a = Math.atan2(p.y1 - p.y0, p.x1 - p.x0), r = p.r * 1.5 * pulse; if (lit) g.q(K.GLOW, p.x, p.y, l + 4, 4.5, c, .55, a); g.q(K.BAR, p.x, p.y, (l + r) * b, r * b, c, 1, a, lit, a); continue; }
-      const r = p.r * 1.45 * b * pulse * (p.kind === 1 && !lit ? 1 + .025 * tw : 1); if (lit) g.q(K.GLOW, p.x, p.y, 6.5, 6.5, c, (p.kind ? .55 : .26) + .6 * (1 - hk)); else if (p.kind === 1) g.q(K.GLOW, p.x, p.y, 5.2, 5.2, c, .16 + .14 * tw); else if (p.kind) g.q(K.GLOW, p.x, p.y, 6, 6, c, .3 + .25 * tw);
-      g.q(p.kind + 1, p.x, p.y, r, r, c, 1, 0, lit, p.id);
+      const o = s.open(p); if (p.blink) g.q(K.PETAL, p.x, p.y, 5 * b * pulse, 5 * b * pulse, p.kind === 1 ? [1, .84, .62] : C.petal, (.5 + .5 * o) * (lit ? .55 : .92), 0, o, p.id);
+      if (p.ice) g.q(K.ICE, p.x, p.y + 2.3, 3.3 * b, 5.6 * b, C.ice);
+      const r = p.r * 1.45 * b * pulse * (.4 + .6 * o) * (p.kind === 1 && !lit ? 1 + .025 * tw : 1); if (lit) g.q(K.GLOW, p.x, p.y, 6.5, 6.5, c, (p.kind ? .55 : .26) + .6 * (1 - hk)); else if (p.kind === 1) g.q(K.GLOW, p.x, p.y, 5.2, 5.2, c, .16 + .14 * tw); else if (p.kind) g.q(K.GLOW, p.x, p.y, 6, 6, c, .3 + .25 * tw);
+      g.q(p.kind + 1, p.x, p.y, r, r, c, .55 + .45 * o, 0, lit, p.id);
       if (p.shell) g.q(K.GLOW, p.x, p.y, 6.4, 6.4, [1, .55, .2], .45 + .25 * tw), g.q(K.CRUST, p.x, p.y, r * 1.1, r * 1.1, [.72, .42, .38], 1, 0, p.shell > 1 ? 1 : 0, p.id * 1.7);
     }
     for (const q of s.arms) { g.q(K.GLOW, q.x, q.y, q.len + 5, q.len + 5, C.brass, .13 * over); g.q(K.ARM, q.x, q.y, q.len + 2.6, 2.6, C.brass, over, q.a, 0, q.a); }
     if (over > 0) { // the slinger and the moon
       g.sprite('ring', 50, 9, 13.5, 13.5, { a: over }); const k = this.kick * 2; g.sprite('barrel', 50 - Math.sin(this.aim) * k, 9 - Math.cos(this.aim) * k, 12.4, 12.4, { rot: -this.aim, a: over });
       if ((this.state === 'aim' || this.state === 'intro') && s.wishes > 0) { const [x, y] = Sim.muzzle(this.aim); g.q(K.BALL, x, y, 3.4, 3.4, C.ball, .95, 0, T * 1.5); }
-      const mx = s.moonX(), sq = 1 + this.moonHit * .22; g.q(K.GLOW, mx, MOON_Y + 3, 17, 10, [1, .9, .7], .16 * over + this.moonHit); g.sprite('moon', mx, MOON_Y + 1.4 + this.moonHit * 1.6, 11.2 * (2 - 1 / sq), 5.6 / sq, { rot: Math.cos(s.time * .85) * .07, a: over, glow: .94 + this.moonHit * .5 });
+      const mx = s.moonX(), mr = this.mr = lerp(this.mr || 1, s.moonR / MOON_R, .12), sq = 1 + this.moonHit * .22; g.q(K.GLOW, mx, MOON_Y + 3, 17 * mr, 10 * mr, [1, .9, .7], (.16 + (mr - 1) * .9) * over + this.moonHit); g.sprite('moon', mx, MOON_Y + 1.4 + this.moonHit * 1.6, 11.2 * mr * (2 - 1 / sq), 5.6 * mr / sq, { rot: Math.cos(s.time * .85) * .07, a: over, glow: .94 + this.moonHit * .5 });
       if (s.breach > 0) g.q(K.GLOW, 50, H + 6, 70, 14, TONES[0].glow, .3 + .12 * Math.sin(T * 3));
     }
     for (let i = 0; i < this.trail.length; i++) { const q = this.trail[i]; if (!q) continue; const k = 1 - (T - q[2]) / .42; g.q(K.GLOW, q[0], q[1], .7 + 1.9 * k, .7 + 1.9 * k, q[3] ? C.twin : C.ball, .3 * k); }
-    if (this.state !== 'clear') for (const b of s.balls) { const c = b.twin ? C.twin : C.ball; if (s.shot && s.shot.lode) g.q(K.RING, b.x, b.y, 5 + Math.sin(T * 8), 5 + Math.sin(T * 8), TONES[2].glow, .8, 0, .14); g.q(K.GLOW, b.x, b.y, 8, 8, c, .5); g.q(K.BALL, b.x, b.y, BALL * 2.6, BALL * 2.6, c, 1, 0, b.a + T * 3); if (b.spring > 0) g.q(K.RING, b.x, b.y, 4.6 + Math.sin(T * 18) * .8, 4.6 + Math.sin(T * 18) * .8, TONES[4].glow, .9, 0, .16); if (s.beats > 0) for (const d of [-1, 1]) { const f = Math.sin(T * 14) * .5; g.q(K.STREAK, b.x + d * 3.6, b.y - 1, 3, .8, [.8, .86, 1], 1.2, d > 0 ? Math.PI - .4 - f : .4 + f); } }
+    if (this.state !== 'clear') for (const b of s.balls) { const c = b.twin ? C.twin : C.ball; if (s.shot && s.shot.lode) g.q(K.RING, b.x, b.y, 5 + Math.sin(T * 8), 5 + Math.sin(T * 8), TONES[2].glow, .8, 0, .14); g.q(K.GLOW, b.x, b.y, 8, 8, c, .5); g.q(K.BALL, b.x, b.y, BALL * 2.6, BALL * 2.6, c, 1, 0, b.a + T * 3); if (b.heavy > 0) { g.q(K.GLOW, b.x, b.y, 11, 11, [1, .45, .5], .8); g.q(K.RING, b.x, b.y, 5.4, 5.4, TONES[9].glow, 1, 0, .3); } if (b.spring > 0) g.q(K.RING, b.x, b.y, 4.6 + Math.sin(T * 18) * .8, 4.6 + Math.sin(T * 18) * .8, TONES[4].glow, .9, 0, .16); if (s.beats > 0) for (const d of [-1, 1]) { const f = Math.sin(T * 14) * .5; g.q(K.STREAK, b.x + d * 3.6, b.y - 1, 3, .8, [.8, .86, 1], 1.2, d > 0 ? Math.PI - .4 - f : .4 + f); } }
   }
 }

@@ -37,7 +37,7 @@
         const daily = union(a.daily, b.daily, best), last = Object.keys(daily).sort().pop();
         return { ...b, ...a, done: union(a.done, b.done, best), seen: { ...b.seen, ...a.seen }, daily: last ? { [last]: daily[last] } : {} };
       },
-      progress: (s) => count(s.done) && [`${count(s.done)} of 40 boards`, count(s.done) / 40],
+      progress: (s) => count(s.done) && [`${count(s.done)} of 60 boards`, count(s.done) / 60],
       home: 'body:has(#title:not([hidden]))',
     },
     tidebloom: {

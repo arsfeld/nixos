@@ -905,6 +905,10 @@ shape breaks games under way there, and Marlow Bend's also breaks the title scre
 Trestle's rules (`library/trestle/js/sim.js`) run without a page. Star goals and hints (`js/plans.js`) are found by
 `packages/games/tools/trestle-solve.mjs`: re-run it for any crossing you change (`node tools/trestle-solve.mjs 17`), and for
 all of them after changing the physics. Saves go by position in `js/levels.js`, so never reorder the crossings.
+Wishfall (`library/wishfall/`) has five boards to a world. A new world needs an entry in `SKIES` and `COMPANIONS`, five
+`LEVELS` (`js/levels.js`), five `FIGURES`, and one each in `TONES` and `HOME` (`js/art.js`), `PAINT` and `SKY_CALL` (`js/gl.js`),
+`THEMES` (`js/audio.js`) and `BG` (`js/ui.js`), all in the same order, plus the board count in `web/games.js`. Saves go by position, so only
+add at the end; the daily board's pool grows on a fixed future date (`dailyLevel`), so a board already played never changes.
 Stillhour's story is `library/stillhour/js/story.js` (`STEPS` drives the goals; a save holds the step number, so only
 add steps at the end), places `js/maps.js`, numbers `js/data.js`; the battle rules (`js/fight.js`) run without a page.
 The DS emulator (`library/nds/`) lists the shared `.nds` ROMs in `/var/lib/games/roms` on galactica (copied there on

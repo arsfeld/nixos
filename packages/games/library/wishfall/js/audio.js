@@ -1,4 +1,4 @@
-/* Everything you hear is synthesised here. Four original themes, one per sky; star hits are
+/* Everything you hear is synthesised here. One original theme per sky; star hits are
    tuned to the chord that is playing, so every shot improvises over the music. */
 const Sound = (() => {
   let ac, master, music, sfx, wet, mlp, on = false, sky = 0, bar = 0, next = 0, step = 0, chord = [0, 2, 4], heat = 0, hush = false, vol = { music: .7, sfx: .9 }, nb, stopM = false;
@@ -21,6 +21,14 @@ const Sound = (() => {
       mel: [[4, , 7, , 9, , 7,], [10, , 9, , 7, , ,], [8, , 6, , 4, , 6,], [7, , , , , , ,], [12, , 11, , 9, , 7,], [8, , 7, , 5, , 3,], [4, , 6, , 8, , 6,], [7, , , , 4, , ,]] },
     { root: 57, sc: [0, 2, 3, 5, 7, 8, 10], bpm: 92, ch: [[0, 4, 7, 11], [0, 4, 7, 9], [5, 7, 9, 11], [6, 8, 10, 13], [3, 5, 7, 9], [5, 7, 9, 12], [6, 8, 11, 13], [4, 7, 8, 11]],
       mel: [[0, , 4, , 7, , ,], [9, , , 8, 7, , ,], [5, , 7, , 9, , 11,], [10, , , , 8, , ,], [7, , , 9, 10, , 9,], [12, , , 11, , 9, ,], [10, , 8, , 6, , 8,], [11, , , , , , ,]] },
+    { root: 63, sc: [0, 2, 4, 5, 7, 9, 11], bpm: 72, ch: [[0, 4, 7, 8], [5, 7, 9, 11], [1, 4, 5, 8], [4, 7, 8, 11], [0, 2, 4, 7], [5, 7, 8, 12], [3, 5, 7, 8], [4, 5, 8, 11]],
+      mel: [[7, , 8, , 9, , ,], [11, , , 9, , 8, ,], [7, , 5, , 4, , ,], [5, , , , , , ,], [4, , 5, , 7, , 9,], [8, , , 7, , 5, ,], [4, , 2, , 4, , 5,], [7, , , , , , ,]] },
+    { root: 60, sc: [0, 2, 4, 5, 7, 9, 10], bpm: 112, ch: [[0, 2, 4, 7], [0, 4, 7, 9], [3, 5, 7, 10], [3, 5, 9, 12], [6, 8, 10, 13], [3, 5, 7, 10], [4, 6, 8, 11], [0, 2, 4, 7]],
+      mel: [[7, , , 9, , , 8,], [7, , 4, , 2, , 4,], [5, , , 7, , , 9,], [10, , , , 9, , ,], [8, , , 10, , , 9,], [7, , 5, , 7, , 9,], [8, , 6, , 4, , 6,], [7, , , , , , ,]] },
+    { root: 64, sc: [0, 2, 4, 5, 7, 8, 11], bpm: 60, ch: [[0, 2, 4, 7], [3, 5, 7, 10], [0, 4, 6, 9], [5, 7, 9, 12], [0, 2, 4, 8], [3, 5, 7, 9], [4, 6, 8, 11], [0, 4, 7, 9]],
+      mel: [[4, , , , 7, , ,], [5, , , 7, , , ,], [9, , , , 8, , 7,], [7, , , , , , ,], [11, , , 9, , , ,], [10, , , 9, , 7, ,], [6, , , , 8, , ,], [7, , , , , , ,]] },
+    { root: 61, sc: [0, 2, 4, 6, 7, 9, 10], bpm: 56, ch: [[0, 4, 7, 9], [1, 3, 5, 9], [0, 4, 6, 8], [5, 7, 9, 11], [3, 5, 7, 11], [1, 5, 7, 10], [6, 8, 10, 12], [0, 4, 8, 11]],
+      mel: [[7, , , , , , 11,], [10, , , , 8, , ,], [9, , , , , , 7,], [8, , , , , , ,], [4, , , 7, , , 10,], [12, , , , 10, , ,], [9, , , 8, , , ,], [7, , , , , , ,]] },
   ];
   const deg = (T, d) => T.root + 12 * Math.floor(d / 7) + T.sc[((d % 7) + 7) % 7];
   function init() {
@@ -78,6 +86,8 @@ const Sound = (() => {
     beat: ok(t => { noise(t, .22, 500, 1500, .9, .3, sfx, 'bandpass', .3); noise(t + .1, .2, 400, 900, .9, .14, sfx); bell(ladder(6), t, .08); }),
     crack: ok((t, pan) => { noise(t, .12, 2600, 900, 1.6, .26, sfx, 'bandpass', .2); const o = osc('triangle', 210, t, .16, env(t, .001, .14, .2, sfx, .1, pan)); o.frequency.exponentialRampToValueAtTime(95, t + .1); }),
     spring: ok((t, pan) => { const o = osc('sine', 240, t, .28, env(t, .002, .25, .17, sfx, .2, pan)); o.frequency.exponentialRampToValueAtTime(820, t + .14); }),
+    drum: ok((t, pan, n) => { const o = osc('sine', 210, t, .3, env(t, .001, .26, .42, sfx, .2, pan)); o.frequency.exponentialRampToValueAtTime(74, t + .14); noise(t, .07, 1700, 700, .8, .2, sfx); bell(ladder(3 + Math.min(n, 8)), t + .01, .09, pan); }),
+    shatter: ok((t, pan) => { noise(t, .22, 5200, 2600, 1.2, .17, sfx, 'bandpass', .4); [9, 11, 13].forEach((d, i) => bell(ladder(d), t + i * .03, .06, pan, 1.4)); }),
     arm: ok((t, pan) => { bell(ladder(0) - 12, t, .14, pan, 1.3); noise(t, .05, 3200, 2000, 2, .12, sfx); }),
     silk: ok((t, i) => { const m = ladder(5 + i), o = osc('triangle', N(m), t, .7, env(t, .003, .6, .13, sfx, .5)); o.frequency.setValueAtTime(N(m) * .94, t); o.frequency.exponentialRampToValueAtTime(N(m), t + .07); }),
     hold: ok(t => { noise(t, .3, 900, 260, 1, .16, sfx, 'bandpass', .4); [0, 3].forEach((k, i) => bell(ladder(2 + k), t + .08 + i * .1, .11)); }),

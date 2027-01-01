@@ -1,5 +1,6 @@
 /* The rules and the physics. No drawing, no sound: it reports what happened through `ev`. */
 const G = 120, LAUNCH = 110, BALL = 1.65, BOUNCE = .72, STEP = 1 / 240, MOUTH = [50, 9], BARREL = 9, MOON_Y = 136.5, MOON_R = 8.8;
+const BLOOM = 17; // how far the panda's charm reaches
 const POINTS = [10, 100, 50, 500];
 
 class Sim {
@@ -10,6 +11,8 @@ class Sim {
     this.planets = (level.planets || []).map(p => ({ x: p[0], y: p[1], r: p[2], pull: p[3] }));
     this.streams = (level.streams || []).map(a => ({ x: a[0], y: a[1], w: a[2], h: a[3], fx: a[4], fy: a[5] }));
     this.arms = (level.arms || []).map((a, i) => ({ x: a[0], y: a[1], len: a[2], w: a[3], a: i * 1.1, r: 1.3 }));
+    this.drums = (level.drums || []).map(d => ({ x: d[0], y: d[1], r: d[2], n: 0 }));
+    this.g = G * (level.g || 1); this.falls = []; this.howl = 0; this.mx = 50;
     this.wishes = level.w; this.score = 0; this.balls = []; this.time = 0; this.ev = [];
     this.targets = this.pegs.filter(p => p.kind === 1).length; this.left = this.targets;
     this.shot = null; this.shots = 0; this.best = 0; this.breach = 0; this.lode = 0; this.beats = 0; this.caught = 0;
@@ -27,13 +30,23 @@ class Sim {
     if (c.length) { const p = c[this.R() * c.length | 0]; p.kind = 3; p.r = 2.35; this.ev.push({ e: 'wander', p }); }
   }
   get glow() { const f = 1 - this.left / this.targets; return this.left <= 2 ? 8 : f >= .75 ? 5 : f >= .5 ? 3 : f >= .25 ? 2 : 1; }
-  moonX(t = this.time) { return 50 + Math.sin(t * .85) * 38; }
+  moonX() { return this.mx; }
+  get moonR() { return this.shot && this.shot.howl ? MOON_R * 1.4 : MOON_R; }
+  /* the moon keeps its own slow swing unless the wolf has called it to the falling star */
+  swing(h) {
+    let to = 50 + Math.sin(this.time * .85) * 38, v = 60; const s = this.shot;
+    if (s && s.howl && this.balls.length) { const b = this.balls.reduce((a, c) => c.y > a.y ? c : a); to = Math.max(10, Math.min(90, b.x + b.vx * .12)); v = 75; }
+    this.mx += Math.max(-v * h, Math.min(v * h, to - this.mx));
+  }
+  /* how far a flower is open, 0 to 1. Below one half a star falls past it. */
+  open(p) { return !p.blink || p.lit ? 1 : Math.max(0, Math.min(1, .5 + 2.2 * (Math.sin(this.time / p.blink.t * 6.2832 + p.blink.a) + .25))); }
   static muzzle(a) { return [MOUTH[0] + Math.sin(a) * BARREL, MOUTH[1] + Math.cos(a) * BARREL]; }
   fire(a) {
     if (this.shot || this.wishes <= 0) return false;
     this.wishes--; this.shots++;
     const [x, y] = Sim.muzzle(a);
-    this.shot = { hits: 0, targets: 0, pts: 0, t: 0, gave: 0, moon: false, lode: this.lode > 0, wells: 0, longest: 0, echo: 0, a, silk: null, threads: 0 };
+    this.shot = { hits: 0, targets: 0, pts: 0, t: 0, gave: 0, moon: false, lode: this.lode > 0, wells: 0, longest: 0, echo: 0, a, silk: null, threads: 0, howl: this.howl > 0 };
+    if (this.howl > 0) this.howl--; for (const d of this.drums) d.n = 0;
     if (this.lode > 0) this.lode--;
     this.balls = [this.ball(x, y, Math.sin(a) * LAUNCH, Math.cos(a) * LAUNCH)];
     this.ev.push({ e: 'fire', x, y, a });
@@ -54,17 +67,31 @@ class Sim {
   }
   step(h = STEP) {
     this.time += h;
-    for (const p of this.pegs) if (p.orbit && !p.gone) { p.orbit.a += p.orbit.w * h; p.x = p.orbit.x + Math.cos(p.orbit.a) * p.orbit.r; p.y = p.orbit.y + Math.sin(p.orbit.a) * p.orbit.r; }
+    this.swing(h);
+    for (const p of this.pegs) if (p.orbit && (!p.gone || p.kind === 1)) { p.orbit.a += p.orbit.w * h; p.x = p.orbit.x + Math.cos(p.orbit.a) * p.orbit.r; p.y = p.orbit.y + Math.sin(p.orbit.a) * p.orbit.r; }
     for (const p of this.pegs) if (p.slide && !p.gone) { p.slide.t += h; p.x = p.slide.x + Math.sin(p.slide.t * p.slide.w) * p.slide.a; }
     for (const a of this.arms) a.a += a.w * h;
     if (!this.shot || this.held) return;
     this.shot.t += h;
     for (const b of this.balls) this.move(b, h);
     this.balls = this.balls.filter(b => !b.dead);
-    if (!this.balls.length) this.settle();
+    this.drop(h);
+    if (!this.balls.length && !this.falls.length) this.settle();
+  }
+  /* icicles on their way down: each wakes up to three stars, then breaks */
+  drop(h) {
+    for (const f of this.falls) {
+      f.vy += this.g * 1.2 * h; f.y += f.vy * h; f.since = 0; if (f.y > H + 6) f.dead = true;
+      for (const p of this.pegs) {
+        if (f.dead) break; if (p.lit || p.gone || p.kind === 2 || this.open(p) < .5) continue;
+        const d = p.bar ? segDist(f.x, f.y, p)[0] : Math.hypot(p.x - f.x, p.y - f.y); if (d > p.r + 1.6) continue;
+        this.touch(f, p, true); if (++f.n >= 3) { f.dead = true; this.ev.push({ e: 'shatter', x: f.x, y: f.y }); }
+      }
+    }
+    this.falls = this.falls.filter(f => !f.dead);
   }
   force(b) {
-    let ax = 0, ay = G;
+    let ax = 0, ay = this.g;
     if (!this.shot || this.shot.t < 9) for (const s of this.streams) if (b.x > s.x && b.x < s.x + s.w && b.y > s.y && b.y < s.y + s.h) { ax += s.fx; ay += s.fy; }
     if (!(b.free > 0)) for (const q of this.planets) { const dx = q.x - b.x, dy = q.y - b.y, d = Math.hypot(dx, dy); if (d < q.pull) { const f = 170 * (1 - d / q.pull); ax += dx / d * f; ay += dy / d * f; } }
     return [ax, ay];
@@ -83,12 +110,13 @@ class Sim {
     if (b.x > W - BALL) { b.x = W - BALL; if (b.vx > 0) { b.vx *= -BOUNCE; this.ev.push({ e: 'wall', x: W, y: b.y, v: sp }); } }
     if (b.y < BALL && b.vy < 0) { b.y = BALL; b.vy *= -BOUNCE; }
     for (const p of this.pegs) {
-      if (p.gone) continue;
+      if (p.gone || p.blink && this.open(p) < .5) continue;
       let px = p.x, py = p.y, d;
       if (p.bar) { if (Math.abs(b.x - p.x) > 12 || Math.abs(b.y - p.y) > 12) continue;[d, px, py] = segDist(b.x, b.y, p); }
       else { const dx = b.x - px, dy = b.y - py; if (dx > 6 || dx < -6 || dy > 6 || dy < -6) continue; d = Math.hypot(dx, dy); }
       const min = p.r + BALL;
       if (d >= min) continue;
+      if (b.heavy > 0 && !p.bar) { if (!p.lit) { b.heavy--; this.touch(b, p, true); if (this.held) return; } continue; }
       if (b.spring > 0 && !p.lit) { b.spring--; this.reflect(b, px, py, d, min, 1, 88); this.ev.push({ e: 'spring', x: px, y: py }); } else this.reflect(b, px, py, d, min);
       this.touch(b, p); if (this.held) return;
       // a star that comes to rest is set free by letting go of whatever holds it
@@ -99,13 +127,14 @@ class Sim {
       const ux = -(py - q.y) * q.w, uy = (px - q.x) * q.w; b.vx -= ux; b.vy -= uy; this.reflect(b, px, py, d, q.r + BALL, .85, 24); b.vx += ux; b.vy += uy; this.ev.push({ e: 'arm', x: px, y: py });
     }
     for (const q of this.planets) { const d = Math.hypot(b.x - q.x, b.y - q.y); if (d < q.r + BALL) { this.reflect(b, q.x, q.y, d, q.r + BALL, .92); if (sp > 14) this.ev.push({ e: 'planet', x: b.x, y: b.y, q }); b.hold = (b.hold || 0) + 1; if (b.slow > .3 || b.hold > 6 || this.shot.t > 10) { b.free = 1.6; b.hold = 0; b.slow = 0; b.vx += (b.x < q.x ? -1 : 1) * 26; } } }
+    for (const q of this.drums) { const d = Math.hypot(b.x - q.x, b.y - q.y); if (d < q.r + BALL) { const k = Math.max(0, 112 - q.n++ * 9); this.reflect(b, q.x, q.y, d, q.r + BALL, .8, k); if (q.n < 12) this.shot.pts += 10; this.ev.push({ e: 'drum', q, x: b.x, y: b.y }); } }
     if (b.well <= 0) for (const w of this.wells) for (const [i, o] of [[w.a, w.b], [w.b, w.a]]) if (Math.hypot(b.x - i[0], b.y - i[1]) < 4.2) {
       b.x = o[0]; b.y = o[1]; b.well = .45; this.shot.wells++; this.ev.push({ e: 'well', from: i, to: o }); return;
     }
     if (this.shot.t > 14 && this.planets.length) b.free = 1;
     b.slow = Math.hypot(b.vx, b.vy) < 9 ? b.slow + h : Math.max(0, b.slow - h * .5);
     if (this.shot.t > 12) for (const p of this.pegs) if (p.lit && !p.gone && Math.hypot(p.x - b.x, p.y - b.y) < 9) { p.gone = true; this.ev.push({ e: 'free', p }); }
-    if (b.y > MOON_Y && b.y < MOON_Y + 4 && b.vy > 0 && Math.abs(b.x - this.moonX()) < MOON_R) {
+    if (b.y > MOON_Y && b.y < MOON_Y + 4 && b.vy > 0 && Math.abs(b.x - this.mx) < this.moonR) {
       b.dead = true; this.wishes++; this.caught++; this.shot.moon = true; this.shot.pts += 250; this.ev.push({ e: 'moon', x: b.x, y: b.y }); return;
     }
     if (b.y > H + 4) {
@@ -140,6 +169,7 @@ class Sim {
       for (const q of this.pegs) if (!q.lit && !q.gone && q.kind !== 2 && segDist(q.x, q.y, L)[0] < q.r + .5) this.touch(b, q, true);
     }
     if (s.hits === 15 || s.hits === 25) { this.wishes++; s.gave++; this.ev.push({ e: 'gift', n: s.hits, x: b.x, y: b.y }); }
+    if (p.ice) { p.gone = true; this.falls.push({ x: p.x, y: p.y, vy: 20, n: 0, hits: 0, since: 0 }); this.ev.push({ e: 'drop', p }); }
     if (p.kind === 1 && this.left === 0) this.ev.push({ e: 'awake', p, b });
   }
   power(b, p) {
@@ -152,6 +182,10 @@ class Sim {
     if (k === 'octopus') { this.held = b; p.gone = true; }
     if (k === 'spider') { this.shot.silk = { x: p.x, y: p.y }; this.shot.threads = 0; }
     if (k === 'bat') this.shot.echo++;
+    if (k === 'panda') for (const q of this.pegs) if (!q.lit && !q.gone && q.kind !== 2 && Math.hypot(q.x - p.x, q.y - p.y) < BLOOM) this.touch(b, q, true);
+    if (k === 'bear') b.heavy = (b.heavy || 0) + 8;
+    if (k === 'penguin') for (const d of [-1, 1]) { const t = this.ball(b.x, b.y, d * 42, -46, true); t.since = b.since; this.balls.push(t); }
+    if (k === 'wolf') { this.shot.howl = true; this.howl = Math.max(1, this.howl); }
     this.ev.push({ e: 'power', k, p, x: b.x, y: b.y });
   }
   settle() {
@@ -178,8 +212,8 @@ class Sim {
       const [ax, ay] = this.force({ x, y }); vx += ax * h; vy += ay * h; x += vx * h; y += vy * h; L += Math.hypot(vx, vy) * h;
       if (x < BALL) { x = BALL; vx *= -BOUNCE; } if (x > W - BALL) { x = W - BALL; vx *= -BOUNCE; }
       out.push([x, y]);
-      for (const p of this.pegs) if (!p.gone && (p.bar ? segDist(x, y, p)[0] : Math.hypot(p.x - x, p.y - y)) < p.r + BALL) return { pts: out, hit: p };
-      for (const p of this.planets) if (Math.hypot(p.x - x, p.y - y) < p.r + BALL) return { pts: out, hit: p };
+      for (const p of this.pegs) if (!p.gone && this.open(p) >= .5 && (p.bar ? segDist(x, y, p)[0] : Math.hypot(p.x - x, p.y - y)) < p.r + BALL) return { pts: out, hit: p };
+      for (const p of this.planets.concat(this.drums)) if (Math.hypot(p.x - x, p.y - y) < p.r + BALL) return { pts: out, hit: p };
       for (const q of this.arms) { const c = Math.cos(q.a) * q.len, s = Math.sin(q.a) * q.len; if (segDist(x, y, { x0: q.x - c, y0: q.y - s, x1: q.x + c, y1: q.y + s })[0] < q.r + BALL) return { pts: out, hit: q }; }
       for (const w of this.wells) if (Math.hypot(w.a[0] - x, w.a[1] - y) < 4 || Math.hypot(w.b[0] - x, w.b[1] - y) < 4) return { pts: out, hit: null };
     }

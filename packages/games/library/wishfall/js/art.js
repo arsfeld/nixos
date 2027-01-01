@@ -8,8 +8,12 @@ const TONES = [
   { body: ['#ff9fb0', '#e0607f'], light: ['#fffaf6', '#ffdfe0'], deep: ['#8a3f7c', '#542a66'], accent: ['#ffe08c', '#ffae5c'], line: '#6d2f66', eye: '#241036', glow: [1, .7, .8] },
   { body: ['#8fb8d8', '#5680b0'], light: ['#fffcf0', '#f3e2c0'], deep: ['#3c4a78', '#262c54'], accent: ['#ffce72', '#e8944a'], line: '#262c54', eye: '#14163a', glow: [1, .86, .56] },
   { body: ['#b79ae8', '#7a5cc0'], light: ['#fff8f0', '#f6dcd8'], deep: ['#54357f', '#351f58'], accent: ['#ffc25c', '#ff7a3c'], line: '#351f58', eye: '#1b0d33', glow: [1, .66, .42] },
+  { body: ['#fb9a68', '#cf4c42'], light: ['#fffaf4', '#ffe3dc'], deep: ['#6a3550', '#3a1d38'], accent: ['#ffc2d2', '#f5809f'], line: '#4f2338', eye: '#26122a', glow: [1, .74, .82] },
+  { body: ['#f2b96e', '#c47840'], light: ['#fffaf0', '#ffe6d2'], deep: ['#6f3f8c', '#43235f'], accent: ['#ff8296', '#dc3f66'], line: '#4a2358', eye: '#241036', glow: [1, .76, .9] },
+  { body: ['#7fb0e6', '#3f6cb4'], light: ['#ffffff', '#dcebf8'], deep: ['#33568f', '#1b3262'], accent: ['#ffcb78', '#ff8f52'], line: '#1f3a6e', eye: '#101c40', glow: [.72, .92, 1] },
+  { body: ['#c6cfe6', '#8492bd'], light: ['#fffef8', '#e5e7f6'], deep: ['#5b6596', '#343b69'], accent: ['#ffeab0', '#f2bd5c'], line: '#3a416e', eye: '#171a3c', glow: [.84, .9, 1] },
 ];
-const HOME = { whale: 0, fox: 1, moth: 2, heron: 3, jerboa: 4, octopus: 5, spider: 6, bat: 7 };
+const HOME = { whale: 0, fox: 1, moth: 2, heron: 3, jerboa: 4, octopus: 5, spider: 6, bat: 7, panda: 8, bear: 9, penguin: 10, wolf: 11 };
 function paintFigure(id, sky, size = 512, pad = .1) {
   const cv = document.createElement('canvas'); cv.width = cv.height = size; const c = cv.getContext('2d'), F = FIGURES[id], T = TONES[sky], s = size / 100 / (1 + pad * 2);
   c.translate(size * pad / (1 + pad * 2), size * pad / (1 + pad * 2)); c.scale(s, s); c.lineJoin = c.lineCap = 'round';
@@ -24,7 +28,7 @@ function paintFigure(id, sky, size = 512, pad = .1) {
     }
     const p = new Path2D(d);
     if (t >= 5) { c.lineWidth = { 5: 1.1, 6: 3, 7: 7.5, 8: 9 }[t]; c.strokeStyle = t === 5 ? T.line : grad(t === 6 ? T.light : T.body); c.stroke(p); continue; }
-    c.fillStyle = grad(T[keys[t]]); c.fill(p, 'evenodd');
+    c.fillStyle = t === 4 ? T.eye : grad(T[keys[t]]); c.fill(p, 'evenodd');
     // light from the upper left, shade gathering at the lower right, clipped to each form
     c.save(); c.clip(p, 'evenodd'); c.globalCompositeOperation = 'source-atop';
     c.lineWidth = 3.4; c.strokeStyle = 'rgba(255,255,255,.34)'; c.translate(1.3, 1.6); c.stroke(p); c.translate(-2.8, -3.4); c.strokeStyle = 'rgba(30,14,70,.2)'; c.stroke(p); c.restore();
