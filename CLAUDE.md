@@ -887,7 +887,9 @@ save stays in their browser and joins the account when they sign in (`settleSave
 request before asking Authelia: keep that first. Writes carry a revision, and a save made
 elsewhere in between is merged by the game's rule in
 `web/games.js`. The homepage puts recently played games on top (`playedAt`), across browsers for
-whoever is signed in. How to add or update a game is at the top of `packages/games/package.nix`.
+whoever is signed in. It has two views, a list with a
+one-line description of each game and a launcher of icons (`web/art/<game>-icon.webp`); each browser remembers its choice.
+How to add or update a game is at the top of `packages/games/package.nix`.
 **Slow screens:** `web/pace.js`, in every page, tells the 3D games how sharp to draw, and gives up pixels and shadow detail only where
 frames come late (Alex's Teclast T50 Plus, a Mali-G57, starts there). A new 3D game must use it (`Pace.dpr`, `on`, `tick`; the list is at
 its top) instead of reading `devicePixelRatio`. How each game ran is in `/var/lib/games/.pace.jsonl` on galactica: frame times in ms (`p50`,

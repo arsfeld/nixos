@@ -34,8 +34,9 @@
 #   test_pace.mjs    slow screens get fewer pixels until frames are on time, fast ones lose nothing
 #   server.py        serves both and stores saves
 #
-# To add a game: its files in library/, an entry in web/games.js, a panel in web/index.html
-# and art in web/art/. It works if it keeps its progress under one localStorage key. A game that
+# To add a game: its files in library/, an entry in web/games.js, a band in web/index.html
+# (with a one-line description), its name in web/sw.js, and art in web/art/: <name>-wide.webp for
+# the list and <name>-icon.webp, a 384 px square, for the icon view. It works if it keeps its progress under one localStorage key. A game that
 # earns by the clock should also set `live` there and handle `sync:newer` (see web/sync.js).
 #
 # Shared Nintendo DS ROMs live outside the package, in --roms (on galactica /var/lib/games/roms)

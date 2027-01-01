@@ -12,6 +12,7 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<script>try { document.documentElement.dataset.view = localStorage.getItem('view') || 'list'; } catch {}</script>
 <style>
 @font-face{font-family:"Titan One";src:url(/fonts/titan-one.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Fraunces;src:url(/wishfall/fonts/fraunces.woff2) format("woff2");font-weight:100 900;font-display:swap}
@@ -32,19 +33,36 @@ h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 /* Every game is a band: the title on the left, the game on the right. Two to a row, one on
    upright screens. The page fills the screen and scrolls once the bands would get too thin. */
 main{display:flex;flex-wrap:wrap;min-height:100dvh}
-a{position:relative;flex:1 1 34%;min-width:0;min-height:max(230px,17vw);overflow:hidden;color:var(--ink);background:var(--bg);text-decoration:none;transition:flex-grow .5s cubic-bezier(.2,.8,.2,1)}
-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:100% 50%;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
+main a{position:relative;flex:1 1 34%;min-width:0;min-height:max(230px,17vw);overflow:hidden;color:var(--ink);background:var(--bg);text-decoration:none;transition:flex-grow .5s cubic-bezier(.2,.8,.2,1)}
+main img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:100% 50%;transition:transform .5s cubic-bezier(.2,.8,.2,1)}
 .t{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:0 clamp(22px,4vw,72px)}
 h2{font:400 clamp(34px,4.6vw,88px)/1 var(--face);letter-spacing:var(--ls,0)}
-.p{margin-top:7px;font-size:clamp(17px,1.4vw,24px)}
-.m{width:clamp(120px,10vw,200px);height:6px;margin-top:10px;border-radius:3px;background:color-mix(in srgb,var(--ink) 22%,transparent);overflow:hidden}
+.d{max-width:min(23em,54%);margin-top:7px;font-size:clamp(16px,1.35vw,23px);text-wrap:balance}
+.p{margin-top:9px;font-size:clamp(14px,1.05vw,18px);font-weight:700}
+.m{width:clamp(120px,10vw,200px);height:6px;margin-top:6px;border-radius:3px;background:color-mix(in srgb,var(--ink) 22%,transparent);overflow:hidden}
 .m i{display:block;height:100%;border-radius:3px;background:var(--ink)}
-#who{position:absolute;z-index:2;top:calc(env(safe-area-inset-top,0px) + 14px);right:calc(env(safe-area-inset-right,0px) + 14px);color:#fff}
+/* The launcher: every game an icon, all of them on one screen. Built from the bands by the script. */
+#icons{display:grid;grid-template-columns:repeat(3,1fr);align-content:center;justify-items:center;gap:clamp(18px,2.6vh,48px) 12px;width:min(1240px,100%);min-height:100dvh;margin:auto;padding:calc(env(safe-area-inset-top,0px) + 82px) 18px calc(env(safe-area-inset-bottom,0px) + 28px)}
+#icons a{display:flex;flex-direction:column;align-items:center;width:100%;color:#fff;font-size:clamp(14px,1.25vw,18px);line-height:1.2;text-align:center;text-decoration:none;text-wrap:balance}
+#icons img{width:min(100%,clamp(98px,10.5vw,148px));aspect-ratio:1;margin-bottom:10px;border-radius:23%;background:var(--bg);box-shadow:0 6px 18px #0b052099;transition:transform .25s cubic-bezier(.2,.8,.2,1)}
+@media(min-width:540px){#icons{grid-template-columns:repeat(5,1fr)}}
+@media(min-width:800px){#icons{grid-template-columns:repeat(7,1fr)}}
+@media(hover:hover){#icons a:hover img{transform:scale(1.07)}}
+#icons a:active img{transform:scale(.94)}
+#icons a:focus-visible{outline:0}
+#icons a:focus-visible img{outline:4px solid #fff;outline-offset:4px}
+[data-view=icons] main,html:not([data-view=icons]) #icons{display:none}
+#top{position:absolute;z-index:2;top:calc(env(safe-area-inset-top,0px) + 14px);right:calc(env(safe-area-inset-right,0px) + 14px);display:flex;align-items:flex-start;gap:8px;color:#fff}
+#view{display:flex;border-radius:22px;background:#1b1530d9}
+#view button{all:unset;display:grid;place-items:center;width:46px;height:44px;border-radius:22px;cursor:pointer}
+#view button[aria-pressed=true]{background:#fff;color:#1b1530}
+[data-view=icons] #top :is(#who a,#who summary,#who button,#view){background:#4a3a78}
+#view svg{width:20px;height:20px;fill:currentColor}
 #who a,#who summary,#who button{all:unset;box-sizing:border-box;display:block;height:44px;padding:0 18px;border-radius:22px;background:#1b1530d9;font:700 15px/44px Figtree,system-ui,sans-serif;white-space:nowrap;cursor:pointer}
 #who summary{max-width:46vw;overflow:hidden;text-overflow:ellipsis}
 #who summary::-webkit-details-marker{display:none}
 #who button{margin-top:6px}
-#who a:focus-visible,#who summary:focus-visible,#who button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#who a:focus-visible,#who summary:focus-visible,#who button:focus-visible,#view button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 [hidden]{display:none!important}
 #rillwork{--ink:#3f2412;--bg:#e6cb94;--face:"IM Fell DW Pica",Georgia,serif;--ls:-.01em}
 #huefall{--ink:#fff;--bg:#59586f;--face:"Titan One",Nunito,sans-serif}
@@ -80,40 +98,48 @@ h2{font:400 clamp(34px,4.6vw,88px)/1 var(--face);letter-spacing:var(--ls,0)}
 #nds{--ink:#fff;--bg:#232b5c;--face:Figtree,system-ui,sans-serif;--ls:-.03em}
 #nds h2{font-weight:900;text-shadow:0 3px 0 #0d1124,0 0 26px #45c4f566}
 #nds .t{background:linear-gradient(90deg,#1a2047d9 0%,#1a204733 62%,transparent 100%)}
-@media(hover:hover){a:hover{flex-grow:1.18}}
-a:active img{transform:scale(1.03)}
-a:focus-visible{outline:4px solid var(--ink);outline-offset:-10px}
+@media(hover:hover){main a:hover{flex-grow:1.18}}
+main a:active img{transform:scale(1.03)}
+main a:focus-visible{outline:4px solid var(--ink);outline-offset:-10px}
 @media(max-aspect-ratio:1/1){
   main{flex-direction:column;flex-wrap:nowrap}
-  a{flex:1 0 auto;min-height:190px}
-  a:first-child .t{padding-top:env(safe-area-inset-top,0px)}
+  main a{flex:1 0 auto;min-height:190px}
+  /* The buttons at the top lie over the first band, so its text starts below them. */
+  main a:first-child{min-height:272px}
+  main a:first-child .t{padding-top:calc(env(safe-area-inset-top,0px) + 62px)}
   h2{font-size:clamp(34px,10.6vw,92px)}
   #tilewright h2{font-size:clamp(25px,7.8vw,72px)}
+  #unicorn{min-height:calc(130px + 26vw)}
+  #unicorn:first-child{min-height:calc(192px + 26vw)}
   #unicorn h2{font-size:clamp(29px,8.6vw,74px);max-width:6.6em}
-  .p{font-size:clamp(17px,2.6vw,26px)}
+  .d{font-size:clamp(15px,2.5vw,25px)}
+  .p{font-size:clamp(14px,2vw,20px)}
 }
-@media(prefers-reduced-motion:reduce){a,img{transition:none}}
+@media(min-aspect-ratio:1/1) and (max-width:1100px){main a:nth-child(2) .t{padding-top:52px}}
+@media(prefers-reduced-motion:reduce){main a,main img,#icons img{transition:none}}
 </style>
 </head>
 <body>
 <h1>Games</h1>
-<div id="who" hidden><a href="/login">Sign in to save progress</a><details hidden><summary></summary><button>Sign out</button></details></div>
+<div id="top"><div id="who" hidden><a href="/login">Sign in to save progress</a><details hidden><summary></summary><button>Sign out</button></details></div>
+<div id="view" role="group" aria-label="View"><button data-v="list" aria-label="List" title="List"><svg viewBox="0 0 20 20"><rect x="1" y="2" width="18" height="6.5" rx="2"/><rect x="1" y="11.5" width="18" height="6.5" rx="2"/></svg></button><button data-v="icons" aria-label="Icons" title="Icons"><svg viewBox="0 0 20 20"><rect x="1" y="1" width="7.5" height="7.5" rx="2"/><rect x="11.5" y="1" width="7.5" height="7.5" rx="2"/><rect x="1" y="11.5" width="7.5" height="7.5" rx="2"/><rect x="11.5" y="11.5" width="7.5" height="7.5" rx="2"/></svg></button></div></div>
 <main>
-<a id="rillwork" href="/rillwork/"><img src="/art/rillwork-wide.webp" alt=""><div class="t"><h2>Rillwork</h2><p class="p">Marble machines</p><div class="m" hidden><i></i></div></div></a>
-<a id="huefall" href="/huefall/"><img src="/art/huefall-wide.webp" alt=""><div class="t"><h2>Huefall</h2><p class="p">Water sorting</p><div class="m" hidden><i></i></div></div></a>
-<a id="wishfall" href="/wishfall/"><img src="/art/wishfall-wide.webp" alt=""><div class="t"><h2>Wishfall</h2><p class="p">Falling-star pegs</p><div class="m" hidden><i></i></div></div></a>
-<a id="tidebloom" href="/tidebloom/"><img src="/art/tidebloom-wide.webp" alt=""><div class="t"><h2>Tidebloom</h2><p class="p">A living reef</p><div class="m" hidden><i></i></div></div></a>
-<a id="catchwork" href="/catchwork/"><img src="/art/catchwork-wide.webp" alt=""><div class="t"><h2>Lodestar</h2><p class="p">Night sky logic puzzle</p><div class="m" hidden><i></i></div></div></a>
-<a id="sunholm" href="/sunholm/"><img src="/art/sunholm-wide.webp" alt=""><div class="t"><h2>Sunholm</h2><p class="p">Island town building</p><div class="m" hidden><i></i></div></div></a>
-<a id="hairpin" href="/hairpin/"><img src="/art/hairpin-wide.webp" alt=""><div class="t"><h2>Hairpin</h2><p class="p">Postcard road races</p><div class="m" hidden><i></i></div></div></a>
-<a id="tilewright" href="/tilewright/"><img src="/art/tilewright-wide.webp" alt=""><div class="t"><h2>Tilewright</h2><p class="p">Number pictures</p><div class="m" hidden><i></i></div></div></a>
-<a id="cloverleaf" href="/cloverleaf/"><img src="/art/cloverleaf-wide.webp" alt=""><div class="t"><h2>Cloverleaf</h2><p class="p">Roads for a growing city</p><div class="m" hidden><i></i></div></div></a>
-<a id="trestle" href="/trestle/"><img src="/art/trestle-wide.webp" alt=""><div class="t"><h2>Trestle</h2><p class="p">Build bridges, then drive over them</p><div class="m" hidden><i></i></div></div></a>
-<a id="branchline" href="/branchline/"><img src="/art/branchline-wide.webp" alt=""><div class="t"><h2>Branchline</h2><p class="p">Build the railway, make it pay</p><div class="m" hidden><i></i></div></div></a>
-<a id="stillhour" href="/stillhour/"><img src="/art/stillhour-wide.webp" alt=""><div class="t"><h2>Stillhour</h2><p class="p">Wake a world stuck in time</p><div class="m" hidden><i></i></div></div></a>
-<a id="unicorn" href="/unicorn/"><img src="/art/unicorn-wide.webp" alt=""><div class="t"><h2>Cotton Candy Unicorn</h2><p class="p">For little ones</p><div class="m" hidden><i></i></div></div></a>
-<a id="nds" href="/nds/"><img src="/art/nds-wide.webp" alt=""><div class="t"><h2>Nintendo DS</h2><p class="p">Pocket emulator</p><div class="m" hidden><i></i></div></div></a>
+<a id="rillwork" href="/rillwork/"><img src="/art/rillwork-wide.webp" alt="" loading="lazy"><div class="t"><h2>Rillwork</h2><p class="d">Drop marbles through the machine to fill every tube</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
+<a id="huefall" href="/huefall/"><img src="/art/huefall-wide.webp" alt="" loading="lazy"><div class="t"><h2>Huefall</h2><p class="d">Pour the water until every tube is a single colour</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
+<a id="wishfall" href="/wishfall/"><img src="/art/wishfall-wide.webp" alt="" loading="lazy"><div class="t"><h2>Wishfall</h2><p class="d">Shoot a falling star to light up the constellations</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
+<a id="tidebloom" href="/tidebloom/"><img src="/art/tidebloom-wide.webp" alt="" loading="lazy"><div class="t"><h2>Tidebloom</h2><p class="d">Grow a coral reef that keeps growing while you’re away</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
+<a id="catchwork" href="/catchwork/"><img src="/art/catchwork-wide.webp" alt="" loading="lazy"><div class="t"><h2>Lodestar</h2><p class="d">Work out where every star in the sky is hiding</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
+<a id="sunholm" href="/sunholm/"><img src="/art/sunholm-wide.webp" alt="" loading="lazy"><div class="t"><h2>Sunholm</h2><p class="d">Build a sunny island town, from cabins to towers</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
+<a id="hairpin" href="/hairpin/"><img src="/art/hairpin-wide.webp" alt="" loading="lazy"><div class="t"><h2>Hairpin</h2><p class="d">Race twisty postcard roads, one corner at a time</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
+<a id="tilewright" href="/tilewright/"><img src="/art/tilewright-wide.webp" alt="" loading="lazy"><div class="t"><h2>Tilewright</h2><p class="d">Follow the number clues to lay a picture in tiles</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
+<a id="cloverleaf" href="/cloverleaf/"><img src="/art/cloverleaf-wide.webp" alt="" loading="lazy"><div class="t"><h2>Cloverleaf</h2><p class="d">Draw the roads of a growing city and keep it moving</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
+<a id="trestle" href="/trestle/"><img src="/art/trestle-wide.webp" alt="" loading="lazy"><div class="t"><h2>Trestle</h2><p class="d">Design a bridge, then send the traffic over it</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
+<a id="branchline" href="/branchline/"><img src="/art/branchline-wide.webp" alt="" loading="lazy"><div class="t"><h2>Branchline</h2><p class="d">Build a railway across the hills and make it pay</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
+<a id="stillhour" href="/stillhour/"><img src="/art/stillhour-wide.webp" alt="" loading="lazy"><div class="t"><h2>Stillhour</h2><p class="d">A role-playing adventure on the morning the day stopped</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
+<a id="unicorn" href="/unicorn/"><img src="/art/unicorn-wide.webp" alt="" loading="lazy"><div class="t"><h2>Cotton Candy Unicorn</h2><p class="d">Catch candy clouds to fill the rainbow, for little ones</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
+<a id="nds" href="/nds/"><img src="/art/nds-wide.webp" alt="" loading="lazy"><div class="t"><h2>Nintendo DS</h2><p class="d">Play Nintendo DS games right in your browser</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
 </main>
+<nav id="icons" aria-label="Games"></nav>
 <script src="/games.js"></script>
 <script>
 {
@@ -124,17 +150,35 @@ a:focus-visible{outline:4px solid var(--ink);outline-offset:-10px}
     let p; try { p = GAMES[g].progress(get(GAMES[g].key)); } catch {}
     if (!p) return;
     const el = document.getElementById(g), bar = el.querySelector('.m');
-    el.querySelector('.p').textContent = p[0];
+    const line = el.querySelector('.p');
+    line.textContent = p[0]; line.hidden = false;
     bar.hidden = p[1] === null;
     bar.firstChild.style.width = (p[1] || 0) * 100 + '%';
   };
+  // Each band's icon in the launcher. Which of the two views is up is this browser's choice.
+  const root = document.documentElement, icons = new Map([...document.querySelectorAll('main a')].map((a) => {
+    const link = document.createElement('a'), img = new Image();
+    link.href = a.href;
+    img.loading = 'lazy'; img.alt = ''; img.src = `/art/${a.id}-icon.webp`;
+    link.append(img, a.querySelector('h2').textContent);
+    return [a, link];
+  }));
+  const views = [...document.querySelectorAll('#view button')];
+  const pick = (v) => {
+    root.dataset.view = v;
+    for (const b of views) b.setAttribute('aria-pressed', b.dataset.v === v);
+  };
+  for (const b of views) b.onclick = () => { pick(b.dataset.v); tint(); scrollTo(0, 0); try { localStorage.setItem('view', b.dataset.v); } catch {} };
+  pick(root.dataset.view === 'icons' ? 'icons' : 'list');
   // Recently played games first, the rest in the page's own order. Nothing moves unless the order
-  // changed, and the browser's bar takes the colour of whichever game is on top.
+  // changed, and the browser's bar takes the colour of whichever game is on top of the list.
   const main = document.querySelector('main'), bands = [...main.children];
+  const tint = () => { document.querySelector('meta[name=theme-color]').content = root.dataset.view === 'icons' ? '#21123f' : getComputedStyle(main.children[0]).getPropertyValue('--bg'); };
+  document.getElementById('icons').append(...icons.values());
   const sort = () => {
     const at = new Map(bands.map((a) => [a, playedAt(a.id)])), order = [...bands].sort((a, b) => at.get(b) - at.get(a));
-    if (order.some((a, i) => a !== main.children[i])) main.append(...order);
-    document.querySelector('meta[name=theme-color]').content = getComputedStyle(order[0]).getPropertyValue('--bg');
+    if (order.some((a, i) => a !== main.children[i])) { main.append(...order); document.getElementById('icons').append(...order.map((a) => icons.get(a))); }
+    tint();
   };
   // This browser's copy at once, then what the server has for whoever is signed in.
   async function draw() {
