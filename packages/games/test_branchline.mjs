@@ -61,6 +61,13 @@ test('track and stations join by themselves across a short gap', () => {
   const o = gap(2); o.s.lay(o.short, 0, false); const old = JSON.parse(JSON.stringify(o.s.save())); old.v = 2; for (const t of old.stations) t[5] = 0; const q = Sim.load(old); assert.equal(q.stations[0].size, 1); assert.ok(q.ready().length || q.closed === undefined || q.closed.length);
 });
 
+test('by touch: a finger line to a far point finds its way, and unused track can be picked out and sold', () => {
+  const { s, a, b, d } = gap(0), f = s.draft([[a.x, a.y], [b.x, b.y]], { roam: true }); assert.ok(f.ok, f.why); assert.ok(f.cost <= d.cost * 1.3, `${f.cost} against ${d.cost}`);
+  s.lay(d.nodes, d.cost); assert.ok(s.start(a, b)); assert.equal(s.idle().length, 0); assert.ok(s.knobs().every((k) => k.s.st), 'only the far ends of the stations are free');
+  const m = d.nodes[d.nodes.length >> 1], e = [[9, 0], [-9, 0], [0, 9], [0, -9]].map(([x, y]) => s.draft([[m[0], m[1]], [m[0] + x, m[1] + y]])).find((q) => q.ok); s.lay(e.nodes, e.cost); const L = s.idle(); assert.ok(L.length > 3);
+  const end = s.rail.nodes.get(L.find((n) => n.n === 1).k), P = s.stretch(end); assert.ok(P.length > 2 && P.every((n) => L.includes(n)), 'a stretch stops at the junction');
+  const was = s.cash, back = s.refund(L); assert.equal(s.lift(L), back); assert.equal(s.cash, was + back); assert.ok(s.lines.every((l) => !l.cut)); assert.equal(s.idle().length, 0);
+});
 test('a line joined at its side gets the curves trains need', () => {
   for (const r of [0, 1, 4]) { const s = new Sim(REGIONS[r]); s.cash = 9e6; const P = s.places; let n = 0, fixed = 0; for (const a of P) for (const b of P) { if (a.id >= b.id || !s.trades(a, b).length || s.between(a, b)) continue; const q = s.plan(a, b); if (q.ok) { s.build(q); } if (s.lines.length > 3) break; }
     for (const l of [...s.lines]) { const m = l.nodes[l.nodes.length >> 1]; for (const [dx, dy] of [[9, 0], [-9, 0], [0, 9], [0, -9]]) { const st = s.stations.find((t) => t !== l.A && t !== l.B); if (!st) continue; const d = s.draft([[m[0] + dx, m[1] + dy], [m[0], m[1]]]); if (!d.ok) continue; s.lay(d.nodes, d.cost); const was = s.bends().length; s.ease(); const now = s.bends(); if (was) { n++; if (now.length < was) fixed++; } for (const e of now) assert.ok(!s.curve(e) || s.cash < 1e5, 'a curve was possible'); } } void n; void fixed; assert.ok(s.lines.every((l) => !l.cut)); }

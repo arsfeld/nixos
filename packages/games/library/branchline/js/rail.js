@@ -70,12 +70,12 @@ export class Rail {
   }
   // How far each tile lies from a line drawn by hand, as a cost: nothing under the line, and out
   // of bounds well away from it.
-  lane(stroke, wide = 3.2) {
+  lane(stroke, wide = 3.2, pull = 1.5) {
     const out = (this.far ||= new Float32Array(N * N)).fill(99), R = Math.ceil(wide);
     for (let i = 0; i < stroke.length; i++) {
       const [ax, ay] = stroke[max(0, i - 1)], [bx, by] = stroke[i], ux = bx - ax, uy = by - ay, l = ux * ux + uy * uy || 1;
       for (let y = max(0, Math.floor(min(ay, by)) - R); y <= min(N - 1, max(ay, by) + R); y++) for (let x = max(0, Math.floor(min(ax, bx)) - R); x <= min(N - 1, max(ax, bx) + R); x++) {
-        const t = clamp(((x - ax) * ux + (y - ay) * uy) / l, 0, 1), d = Math.hypot(ax + ux * t - x, ay + uy * t - y); if (d <= wide) out[y * N + x] = min(out[y * N + x], max(0, d - .45) * 1.5);
+        const t = clamp(((x - ax) * ux + (y - ay) * uy) / l, 0, 1), d = Math.hypot(ax + ux * t - x, ay + uy * t - y); if (d <= wide) out[y * N + x] = min(out[y * N + x], max(0, d - .45) * pull);
       }
     }
     return out;

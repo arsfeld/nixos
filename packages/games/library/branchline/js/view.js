@@ -298,13 +298,13 @@ export class View {
   flat(shape, color, alpha) { const m = new T.Mesh(shape, new T.MeshBasicMaterial({ color, transparent: true, opacity: alpha, depthTest: false, depthWrite: false, side: T.DoubleSide })); m.renderOrder = 8; m.frustumCulled = false; return m; }
   ring(x, y, r, w, lift = .08) { const p = [], n = 72; for (let i = 0; i < n; i++) { if (i % 2) continue; const q = (k, R) => { const a = k / n * 2 * PI, X = x + cos(a) * R, Z = y + sin(a) * R; return [X, max(0, this.y(X, Z)) + lift, Z]; }, A = q(i, r - w), B = q(i, r + w), C = q(i + 1, r + w), D = q(i + 1, r - w); p.push(...A, ...B, ...C, ...A, ...C, ...D); } return p; }
   building(tool) {
-    this.away('hints'); this.build = tool ? { tool } : null; if (!tool) return; const G = this.hints = new T.Group(), { rail, stations, places } = this.sim; this.world.add(G); const geo = (p) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); return g; };
+    this.away('hints'); this.build = tool ? { tool } : null; if (!tool) return; const G = this.hints = new T.Group(), { rail, places } = this.sim; this.world.add(G); const geo = (p) => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); return g; };
     if (tool === 'station') { const p = []; for (const q of places) p.push(...this.ring(q.x, q.y, q.kind === 'town' ? q.r + 4 : 5.5, .07)); G.add(this.flat(geo(p), '#fffaf0', .8)); return; }
     const under = [], done = new Set(), dug = (n, q) => q && (n.kind === 't' || q.kind === 't'), id = (n, q) => [[n.x, n.y, n.z].join(), [q.x, q.y, q.z].join()].sort().join('/');
     const walk = (n, d) => { const w = []; for (;;) { const q = rail.next(n, d); if (!dug(n, q) || done.has(id(n, q))) return w; done.add(id(n, q)); w.push([q.x, q.y, q.z]); n = q; const e = [0, 1, -1].map((k) => (d + k + 8) % 8).find((k) => { const r = rail.next(q, k); return dug(q, r) && !done.has(id(q, r)); }); if (e === undefined) return w; d = e; } };
     for (const n of rail.nodes.values()) for (let d = 0; d < 8; d++) { const on = walk(n, d); if (!on.length) continue; const back = []; for (const k of [4, 3, 5]) if (!back.length) back.push(...walk(n, (d + k) % 8)); under.push(new Way([...back.reverse(), [n.x, n.y, n.z], ...on])); } if (under.length) G.add(this.ribbon(under, '#7fd0ff', { wide: .16 }));
     if (tool !== 'track') return;
-    const ends = []; for (const s of stations) for (const e of [-1, 1]) { const d = s.o ? 2 : 0; ends.push([s.x + DX[d] * e * (s.h + .6), s.y + DY[d] * e * (s.h + .6), s.z]); } for (const n of rail.nodes.values()) if (n.n === 1 && !n.st) { let d = 0; while (!n.out[d]) d++; ends.push([n.x - DX[d] * .3, n.y - DY[d] * .3, n.z]); }
+    const ends = this.sim.knobs().map((q) => [q.x, q.y, q.z]);
     const disc = this.model('disc', () => { const g = new T.CircleGeometry(1, 20); g.rotateX(-PI / 2); return g; }), put = (r, c, o, lift) => { const m = new T.InstancedMesh(disc, new T.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthTest: false, depthWrite: false }), max(1, ends.length)); m.size2 = () => { const k = r * clamp(this.at.d / 26, .45, 1.5); ends.forEach(([x, y, z], i) => { M.compose(P3.set(x, max(z * LEVEL, 0) + .1 + lift, y), Q.identity(), S3.setScalar(k)); m.setMatrixAt(i, M); }); S3.setScalar(1); m.instanceMatrix.needsUpdate = true; }; m.size2(); m.count = ends.length; m.renderOrder = 10; m.frustumCulled = false; G.add(m); return m; }; put(.34, '#fffaf0', 1, 0); put(.22, '#c8402f', 1, .004);
   }
   // A station held over the ground before it is built: green where it may stand, red where not.
@@ -315,7 +315,12 @@ export class View {
     const s = new T.Shape([new T.Vector2(0, -.55), new T.Vector2(.62, 0), new T.Vector2(0, .55)]); for (const e of [0, 1]) { const a = new T.ShapeGeometry(s); a.rotateX(-PI / 2); a.translate(size ? 2.7 : 1.7, 0, 0); a.rotateY((q.o ? PI / 2 : 0) + e * PI); const t = this.flat(a, '#fffaf0', .95); t.position.set(q.x, y + .05, q.y); G.add(t); }
     for (const w of joins) G.add(this.ribbon(w.way, '#9be3b4', { plan: true, wide: .22 }));
   }
-  rub(list) { this.away('rubbed'); if (!list?.length) return; const w = []; for (const n of list) { let any = false; for (let d = 0; d < 8; d++) { const q = this.sim.rail.next(n, d); if (q && !(n.st && q.st === n.st)) { w.push(new Way([[n.x, n.y, n.z], [q.x, q.y, q.z]])); any = true; } } void any; } if (w.length) { this.rubbed = this.ribbon(w, '#ff5a3c', { wide: .42 }); this.world.add(this.rubbed); } }
+  rub(list) { // one smooth band along each run of marked track
+    this.away('rubbed'); if (!list?.length) return; const { rail } = this.sim, on = new Set(list), done = new Set(), w = [], id = (n, d) => n.k * 8 + d, p = (n) => [n.x, n.y, n.z];
+    const walk = (n, d) => { const out = []; for (;;) { const q = rail.next(n, d); if (!q || done.has(id(n, d)) || (!on.has(n) && !on.has(q)) || (n.st && q.st === n.st)) return out; done.add(id(n, d)); done.add(id(q, (d + 4) & 7)); out.push(p(q)); if (q.n !== 2 || q.st) return out; n = q; d = q.out.findIndex((v, i) => v && !done.has(id(q, i))); if (d < 0) return out; } };
+    for (const n of list) for (let d = 0; d < 8; d++) { const go = walk(n, d); if (!go.length) continue; let back = []; if (n.n === 2) for (let e = 0; e < 8 && !back.length; e++) back = walk(n, e); w.push(new Way([...back.reverse(), p(n), ...go])); }
+    if (w.length) { this.rubbed = this.ribbon(w, '#ff5a3c', { wide: .42 }); this.world.add(this.rubbed); }
+  }
   pick(line) { if (this.glowing) { this.world.remove(this.glowing); this.glowing.geometry.dispose(); this.glowing = null; } if (line) { this.glowing = this.ribbon(line.ways[0], HUES[line.color]); this.world.add(this.glowing); } }
 
   // A picture of an engine by itself, for the card that announces it.
