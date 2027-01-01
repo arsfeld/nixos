@@ -5,6 +5,7 @@ import { N, CARGO } from './data.js';
 import { PAD, FINE, W, LEVEL, fbm, hash, clamp, step } from './land.js';
 import { Way, DX, DY, LEN, key, opp, kindAt } from './rail.js';
 import { MAIN, CAR, LOCO, YEAR } from './sim.js';
+import { Traffic } from './cars.js';
 import { Geo, ENGINE, SMOKE, WAGONS, LOADS, LOADY, HOUSES, WORKS, TREES, stationModel, signalModel, armModel, wheelModel, pumpModel } from './models.js';
 
 const { min, max, floor, hypot, PI, sin, cos, abs, atan2, exp, sqrt, round } = Math;
@@ -52,13 +53,13 @@ export class View {
   show(sim) {
     if (this.world) { this.scene.remove(this.world); this.world.traverse((o) => { if (o.geometry && !o.geometry.keep) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); } this.world = new T.Group(); this.scene.add(this.world);
     this.sim = sim; const L = this.look = LOOK[sim.region.look]; air.uHaze.value.set(L.haze); air.uShade.value.set(L.shade); this.scene.background = col(L.haze); this.hemi.color.set(L.sky); this.hemi.groundColor.set(L.shade).lerp(col('#c9a98a'), .45); this.hemi.intensity = L.snow ? 1.5 : 1.35; this.sun.color.set(L.sun); this.sun.intensity = L.snow ? 1.9 : 2.5;
-    this.hv = new Float32Array(sim.land.h); this.makeGround(); this.makeWater(); this.makeTrees(); this.makeTrains(); this.makeWorks(); this.smoke = this.makeSmoke(); this.track = null; this.ghost = null; this.glowing = null; this.build = this.hints = null; this.rubbed = null; this.standing = null; this.refresh();
+    this.hv = new Float32Array(sim.land.h); this.makeGround(); this.makeWater(); this.makeTrees(); this.makeTrains(); this.makeWorks(); this.smoke = this.makeSmoke(); this.track = null; this.ghost = null; this.glowing = null; this.build = this.hints = null; this.rubbed = null; this.standing = null; this.traffic = null; this.refresh(); this.traffic = new Traffic(this);
     this.at.x = this.to.x = N / 2; this.at.y = this.to.y = N / 2;
   }
   // Everything that depends on what has been built.
   refresh() { this.level(); this.paint(); this.layTrack(); this.makeTowns(); this.placeTrees(); for (const w of this.works || []) w.m.position.y = this.y(w.p.x, w.p.y); }
-  relaid() { this.level(); this.layTrack(); this.makeTowns(); this.placeTrees(); for (const w of this.works || []) w.m.position.y = this.y(w.p.x, w.p.y); if (this.build) this.building(this.build.tool); }
-  grown() { this.paint(); this.makeTowns(); this.placeTrees(); }
+  relaid() { this.level(); this.paint(); this.layTrack(); this.makeTowns(); this.placeTrees(); for (const w of this.works || []) w.m.position.y = this.y(w.p.x, w.p.y); this.traffic.changed(); if (this.build) this.building(this.build.tool); }
+  grown() { this.paint(); this.makeTowns(); this.placeTrees(); this.traffic.changed(); }
 
   // The land as it is now, with cuttings and banks where the rails run.
   level() {
@@ -100,8 +101,8 @@ export class View {
         ${L.strata ? 'vec3 rk = mix(uRock, uTop, step(.5, fract(lv * .55 + n * .25))); rk = mix(rk, uDry, step(.82, fract(lv * .31 + n * .2)) * .6);' : 'vec3 rk = mix(uRock, uTop, step(.5, vn(vec2(p.x + p.y, lv * 1.4) * vec2(.8, 1.) + n))); rk *= 1. - step(.8, fract(lv * .7 + n * 1.2)) * .1;'} c = mix(c, rk * (.92 + fine * .14), rock);
         ${L.snow ? 'c = mix(c, uG[0], high * (1. - rock * .8));' : L.strata ? '' : 'c = mix(c, uRock * 1.08, high * .55 * (1. - rock)); c = mix(c, vec3(.97, .96, .94), smoothstep(12.2, 12.6, lv + n * 2.4 + fine * .6) * (1. - rock * .85));'}
         c = mix(c, uSand, 1. - smoothstep(.28, .75, lv + (n - .5) * .5)); c = mix(c, uSand * .7, 1. - smoothstep(-.6, .1, lv));
-        c = mix(c, uSand * vec3(.93, .9, .86), smoothstep(.3, .75, t.b + (n - .5) * .5) * .68);
-        float rd = t.r * 1.6, aa = fwidth(rd) + .01; c = mix(c, uSand * 1.04, (1. - smoothstep(.15 - aa, .15 + aa, rd)) * .95); c = mix(c, c * .8, (1. - smoothstep(.0, .035 + aa, abs(rd - .17))) * .4);
+        c = mix(c, uSand * vec3(.93, .9, .86), smoothstep(.3, .75, t.b + (n - .5) * .5) * .42);
+        float rd = t.r * 1.6, aa = fwidth(rd) + .01; c = mix(c, c * .74, (1. - smoothstep(.155, .2 + aa, rd)) * .6); c = mix(c, uSand * (1. + fine * .07), (1. - smoothstep(.14 - aa, .14 + aa, rd)) * .97); c *= 1. - .07 * (1. - smoothstep(.0, .025 + aa, abs(rd - .06)));
         c = mix(c, vec3(.94, .95, .96), uCold * ${L.snow ? '0.' : '.5'} * smoothstep(.35, .6, n + lv * .03)); diffuseColor.rgb = c;` });
     this.ground = new T.Mesh(g, m); this.ground.receiveShadow = true; this.ground.frustumCulled = false; this.world.add(this.ground);
   }
@@ -109,16 +110,17 @@ export class View {
   paint() {
     const { sim, plot: d, pw: w, Q: q } = this, { land } = sim, px = (v) => (v + PAD) * q, far = new Float32Array(w * w).fill(1.6), town = new Float32Array(w * w);
     const seg = (ax, ay, bx, by) => { const R = 1.6, i0 = max(0, floor(px(min(ax, bx) - R))), i1 = min(w - 1, px(max(ax, bx) + R)), j0 = max(0, floor(px(min(ay, by) - R))), j1 = min(w - 1, px(max(ay, by) + R)), ux = bx - ax, uy = by - ay, l = ux * ux + uy * uy || 1; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = (i + .5) / q - PAD, y = (j + .5) / q - PAD, t = clamp(((x - ax) * ux + (y - ay) * uy) / l, 0, 1), e = hypot(ax + ux * t - x, ay + uy * t - y); if (e < far[j * w + i]) far[j * w + i] = e; } };
-    for (const lane of land.lanes) { let p = lane; for (let k = 0; k < 2; k++) { const o = [p[0]]; for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], [c, e] = p[i]; o.push([a * .75 + c * .25, b * .75 + e * .25], [a * .25 + c * .75, b * .25 + e * .75]); } o.push(p[p.length - 1]); p = o; } for (let i = 1; i < p.length; i++) seg(...p[i - 1], ...p[i]); }
-    for (const p of sim.places) if (p.kind === 'town') {
-      const homes = new Set(p.homes.map(([x, y]) => y * N + x)), street = (x, y) => (x - p.x + 99) % 3 === 0 || (y - p.y + 99) % 4 === 0, used = (x, y) => { if (!street(x, y)) return false; if (abs(x - p.x) + abs(y - p.y) < 2) return true; for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (homes.has((y + b) * N + x + a)) return !sim.rail.block[y * N + x] && land.g[y * N + x] > .3; return false; };
-      for (let y = p.y - 10; y <= p.y + 10; y++) for (let x = p.x - 10; x <= p.x + 10; x++) if (used(x, y)) { if (used(x + 1, y) && (y - p.y + 99) % 4 === 0) seg(x, y, x + 1, y); if (used(x, y + 1) && (x - p.x + 99) % 3 === 0) seg(x, y, x, y + 1); }
-      for (const [x, y] of p.homes) for (let j = px(y - 1) | 0; j < px(y + 1); j++) for (let i = px(x - 1) | 0; i < px(x + 1); i++) { const e = 1 - step(.45, 1, hypot((i + .5) / q - PAD - x, (j + .5) / q - PAD - y)); town[j * w + i] = max(town[j * w + i], e); }
+    // Through each tile a road runs from edge to edge, in a curve if it turns.
+    const A = sim.roads.arms, tame = new Float32Array(w * w); for (const p of sim.places) for (const c of p.arms?.keys() || []) { const x = c % N, y = (c / N) | 0; for (let j = px(y - 1.7) | 0; j < px(y + 1.7); j++) for (let i = px(x - 1.7) | 0; i < px(x + 1.7); i++) { const e = 1 - step(1, 1.7, hypot((i + .5) / q - PAD - x, (j + .5) / q - PAD - y)); if (e > tame[j * w + i]) tame[j * w + i] = e; } }
+    for (let c = 0; c < N * N; c++) {
+      if (!A[c]) continue; const x = c % N, y = (c / N) | 0, on = []; for (let e = 0; e < 8; e++) if (A[c] >> e & 1) on.push(e); if (on.length === 1) { const e = on[0]; seg(x, y, x + DX[e] / 2, y + DY[e] / 2); continue; } const done = new Set();
+      for (const a of on) for (const b of on) { const t = (b - a + 8) & 7; if (a >= b || t < 2 || t > 6) continue; done.add(a).add(b); if (t === 4) { seg(x + DX[a] / 2, y + DY[a] / 2, x + DX[b] / 2, y + DY[b] / 2); continue; } let u = x + DX[a] / 2, v = y + DY[a] / 2; for (let i = 1; i <= 5; i++) { const t = i / 5, k = 1 - t, X = x + DX[a] / 2 * k * k + DX[b] / 2 * t * t, Y = y + DY[a] / 2 * k * k + DY[b] / 2 * t * t; seg(u, v, X, Y); u = X; v = Y; } } for (const a of on) if (!done.has(a)) seg(x, y, x + DX[a] / 2, y + DY[a] / 2);
     }
+    for (const p of sim.places) if (p.kind === 'town') for (const [x, y] of p.homes) for (let j = px(y - 1) | 0; j < px(y + 1); j++) for (let i = px(x - 1) | 0; i < px(x + 1); i++) { const e = 1 - step(.45, 1, hypot((i + .5) / q - PAD - x, (j + .5) / q - PAD - y)); town[j * w + i] = max(town[j * w + i], e); }
     for (const p of sim.places) if (p.kind !== 'town') for (let j = px(p.y - 2) | 0; j < px(p.y + 2); j++) for (let i = px(p.x - 2) | 0; i < px(p.x + 2); i++) { const x = (i + .5) / q - PAD - p.x, y = (j + .5) / q - PAD - p.y; town[j * w + i] = max(town[j * w + i], 1 - step(1.15, 1.85, (x ** 4 + y ** 4) ** .25)); }
     const farms = sim.places.filter((p) => p.kind === 'farm' || p.kind === 'town' || p.kind === 'mill'), woods = this.woods ||= new Map();
     if (!this.still || this.stillFor !== sim.land) { this.stillFor = sim.land; this.still = new Uint8Array(w * w * 2); woods.clear(); for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) { const x = (i + .5) / q - PAD, y = (j + .5) / q - PAD, e = land.at(x, y); let f = 0; for (const p of farms) f = max(f, (p.kind === 'farm' ? 1.25 : .85) - hypot(x - p.x, y - p.y) / (p.kind === 'farm' ? 11 : 15)); f = max(f, this.look.strata ? 0 : .62 - abs(.5 - fbm(x * .05, y * .05, 88)) * 3); f *= step(.9, 1.5, e) * (1 - step(4, 5.5, e)); const s = abs(land.at(x + .6, y) - land.at(x - .6, y)) + abs(land.at(x, y + .6) - land.at(x, y - .6)); f *= 1 - step(1, 1.9, s); const wood = this.wood(x, y); f *= 1 - step(.35, .6, wood); this.still[(j * w + i) * 2] = clamp(f, 0, 1) * 255; this.still[(j * w + i) * 2 + 1] = step(.4, .75, wood) * 255; } }
-    for (let o = 0; o < w * w; o++) { d[o * 4] = far[o] / 1.6 * 255; d[o * 4 + 1] = this.still[o * 2] * (1 - town[o]); d[o * 4 + 2] = town[o] * 255; d[o * 4 + 3] = this.still[o * 2 + 1]; } this.plotTex.needsUpdate = true;
+    for (let o = 0; o < w * w; o++) { d[o * 4] = far[o] / 1.6 * 255; d[o * 4 + 1] = this.still[o * 2] * (1 - max(town[o], tame[o])); d[o * 4 + 2] = town[o] * 255; d[o * 4 + 3] = this.still[o * 2 + 1]; } this.plotTex.needsUpdate = true;
   }
   wood(x, y) { let f = fbm(x * .1, y * .1, 71) * 1.5 - .32; for (const p of this.sim.land.places) { const d = hypot(x - p.x, y - p.y); if (p.kind === 'camp') f = max(f, 1.25 - d / 7); else if (p.kind === 'town' || p.kind === 'farm') f -= max(0, 1 - d / 9); } return this.look.strata ? f * .6 : f; }
 
@@ -157,7 +159,7 @@ export class View {
       if (p.kind !== 'town') continue; const big = p.pop, R = p.r;
       p.homes.forEach(([x, y], i) => {
         const near = 1 - hypot(x - p.x, y - p.y) / (R + 1), h = hash(x, y, 7), g = hash(x, y, 8); let c = near * sqrt(big / 700) + h * .5 > 1.5 ? 2 : near * sqrt(big / 500) + h * .6 > .78 ? 1 : 0, list = set[c], m = list[floor(g * (c === 2 ? (big > 3500 ? 4 : 3) : list.length))], k = `${this.look.houses}${c}.${list.indexOf(m)}`; if (i === 0 && big > 900) { m = HOUSES.hall; k = 'hall'; } else if (i === 2) { m = HOUSES.church; k = 'church'; }
-        const L = (x - p.x + 99) % 3 === 1, U = (y - p.y + 99) % 4, face = U === 1 ? PI : U === 3 ? 0 : L ? -PI / 2 : PI / 2; (put.get(k) || put.set(k, { m, t: [] }).get(k)).t.push([x, y, face, c === 2 ? 1 : .98 + h * .12]);
+        const c0 = y * N + x, arms = this.sim.roads.arms, by = [0, 4, 2, 6].filter((e) => arms[c0 + DX[e] + DY[e] * N]), f = by.length ? by[floor(g * by.length)] : 2, face = [PI / 2, 0, 0, 0, -PI / 2, 0, PI][f]; (put.get(k) || put.set(k, { m, t: [] }).get(k)).t.push([x, y, face, c === 2 ? 1 : .98 + h * .12]);
       });
     }
     for (const [k, { m, t }] of put) { const g = this.model('house-' + k, () => m.build()), i = new T.InstancedMesh(g, this.solid, t.length); t.forEach(([x, y, r, s], n) => { E3.set(0, r, 0); M.compose(P3.set(x, min(this.y(x, y), this.y(x - .3, y), this.y(x + .3, y), this.y(x, y + .3), this.y(x, y - .3)) - .01, y), Q.setFromEuler(E3), S3.setScalar(s)); i.setMatrixAt(n, M); }); S3.setScalar(1); i.castShadow = i.receiveShadow = true; i.computeBoundingSphere(); this.towns.add(i); } void land;
@@ -188,11 +190,18 @@ export class View {
       for (const a of lone) { const c = this.curve(n, a, opp(a)).slice(0, 6), one = !this.arm(n, a), k = one ? SLIM : 1; if (n.kind !== 't') { low(c); this.strip(bed, iron, c, n.kind, one); this.buffer(work, c[5], c[4], one); } if (n.kind === 'b' && !n.st) this.bridge(work, n, c.map((p) => ({ ...p, nx: p.nx * k, nz: p.nz * k }))); }
       if (n.kind !== 't' && !n.st) for (let d = 0; d < 8; d++) if (n.out[d]) { const q = this.next(n, d); if (q?.kind === 't') this.portal(work, n, d, this.edge(n, d, q), this.arm(n, d) ? 1 : .7); }
     }
-    for (const s of stations) this.throats(bed, iron, work, s); this.laid = (this.laid || 0) + 1; this.signals();
+    for (const q of this.sim.roads.cross) this.crossing(work, q); for (const s of stations) this.throats(bed, iron, work, s); this.laid = (this.laid || 0) + 1; this.signals();
     const add = (g, m, cast = true) => { const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false; G.add(o); }; this.bedMat ||= mat({ key: 'bed', side: T.DoubleSide, vpars: 'attribute vec3 uvk; varying vec3 vU;', vmain: 'vU = uvk;', pars: 'varying vec3 vU;', body: 'float a = vU.z > .5 ? abs(vU.x) : abs(abs(vU.x) - .17); float s = (1. - smoothstep(.082, .088, a)) * step(fract(vU.y / .088), .5); if (vU.z > 1.5 && s < .5) discard; float g = h21(floor(vW.xz * 38.)) * .16 + .9; diffuseColor.rgb = mix(diffuseColor.rgb * g, vec3(.17, .12, .1), s);' });
     if (near.size) bed.dip(near, cell, (x, z) => this.y(x, z) + .03);
     if (bed.p.length) { add(bed.build(), this.bedMat, false); add(iron.build(), this.solid, false); if (work.p.length) add(work.build(), this.solid); }
     for (const s of stations) { const g = this.model(`station${s.size}${this.sim.region.look}`, () => stationModel(s.size, this.sim.region.look)), m = new T.Mesh(g, this.solid); m.position.set(s.x, s.z * LEVEL + .01, s.y); if (s.o) m.rotation.y = s.p.x < s.x ? PI / 2 : -PI / 2; else if (s.p.y > s.y) m.rotation.y = PI; m.castShadow = m.receiveShadow = true; G.add(m); }
+  }
+  // Where a road goes over the rails: boards between them, and the road brought up to meet them.
+  crossing(g, q) {
+    const { n, e, d } = q, l = LEN[e], ux = DX[e] / l, uz = DY[e] / l, tx = DX[d] / LEN[d], tz = DY[d] / LEN[d], sin4 = abs(ux * tz - uz * tx), lean = (ux * tx + uz * tz) / (ux * tz - uz * tx), two = n.two[d], k = (two ? .3 : .13) / sin4, out = (two ? .5 : .33) / sin4, w = .15, top = n.z * LEVEL + RAIL - .004, sand = '#' + col(this.look.sand).multiplyScalar(.98).getHexString(), far = min(out, l / 2);
+    const at = (u, v, y) => { const U = u + v * lean, x = n.x + ux * U - uz * v, z = n.y + uz * U + ux * v; return [x, y ?? max(top - .05, this.y(x, z) + .006), z]; }, face = (a, b, ya, yb, c, W = w) => g.quad(at(a, W, ya), at(b, W, yb), at(b, -W, yb), at(a, -W, ya), c);
+    face(-k, k, top, top, '#8d6a4c'); const m = max(4, round(k * 2 / .075)); for (let i = 1; i < m; i++) { const u = -k + 2 * k * i / m; face(u - .004, u + .004, top + .001, top + .001, '#5f4534'); } for (const s of [1, -1]) { if (s > 0) { face(k, far, top, undefined, sand, w * 1.02); } else face(-far, -k, undefined, top, sand, w * 1.02); for (const v of [w, -w]) { const A = at(s * k, v, top), B = at(s * far, v), D = [A[0], A[1] - .06, A[2]]; g.tri(A, B, D, sand).tri(B, A, D, sand); } }
+    for (const v of [w, -w]) { const A = at(-k, v, top), B = at(k, v, top), C2 = [B[0], top - .05, B[2]], D = [A[0], top - .05, A[2]]; g.quad(A, B, C2, D, '#6f5340').quad(D, C2, B, A, '#6f5340'); }
   }
   // The middle of the track through a tile, from one arm to another: points with a normal.
   curve(n, a, b, k = 8) {
@@ -221,25 +230,25 @@ export class View {
   signals() {
     const S = this.posts = []; if (this.masts) { this.world.remove(this.masts); this.masts.traverse((o) => o.isInstancedMesh && o.dispose()); } const list = [...this.sim.sig.values()].filter((q) => q.n.kind !== 't' && this.next(q.n, q.d)?.kind !== 't'), G = this.masts = new T.Group(); this.world.add(G); if (!list.length) return;
     const make = (k, f, m) => { const q = new T.InstancedMesh(this.model(k, f), m, list.length); q.frustumCulled = false; G.add(q); return q; }, post = make('sigpost', signalModel, this.solid), arm = make('sigarm', armModel, this.solid), lamp = make('siglamp', () => { const g = new T.IcosahedronGeometry(1, 1); return g; }, (this.lampMat ||= new T.MeshBasicMaterial())); post.castShadow = arm.castShadow = true; G.arm = arm; G.lamp = lamp;
-    list.forEach((q, i) => { const { n, d } = q, l = LEN[d], ux = DX[d] / l, uz = DY[d] / l, z = this.edge(n, d) * LEVEL, off = q.start ? (n.st.size > 1 ? 1.03 : n.st.size ? .56 : .24) : n.kind === 'b' ? .37 : .4, back = q.start ? .04 : .1, x = n.x + ux * (l / 2 - back) + uz * off, Z = n.y + uz * (l / 2 - back) - ux * off, y = q.start ? n.z * LEVEL : z; const o = { q, i, x, y, z: Z, r: atan2(-uz, ux), side: 1, on: null, a: 0 }; E3.set(0, o.r, 0); M.compose(P3.set(x, y, Z), Q.setFromEuler(E3), S3.setScalar(1)); post.setMatrixAt(i, M); S.push(o); }); this.sigAt = 0; this.work(1, true);
+    list.forEach((q, i) => { const { n, d } = q, l = LEN[d], ux = DX[d] / l, uz = DY[d] / l, z = this.edge(n, d) * LEVEL, off = q.start ? (n.st.size > 1 ? 1.03 : n.st.size ? .56 : .24) : n.kind === 'b' ? .37 : .4, back = q.start ? .04 : .1, x = n.x + ux * (l / 2 - back) + uz * off, Z = n.y + uz * (l / 2 - back) - ux * off, y = q.start ? n.z * LEVEL : z; const o = { q, i, x, y, z: Z, r: atan2(-uz, ux), side: 1, on: null, a: 0 }; E3.set(0, o.r, 0); o.k = this.sim.rail.roof(n, d) ? .62 : 1; M.compose(P3.set(x, y, Z), Q.setFromEuler(E3), S3.set(1, o.k, 1)); post.setMatrixAt(i, M); S3.setScalar(1); S.push(o); }); this.sigAt = 0; this.work(1, true);
   }
   work(dt, all) { // the arms, a few times a second, and smoothly while they move
     const S = this.posts; if (!S?.length) return; const { arm, lamp } = this.masts, look = all || (this.sigAt -= dt) < 0; if (look) this.sigAt = .2; const big = clamp(this.at.d / 15, .8, 2.3), grow = abs(big - (this.sigBig || 0)) > .04; if (grow) this.sigBig = big; let any = false;
-    for (const o of S) { if (look) { const was = o.on; o.on = this.sim.stop4(o.q); if (was !== o.on || all) { lamp.setColorAt(o.i, CC.set(o.on ? '#ff3b25' : '#3ee07c')); lamp.instanceColor.needsUpdate = true; } } const to = o.on ? 0 : .95; if (all) o.a = to; else if (o.a === to && !grow) continue; o.a = abs(to - o.a) < .02 ? to : lerp(o.a, to, min(1, dt * 9)); any = true; E3.set(o.a, o.r, 0, 'YXZ'); M.compose(P3.set(o.x, o.y + .56, o.z), Q.setFromEuler(E3), S3.setScalar(1)); arm.setMatrixAt(o.i, M); M.compose(P3.set(o.x, o.y + .5 + .04 * this.sigBig, o.z), Q.identity(), S3.setScalar(.042 * this.sigBig)); lamp.setMatrixAt(o.i, M); } E3.order = 'YZX'; S3.setScalar(1); if (any) arm.instanceMatrix.needsUpdate = lamp.instanceMatrix.needsUpdate = true;
+    for (const o of S) { if (look) { const was = o.on; o.on = this.sim.stop4(o.q); if (was !== o.on || all) { lamp.setColorAt(o.i, CC.set(o.on ? '#ff3b25' : '#3ee07c')); lamp.instanceColor.needsUpdate = true; } } const to = o.on ? 0 : .95; if (all) o.a = to; else if (o.a === to && !grow) continue; o.a = abs(to - o.a) < .02 ? to : lerp(o.a, to, min(1, dt * 9)); any = true; E3.set(o.a, o.r, 0, 'YXZ'); M.compose(P3.set(o.x, o.y + .56 * o.k, o.z), Q.setFromEuler(E3), S3.setScalar(1)); arm.setMatrixAt(o.i, M); M.compose(P3.set(o.x, o.y + .5 * o.k + .04 * this.sigBig * o.k, o.z), Q.identity(), S3.setScalar(.042 * this.sigBig)); lamp.setMatrixAt(o.i, M); } E3.order = 'YZX'; S3.setScalar(1); if (any) arm.instanceMatrix.needsUpdate = lamp.instanceMatrix.needsUpdate = true;
   }
   bridge(g, n, c) {
-    const look = this.sim.region.look, wet = this.sim.land.g[n.y * N + n.x] < .15, steel = wet ? look !== 'vale' || this.broad(n) : look === 'mesa', S = { stone: '#c9b898', edge: '#e0d2b3', dark: '#a39274' }, w = .4, at = (p, o, y) => [p.x + p.nx * o, y, p.z + p.nz * o], k = c.length - 1, foot = (p) => min(this.levels(p.x, p.z), this.levels(p.x + p.nx * .3, p.z + p.nz * .3), this.levels(p.x - p.nx * .3, p.z - p.nz * .3)) * LEVEL - .12;
+    const look = this.sim.region.look, wet = this.sim.land.g[n.y * N + n.x] < .15, steel = wet ? look !== 'vale' || this.broad(n) : look === 'mesa', S = { stone: '#c9b898', edge: '#e0d2b3', dark: '#a39274' }, w = .4, at = (p, o, y) => [p.x + p.nx * o, y, p.z + p.nz * o], k = c.length - 1, free = (p) => !this.sim.rail.under(n, p.x, p.z), foot = (p) => min(this.levels(p.x, p.z), this.levels(p.x + p.nx * .3, p.z + p.nz * .3), this.levels(p.x - p.nx * .3, p.z - p.nz * .3)) * LEVEL - .12;
     if (look === 'snow') { S.stone = '#a9a59c'; S.edge = '#d8d6cd'; S.dark = '#87847c'; } const par = (h, t, q) => { for (const o of [w, -w]) for (let i = 1; i <= k; i++) { const p = c[i - 1], r = c[i], e = o > 0 ? 1 : -1; const A = at(p, o, p.y - .05), B = at(r, o, r.y - .05), C2 = at(r, o, r.y + h), D = at(p, o, p.y + h), I = at(p, o - e * t, p.y + h), J = at(r, o - e * t, r.y + h), K = at(p, o - e * t, p.y), L2 = at(r, o - e * t, r.y); if (e > 0) { g.quad(B, A, D, C2, q); g.quad(C2, D, I, J, S.edge); g.quad(K, L2, J, I, q); } else { g.quad(A, B, C2, D, q); g.quad(D, C2, J, I, S.edge); g.quad(L2, K, I, J, q); } } };
     if (!steel) {
-      par(this.meets(n) ? -.01 : .085, .035, S.stone); const und = c.map((p, i) => { const t = i / k, f = foot(p), tall = p.y - f, rise = min(.34, max(.05, tall - .1)), y = p.y - .1 - rise * (1 - sqrt(max(0, 1 - (2 * t - 1) ** 2 * .985))); return max(y, f); });
+      par(this.meets(n) ? -.01 : .085, .035, S.stone); const und = c.map((p, i) => { const t = i / k, f = foot(p), tall = p.y - f, rise = min(.34, max(.05, tall - .1)) * (free(c[t < .5 ? 0 : k]) ? 1 : .25), y = p.y - .1 - rise * (1 - sqrt(max(0, 1 - (2 * t - 1) ** 2 * .985))); return max(y, f); });
       for (let i = 1; i <= k; i++) { const p = c[i - 1], q = c[i]; for (const o of [w, -w]) { const A = at(p, o, und[i - 1]), B = at(q, o, und[i]), D = at(p, o, p.y - .05), E = at(q, o, q.y - .05); o > 0 ? g.quad(B, A, D, E, S.stone) : g.quad(A, B, E, D, S.stone); } g.quad(at(p, w, und[i - 1]), at(q, w, und[i]), at(q, -w, und[i]), at(p, -w, und[i - 1]), S.dark); }
-      for (const p of [c[0], c[k]]) { const f = foot(p); if (p.y - f > .2) this.pier(g, p, f, p.y - .12, .075, w + .01, S.stone); }
+      for (const p of [c[0], c[k]].filter(free)) { const f = foot(p); if (p.y - f > .2) this.pier(g, p, f, p.y - .12, .075, w + .01, S.stone); }
     } else {
       const R = look === 'mesa' ? '#a8452f' : look === 'snow' ? '#a63a30' : '#2f6b66', hi = wet && this.sim.rail.arms(n) < 3 ? .4 : 0; for (const o of [w, -w]) for (let i = 1; i <= k; i++) { const p = c[i - 1], q = c[i]; const e = o > 0; const A = at(p, o, p.y - .11), B = at(q, o, q.y - .11), D = at(p, o, p.y + .05), E = at(q, o, q.y + .05); e ? g.quad(B, A, D, E, R) : g.quad(A, B, E, D, R); e ? g.quad(A, B, E, D, R) : g.quad(B, A, D, E, R); }
       for (let i = 1; i <= k; i++) g.quad(at(c[i - 1], w, c[i - 1].y - .03), at(c[i], w, c[i].y - .03), at(c[i], -w, c[i].y - .03), at(c[i - 1], -w, c[i - 1].y - .03), '#5a4a42');
       if (hi) for (const o of [w, -w]) { const A = c[0], B = c[k >> 1], D = c[k]; g.bar(at(A, o, A.y), at(A, o, A.y + hi), .02, R).bar(at(B, o, B.y), at(B, o, B.y + hi), .016, R); g.bar(at(A, o, A.y + hi), at(B, o, B.y + hi), .02, R).bar(at(B, o, B.y + hi), at(D, o, D.y + hi), .02, R); g.bar(at(A, o, A.y), at(B, o, B.y + hi), .013, R).bar(at(B, o, B.y + hi), at(D, o, D.y), .013, R); }
       if (hi) g.bar(at(c[0], w, c[0].y + hi), at(c[0], -w, c[0].y + hi), .013, R);
-      for (const p of wet ? ((n.x + n.y) & 1 ? [c[0]] : [c[k]]) : [c[0], c[k]]) { const f = foot(p); if (p.y - f < .15) continue; if (wet) this.pier(g, p, f, p.y - .1, .1, w - .02, S.stone); else { const wide = .1 + (p.y - f) * .14; for (const o of [1, -1]) { g.bar(at(p, o * (.24 + wide), f), at(p, o * .28, p.y - .1), .025, R); } for (let y = f + .25; y < p.y - .1; y += .35) { const u = .28 + (wide - .04) * (1 - (y - f) / (p.y - f)); g.bar(at(p, u, y), at(p, -u, y), .014, R); g.bar(at(p, u, y), at(p, -.28, min(p.y - .1, y + .35)), .01, R); } } }
+      for (const p of (wet ? ((n.x + n.y) & 1 ? [c[0]] : [c[k]]) : [c[0], c[k]]).filter(free)) { const f = foot(p); if (p.y - f < .15) continue; if (wet) this.pier(g, p, f, p.y - .1, .1, w - .02, S.stone); else { const wide = .1 + (p.y - f) * .14; for (const o of [1, -1]) { g.bar(at(p, o * (.24 + wide), f), at(p, o * .28, p.y - .1), .025, R); } for (let y = f + .25; y < p.y - .1; y += .35) { const u = .28 + (wide - .04) * (1 - (y - f) / (p.y - f)); g.bar(at(p, u, y), at(p, -u, y), .014, R); g.bar(at(p, u, y), at(p, -.28, min(p.y - .1, y + .35)), .01, R); } } }
     }
   }
   broad(n) { let k = 0; for (let i = -3; i <= 3; i++) { if ((this.sim.land.g[n.y * N + clamp(n.x + i, 0, N - 1)]) < .15) k++; if ((this.sim.land.g[clamp(n.y + i, 0, N - 1) * N + n.x]) < .15) k++; } return k > 9; }
@@ -324,7 +333,7 @@ export class View {
     for (const n of list) for (let d = 0; d < 8; d++) { const go = walk(n, d); if (!go.length) continue; let back = []; if (n.n === 2) for (let e = 0; e < 8 && !back.length; e++) back = walk(n, e); w.push(new Way([...back.reverse(), p(n), ...go])); }
     if (w.length) { this.rubbed = this.ribbon(w, '#ff5a3c', { wide: .42 }); this.world.add(this.rubbed); }
   }
-  pick(line) { if (this.glowing) { this.world.remove(this.glowing); this.glowing.geometry.dispose(); this.glowing = null; } if (line) { this.glowing = this.ribbon(line.ways[0], HUES[line.color]); this.world.add(this.glowing); } }
+  pick(line) { if (this.glowing) { this.world.remove(this.glowing); this.glowing.geometry.dispose(); this.glowing = null; } if (line) { this.glowing = this.ribbon(line.path || line.ways[0], HUES[line.color]); this.world.add(this.glowing); } }
 
   // A picture of an engine by itself, for the card that announces it.
   portrait(id) {
@@ -363,7 +372,7 @@ export class View {
     air.uTime.value = time; const y = (this.sim.t / YEAR) % 1, L = this.look; air.uCold.value = L.snow || L.strata ? 0 : clamp(1 - abs(y < .5 ? y : y - 1) * 9, 0, 1) * .9; this.aim(dt); if (this.hints && abs(this.at.d - (this.hintD || 0)) > .4) { this.hintD = this.at.d; for (const m of this.hints.children) m.size2?.(); }
     for (const w of this.works) for (const [m, k, v] of w.spin) { if (k === 'nod') m.rotation.z = sin(time * 1.9 * v) * .28; else m.rotation.z = time * v; }
     this.chim = (this.chim || 0) - dt; if (this.chim < 0) { this.chim = .24; if (this.near) for (const w of this.works) for (const [x, h, z] of w.w.smoke) if (w.p.station && hypot(w.p.x - this.at.x, w.p.y - this.at.y) < this.at.d && Math.random() < .6) this.puff(w.p.x + x, w.m.position.y + h, w.p.y + z, .085, '#e9e2d6', 0, 0, 3.2); }
-    this.drawTrains(dt * min(3, speed)); this.work(dt); this.drawSmoke(dt * (speed ? min(2, speed) : 0)); this.r.render(this.scene, this.cam);
+    this.traffic.draw(speed ? min(.12, dt * min(2.5, speed)) : 0); this.drawTrains(dt * min(3, speed)); this.work(dt); this.drawSmoke(dt * (speed ? min(2, speed) : 0)); this.r.render(this.scene, this.cam);
   }
 }
 // The ballast, with where each point lies across and along the track kept for its shader.

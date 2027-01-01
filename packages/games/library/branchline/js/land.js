@@ -44,30 +44,10 @@ export class Land {
       return { id, kind, name, x: cx, y: cy, pop: pop || 0, ...KINDS[kind] };
     });
     this.g = new Float32Array(N * N); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let low = 99; for (const [a, b] of [[-.5, 0], [.5, 0], [0, -.5], [0, .5]]) low = min(low, this.at(x + a, y + b)); const c = this.at(x, y); this.g[y * N + x] = low < 0 ? min(c, low) : c; }
-    this.lanes = this.roads();
   }
   at(x, y) { // between grid points, in straight lines
     const a = clamp((x + PAD) * FINE, 0, W - 1.001), b = clamp((y + PAD) * FINE, 0, W - 1.001), i = floor(a), j = floor(b), f = a - i, g = b - j, h = this.h, o = j * W + i;
     return (h[o] * (1 - f) + h[o + 1] * f) * (1 - g) + (h[o + W] * (1 - f) + h[o + W + 1] * f) * g;
-  }
-  // Country lanes from each place to its nearest neighbours. Only to look at.
-  roads() {
-    const out = [], P = this.places, done = new Set();
-    for (const a of P) for (const b of P.filter((q) => q !== a).sort((p, q) => (p.x - a.x) ** 2 + (p.y - a.y) ** 2 - (q.x - a.x) ** 2 - (q.y - a.y) ** 2).slice(0, 2)) {
-      const k = min(a.id, b.id) * 99 + max(a.id, b.id); if (done.has(k)) continue; done.add(k); const p = this.walk(a, b); if (p) out.push(p);
-    }
-    return out;
-  }
-  walk(a, b) {
-    const g = this.g, cost = new Float32Array(N * N).fill(1e9), from = new Int32Array(N * N).fill(-1), s = a.y * N + a.x, t = b.y * N + b.x, q = [[0, s]]; cost[s] = 0;
-    while (q.length) {
-      let m = 0; for (let i = 1; i < q.length; i++) if (q[i][0] < q[m][0]) m = i; const [, u] = q[m]; q[m] = q[q.length - 1]; q.pop(); if (u === t) break; const x = u % N, y = (u / N) | 0;
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-        const X = x + dx, Y = y + dy, v = Y * N + X; if ((!dx && !dy) || X < 1 || Y < 1 || X >= N - 1 || Y >= N - 1 || g[v] < .35) continue;
-        const c = cost[u] + (dx && dy ? 1.414 : 1) * (1 + abs(g[v] - g[u]) * 3 + hash(X, Y, 77) * .7); if (c < cost[v] && c < 60) { const fresh = cost[v] === 1e9; cost[v] = c; from[v] = u; if (fresh) q.push([c, v]); else { const o = q.find((e) => e[1] === v); if (o) o[0] = c; else q.push([c, v]); } }
-      }
-    }
-    if (from[t] < 0) return null; const p = []; for (let v = t; v >= 0; v = from[v]) p.push([v % N, (v / N) | 0]); return p;
   }
 }
 export { clamp, step, round };
