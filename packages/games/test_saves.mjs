@@ -89,6 +89,9 @@ test('signing in never lowers an account, in any game', () => {
   assert.deepEqual(join('stillhour', { v: 1, slots: [trip('g', 9, 2), null, null] }, { v: 1, slots: [trip('a', 1, 8), trip('b', 1, 8), trip('c', 2, 4)] }).slots.map((s) => s.id), ['a', 'b', 'c']);
   // The further rainbow wins whole, with what she is wearing.
   const pony = join('unicorn', { rounds: 0, stripes: ['red', 'blue'], wear: {}, sound: false }, { rounds: 1, stripes: [], wear: { head: 'crown' }, sound: true });
-  assert.deepEqual(pony, { rounds: 1, stripes: [], wear: { head: 'crown' }, sound: true });
+  assert.deepEqual(pony, { rounds: 1, stripes: [], wear: { head: 'crown' }, sound: true, have: ['crown'], friends: [] });
+  // Prizes from both sides stay in the dress-up box, also those from before there was one.
+  const prizes = join('unicorn', { rounds: 1, stripes: [], wear: { eyes: 'cool' }, have: ['cool'], friends: ['frog'] }, { rounds: 2, stripes: [], wear: { back: 'wings' } });
+  assert.deepEqual([prizes.have, prizes.friends, prizes.wear], [['wings', 'cool'], ['frog'], { back: 'wings' }]);
   assert.equal(join('wishfall', { done: { 1: { score: 5 } } }, { done: { 1: { score: 9, moons: 3 } } }).done[1].score, 9);
 });

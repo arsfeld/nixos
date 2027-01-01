@@ -166,7 +166,9 @@
       // The further game wins whole: more rainbows finished, then more stripes on this one.
       merge: (a, b) => {
         const by = (s) => (s.rounds || 0) * 8 + count(s.stripes);
-        return { ...(by(b) > by(a) ? b : a), sound: a.sound };
+        // What was won, and who was fed, is kept from both. Older saves list only what is worn.
+        const both = (f) => [...new Set([...f(a), ...f(b)])];
+        return { ...(by(b) > by(a) ? b : a), sound: a.sound, have: both((s) => s.have || Object.values(s.wear || {})), friends: both((s) => s.friends || []) };
       },
       progress: (s) => (count(s.stripes) > 0 ? [`${count(s.stripes)} of 7 rainbow stripes`, count(s.stripes) / 7] : s.rounds > 0 && [s.rounds === 1 ? '1 rainbow' : `${s.rounds} rainbows`, null]),
       home: 'body[data-s=title]',

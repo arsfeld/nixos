@@ -916,6 +916,8 @@ so more junctions mean more waiting; a link is single or double track (`n.two`, 
 the region, so changing a region's `land` or `places`, or `js/land.js`, breaks railways there and the title's (`js/demo.js`, a saved one).
 Stillhour's story is `library/stillhour/js/story.js` (`STEPS` drives the goals; a save holds the step number, so only
 add steps at the end), places `js/maps.js`, numbers `js/data.js`; the battle rules (`js/fight.js`) run without a page.
+Cotton Candy Unicorn is for a small child: nothing to read, no way to lose. Its prizes and friends are `items` and `pals` in
+`tools/unicorn-art.cjs`; a save names them (`have`, `wear`, `friends`), so never rename one.
 The DS emulator (`library/nds/`) lists the shared `.nds` ROMs in `/var/lib/games/roms` on galactica (copied there on
 the host, not from nix; served at `/api/nds/roms` and `/nds/roms/<name>`), still allows a local ROM or optional BIOS
 from the visitor's device, and keeps one `.sav` per game code per user in `nds.v1` (gzipped when possible). Fast resume
