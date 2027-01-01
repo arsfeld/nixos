@@ -146,6 +146,16 @@
       progress: (s) => { const j = (s.slots || []).filter((q) => q?.at).sort((x, y) => y.when - x.when)[0]; return j && (j.f?.end ? ['The day is moving', 1] : [`Level ${j.heroes.kes.lv}`, j.step / 19]); },
       home: 'body[data-s=title]',
     },
+    unicorn: {
+      key: 'cotton-candy-unicorn',
+      // The further game wins whole: more rainbows finished, then more stripes on this one.
+      merge: (a, b) => {
+        const by = (s) => (s.rounds || 0) * 8 + count(s.stripes);
+        return { ...(by(b) > by(a) ? b : a), sound: a.sound };
+      },
+      progress: (s) => (count(s.stripes) > 0 ? [`${count(s.stripes)} of 7 rainbow stripes`, count(s.stripes) / 7] : s.rounds > 0 && [s.rounds === 1 ? '1 rainbow' : `${s.rounds} rainbows`, null]),
+      home: 'body[data-s=title]',
+    },
     nds: {
       key: 'nds.v1',
       // One .sav per game code; each browser keeps its newest save of each game.

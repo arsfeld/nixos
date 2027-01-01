@@ -876,7 +876,7 @@ and disks, system load, every service, activity, backups and jobs. Rust and Svel
 ### Games (galactica)
 
 `https://games.arsfeld.one` is an installable homepage for browser games made as Claude
-artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Trestle, building bridges and driving over them; Stillhour, an isometric role-playing game; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device).
+artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Trestle, building bridges and driving over them; Stillhour, an isometric role-playing game; Cotton Candy Unicorn, catching clouds for small children, folder `unicorn`, drawings made by `tools/unicorn-art.cjs`; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device).
 **Anyone can play**; signing in (Authelia, through `/login`) is optional and keeps progress on
 the server. Package `packages/games`, module
 `modules/hosts/galactica/services/games.nix`. Games are copied in unchanged under `library/`;

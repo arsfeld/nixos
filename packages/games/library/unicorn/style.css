@@ -1,0 +1,47 @@
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:#e2a9ea;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+body{position:fixed;inset:0;color-scheme:light}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+svg{display:block;overflow:visible}
+#uni,#bunny,#bubble,#front{position:absolute}
+#uni{--m1:#c9a4ff;--m2:#ff7fb8;--m3:#ffa8d0;transform-origin:50% 100%}
+#front{left:0;bottom:0;width:100%;height:11%}
+#bubble{transition:opacity .4s,transform .4s;transform-origin:10% 100%}
+#bubble.gone{opacity:0;transform:scale(.4)}
+.f{display:none}
+[data-face=sad] :is(.e-open,.b-sad,.m-sad),[data-face=smile] :is(.e-open,.m-smile),[data-face=want] :is(.e-open,.m-open),
+[data-face=joy] :is(.e-joy,.m-joy),[data-face=chew] :is(.e-joy,.m-chew),[data-face=ick] :is(.e-ick,.m-ick){display:block}
+#head{transform-origin:450px 780px;animation:sway 4s ease-in-out infinite}
+#tail{transform-origin:600px 1040px;animation:wag 2.600s ease-in-out infinite}
+[data-face=joy] #tail{animation-duration:.6s}
+[data-face=ick] #head{animation:no .35s ease-in-out infinite}
+[data-face=chew] #head{animation:nod .36s ease-in-out infinite}
+#lids{transform-origin:450px 632px;animation:blink 4.300s infinite}
+#chew{transform-origin:450px 758px;animation:chew .3s ease-in-out infinite}
+@keyframes sway{50%{transform:rotate(2deg) translateY(5px)}}
+@keyframes wag{50%{transform:rotate(-9deg)}}
+@keyframes no{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+@keyframes nod{50%{transform:translateY(9px)}}
+@keyframes blink{0%,95%,100%{transform:none}97.500%{transform:scaleY(.08)}}
+@keyframes chew{50%{transform:scale(1.300,.4)}}
+#uni.jump{animation:jump .55s cubic-bezier(.3,.7,.4,1) 2}
+@keyframes jump{0%,100%{transform:none}15%{transform:scale(1.060,.92)}50%{transform:translateY(-9%) scale(.97,1.040)}85%{transform:scale(1.040,.95)}}
+#bunny{transform-origin:50% 100%}
+#bears{transform-origin:0 -130px;animation:wag 3.400s ease-in-out infinite}
+.bjoy{display:none}#bunny.yum .bjoy{display:block}#bunny.yum .beye{display:none}
+#bunny.yum{animation:hop .4s ease-in-out infinite}
+#bunny.yum #bmouth{transform-origin:0 -24px;animation:chew .2s infinite}
+@keyframes hop{50%{transform:translateY(-10%)}}
+button{border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:5px solid #7a3fd0;outline-offset:3px}
+#sound{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:calc(env(safe-area-inset-right,0px) + 12px);width:48px;height:48px;border-radius:50%;background:#ffffffa6;color:#7a4b9a;display:grid;place-items:center}
+#sound svg{width:28px}#sound path:not(:first-child){stroke:currentColor;stroke-width:2.200;fill:none;stroke-linecap:round}
+#sound[aria-pressed=true] .off,#sound[aria-pressed=false] .on{display:none}
+#gifts{position:absolute;left:0;right:0;top:12%;display:flex;gap:4vw;justify-content:center;padding:0 16px}
+#gifts[hidden]{display:none}
+#gifts button{width:min(28vw,170px);aspect-ratio:1;border-radius:50%;background:#fff;box-shadow:0 10px 0 #b98be055;display:grid;place-items:center;animation:pop .5s backwards,bob 1.800s ease-in-out .5s infinite}
+#gifts button:nth-child(2){animation-delay:.12s,.7s}#gifts button:nth-child(3){animation-delay:.24s,.9s}
+#gifts svg{width:74%;height:74%}
+@keyframes pop{0%{transform:scale(0)}70%{transform:scale(1.150)}}
+@keyframes bob{50%{transform:translateY(-10px)}}
+@media(prefers-reduced-motion:reduce){#head,#tail,#bears,#gifts button{animation:none!important}}

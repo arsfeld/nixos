@@ -87,5 +87,8 @@ test('signing in never lowers an account, in any game', () => {
   const trips = join('stillhour', { v: 1, slots: [trip('g', 9, 2), null, null] }, { v: 1, slots: [trip('a', 1, 8), null, trip('c', 2, 4)] });
   assert.deepEqual(trips.slots.map((s) => s?.id), ['a', 'g', 'c']);
   assert.deepEqual(join('stillhour', { v: 1, slots: [trip('g', 9, 2), null, null] }, { v: 1, slots: [trip('a', 1, 8), trip('b', 1, 8), trip('c', 2, 4)] }).slots.map((s) => s.id), ['a', 'b', 'c']);
+  // The further rainbow wins whole, with what she is wearing.
+  const pony = join('unicorn', { rounds: 0, stripes: ['red', 'blue'], wear: {}, sound: false }, { rounds: 1, stripes: [], wear: { head: 'crown' }, sound: true });
+  assert.deepEqual(pony, { rounds: 1, stripes: [], wear: { head: 'crown' }, sound: true });
   assert.equal(join('wishfall', { done: { 1: { score: 5 } } }, { done: { 1: { score: 9, moons: 3 } } }).done[1].score, 9);
 });
