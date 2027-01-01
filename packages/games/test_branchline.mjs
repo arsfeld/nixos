@@ -94,12 +94,32 @@ test('lifting track sends its trains to the shed, and mending it brings them out
 test('a railway pulled apart at random never breaks the rules', () => {
   const { s } = play(REGIONS[3], 6); let k = 7; const R = (n) => (k = (k * 48271) % 2147483647) % n; s.cash = 5e6;
   for (let i = 0; i < 120; i++) {
-    const w = R(6), N = [...s.rail.nodes.values()], n = N[R(N.length)]; if (w === 0 && n) s.lift([n, ...N.slice(R(N.length), 3)]); else if (w === 1 && s.stations.length > 3 && R(4) === 0) s.raze(s.stations[R(s.stations.length)]); else if (w === 2) s.undo(); else if (w === 3) { const q = s.spot(5 + R(50), 5 + R(50)); if (q.ok) s.place(q, R(2)); } else if (w === 4) { const d = s.draft([[4 + R(52), 4 + R(52)], [4 + R(52), 4 + R(52)]], { level: R(2) }); if (d.ok) s.lay(d.nodes, d.cost); } else { const q = s.ready()[0]; if (q) s.start(q.A, q.B); }
+    s.wide = R(2); const w = R(6), N = [...s.rail.nodes.values()], n = N[R(N.length)]; if (w === 0 && n) s.lift([n, ...N.slice(R(N.length), 3)]); else if (w === 1 && s.stations.length > 3 && R(4) === 0) s.raze(s.stations[R(s.stations.length)]); else if (w === 2) s.undo(); else if (w === 3) { const q = s.spot(5 + R(50), 5 + R(50)); if (q.ok) s.place(q, R(2)); } else if (w === 4) { const d = s.draft([[4 + R(52), 4 + R(52)], [4 + R(52), 4 + R(52)]], { level: R(2) }); if (d.ok) s.lay(d.nodes, d.cost); } else { const q = s.ready()[0]; if (q) s.start(q.A, q.B); }
     for (let j = 0; j < 150; j++) s.tick(); s.events.length = 0;
     for (const m of s.rail.nodes.values()) { let c = 0; for (let d = 0; d < 8; d++) if (m.out[d]) { c++; assert.ok(s.rail.next(m, d), 'a rail to nowhere'); } assert.equal(c, m.n); assert.ok(m.n || m.st, 'a tile with no rails'); }
     for (const [key, o] of s.occ) for (const e of o) assert.ok(s.rail.nodes.has(key) && !e.t.gone && e.t.state !== 'due', 'a train that is not there');
   }
   const q = Sim.load(JSON.parse(JSON.stringify(s.save()))); assert.equal(q.sketch().split(',').sort().join(), s.sketch().split(',').sort().join()); for (let j = 0; j < 4000; j++) q.tick();
+});
+
+// ---- single and double track
+const pair = (wide, size = 0) => { const s = new Sim(REGIONS[0], { seed: 5 }), [p, q] = towns(s); s.cash = 5e5; s.wide = wide; const a = near(s, p, q, size), b = near(s, q, p, size), d = s.draft([[a.x, a.y], [b.x, b.y]], { roam: true }); assert.ok(d.ok, d.why); s.lay(d.nodes, d.cost); const l = s.start(a, b); assert.ok(l); return { s, l, a, b, cost: d.cost }; };
+const run = (s, n, f) => { for (let i = 0; i < n; i++) { s.tick(); s.events.length = 0; f?.(); } };
+test('single track: cheaper, one train at a time, and made double later', () => {
+  const one = pair(0), two = pair(1); assert.ok(one.cost < two.cost * .7, `${one.cost} ${two.cost}`); const { s, l } = one; assert.ok(s.narrow(l.ways[0])); assert.ok(!two.s.narrow(two.l.ways[0])); assert.ok(s.room(l) < two.s.room(two.l)); assert.equal([...s.sig.values()].filter((q) => !q.start).length, 0);
+  const again = s.draft(l.ways[0].p.slice(4, 12).map((q) => [q[0], q[1]])); assert.equal(again.why, 'one'); assert.ok(!again.ok && again.cost > 0);
+  const was = s.sketch(), cash = s.cash, all = s.widening(l.ways[0].p); assert.ok(s.widen(all)); assert.ok(!s.narrow(l.ways[0])); assert.ok(s.room(l) > 2); s.undo(); assert.equal(s.sketch(), was); assert.equal(s.cash, cash); assert.ok(!l.cut && s.narrow(l.ways[0]));
+});
+test('trains pass each other at a double stretch, and never lock up', () => {
+  for (const size of [0, 1]) { const { s, l } = pair(0, size); for (let k = 0; k < 2; k++) { const p = s.passing(l); assert.ok(p, 'nowhere to pass'); assert.ok(s.widen(p)); } l.auto = false; while (l.trains.length < s.room(l)) assert.ok(s.buy(l)); assert.ok(l.trains.length > 2);
+    let met = 0, ghosts = 0; const inc = l.now.inc; run(s, 8000, () => { for (const t of l.trains) if (t.ghost > 0) ghosts++; if (l.trains.filter((t) => t.state === 'run').length > 1) met++; }); assert.equal(ghosts, 0); assert.ok(met > 1000 && s.books.reduce((n, b) => n + b.inc, l.now.inc) > inc, 'nothing runs'); }
+});
+test('track keeps its width in a save, and older railways are double', () => {
+  const { s, l } = pair(0); s.widen(s.passing(l)); const d = JSON.parse(JSON.stringify(s.save())), q = Sim.load(d); assert.equal(q.sketch().split(',').sort().join(), s.sketch().split(',').sort().join()); assert.equal(q.wide, 0); assert.ok(q.narrow(q.lines[0].ways[0])); run(q, 3000);
+  const old = { ...d, v: 3, wide: undefined, track: d.track.split(',').map((t) => t.split('.').slice(0, 2).join('.')).join() }, o = Sim.load(old); assert.equal(o.lines.length, 1); assert.ok(!o.narrow(o.lines[0].ways[0])); assert.equal(o.wide, 1); run(o, 3000);
+});
+test('a railway of single track runs without locking up', () => {
+  const s = new Sim(REGIONS[0], { seed: 5 }), b = new Bot(s); s.wide = 0; let stuck = 0; while (s.t < 8 * YEAR && !s.over) { s.tick(); b.tick(); s.events.length = 0; for (const l of s.lines) for (const t of l.trains) if (!t.queued) stuck = Math.max(stuck, t.stuck || 0); } assert.ok(!s.over); assert.ok(stuck < 200, `a train stood for ${Math.round(stuck)} s`);
 });
 
 test('the railway behind the title still loads', () => { const s = Sim.load(DEMO); for (let i = 0; i < 2000; i++) s.tick(); assert.ok(s.lines.length > 5 && s.lines.every((l) => !l.cut)); });

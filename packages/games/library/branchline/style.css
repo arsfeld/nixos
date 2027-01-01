@@ -9,7 +9,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 [hidden]{display:none!important}
 svg{fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;display:block}
 #stage{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
-#veil{position:fixed;inset:0;background:#f3e2bd;transition:opacity .6s;z-index:20}#veil.off{opacity:0;pointer-events:none}
+#veil{position:absolute;inset:0;padding-top:var(--t);background:#f3e2bd;transition:opacity .6s;z-index:20}#veil.off{opacity:0;pointer-events:none}
 .scr{position:absolute;inset:0;pointer-events:none;z-index:4}.scr>*{pointer-events:auto}
 h1,h2,h3,#money b,.big b,#clock b{font-family:"Hammersmith One",Cabin,sans-serif;font-weight:400}
 .ic{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;background:var(--paper);box-shadow:0 2px 0 #1d2b4026,0 4px 14px #1d2b4022;flex:none}.ic svg{width:24px;height:24px}
@@ -85,7 +85,7 @@ body.busy #bar,body.busy #tools,body.building #bar{opacity:0;pointer-events:none
 .deal{margin-top:16px;padding:12px 14px;border-radius:13px;background:#fff;box-shadow:inset 0 0 0 2px var(--gold)}.deal b{font:400 18px "Hammersmith One"}
 #sheet canvas{width:100%;height:92px;margin-top:12px;display:block}
 
-#shade{position:fixed;inset:0;background:#1d2b4088;z-index:12;display:grid;place-items:center;padding:calc(var(--t) + 16px) 16px calc(var(--b) + 16px);overflow-y:auto;touch-action:pan-y}#card{width:min(420px,100%);background:var(--paper);border-radius:22px;padding:22px;box-shadow:0 14px 50px #1d2b4070;animation:pop .32s cubic-bezier(.2,1.2,.4,1)}@keyframes pop{from{transform:scale(.92);opacity:0}}
+#shade{position:absolute;inset:0;background:#1d2b4088;z-index:12;display:grid;place-items:center;padding:calc(var(--t) + 16px) 16px calc(var(--b) + 16px);overflow-y:auto;touch-action:pan-y}#card{width:min(420px,100%);background:var(--paper);border-radius:22px;padding:22px;box-shadow:0 14px 50px #1d2b4070;animation:pop .32s cubic-bezier(.2,1.2,.4,1)}@keyframes pop{from{transform:scale(.92);opacity:0}}
 #card h2{font-size:28px;line-height:1.08}#card>p{margin-top:8px;font-size:17px;color:#4d5563}#card img{width:100%;display:block;margin:2px 0 8px;border-radius:12px;background:linear-gradient(#dfeadf,#f0e2c2)}
 .perk{display:block;width:100%;background:var(--wash);border-radius:14px;padding:13px 16px;margin-top:9px;box-shadow:0 2px 0 var(--line)}.perk b{font:400 19px "Hammersmith One";display:block}.perk span{color:#4d5563}.perk:active{transform:translateY(2px)}
 .stars{display:flex;gap:8px;justify-content:center;margin:4px 0 12px}.stars svg{width:58px;height:58px;color:#d3c298;stroke-width:1.300}.stars svg.on{fill:var(--gold);color:#b57d18}.stars svg.new{animation:star .7s .15s cubic-bezier(.2,1.6,.4,1) backwards}@keyframes star{from{transform:scale(2.600) rotate(-40deg);opacity:0}}
@@ -103,5 +103,7 @@ body.busy #bar,body.busy #tools,body.building #bar{opacity:0;pointer-events:none
 .grow{display:block;width:100%;margin-top:12px}.grow b{font-size:17px}.grow[disabled]{opacity:.6;pointer-events:none}
 #pins{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:2}body:not([data-s=hud]) #pins{display:none}#pins i{position:absolute;left:0;top:0;width:18px;height:18px;border-radius:50%;background:var(--red);border:4px solid #fffaf0;box-shadow:0 2px 6px #1d2b4077}#pins i[hidden]{display:none}#pins i+i{width:36px;height:36px;border-width:5px}#pins i+i:after{content:"";position:absolute;inset:-5px;border-radius:50%;border:3px solid #fffaf0;animation:call 1.6s ease-out infinite}#pins .met{background:var(--green)}#pins .held:after{display:none}@keyframes call{from{opacity:.95;transform:scale(1)}to{opacity:0;transform:scale(1.75)}}
 #opts .seg+.line{margin-top:8px}#opts p+.seg{margin-top:4px}#opts .act.red{background:var(--red);box-shadow:0 3px 0 #8d2a1e}
+#opts .level{width:58px;height:54px;flex:none;border-radius:12px;background:var(--wash);font-size:15px;line-height:1.1;text-align:center;color:#4d5563}#opts .level[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 2px var(--ink)}
+#sheet .gap{margin-top:12px}
 #opts{transition:opacity .15s}#opts.dim{opacity:.35}
-@media(max-height:500px){#tools{width:372px;padding:6px}#tools .set{margin-top:6px}#tools .set button{height:46px;font-size:13px}#tools .set svg{width:21px;height:21px}#opts p{font-size:15px;padding:0 4px}#opts .act,#opts .turn{height:40px;line-height:40px}#opts .seg:not(.big2) button{height:34px;line-height:34px;padding:0}}
+@media(max-height:500px){#tools{width:372px;padding:6px}#tools .set{margin-top:6px}#tools .set button{height:46px;font-size:13px}#tools .set svg{width:21px;height:21px}#opts p{font-size:15px;padding:0 4px}#opts .act,#opts .turn{height:40px;line-height:40px}#opts .seg:not(.big2) button{height:34px;line-height:34px;padding:0}#opts .level{height:54px}}

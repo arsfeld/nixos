@@ -9,7 +9,7 @@ import { Geo, ENGINE, SMOKE, WAGONS, LOADS, LOADY, HOUSES, WORKS, TREES, station
 
 const { min, max, floor, hypot, PI, sin, cos, abs, atan2, exp, sqrt, round } = Math;
 export const HUES = ['#c8402f', '#22577a', '#d98e1f', '#2f7d5b', '#7a3e6d', '#1f8a94', '#8c4a2f', '#4a5a9c', '#a8324e', '#5f7a2c'];
-const RAIL = .055, PLAT = [MAIN, -MAIN, .64, -.64];
+const RAIL = .055, PLAT = [MAIN, -MAIN, .64, -.64], SLIM = .62, slim = (h) => lerp(SLIM, 1, h / MAIN), ease = (t) => t * t * (3 - 2 * t); // SLIM: how wide the bed of a single track is, beside a double one
 const LOOK = {
   vale: { g: ['#a9bd68', '#8fae58', '#6d9a50'], dry: '#cfc274', rock: '#b3a48d', top: '#9c8f7e', sand: '#e6d3a1', deep: '#1f6f80', shallow: '#5fb0a4', fir: ['#2f6650', '#3b7453'], oak: ['#5d8f42', '#749f45', '#87a84b'], mix: .35, haze: '#f3e2bd', sky: '#dfeadf', shade: '#7f9bb0', sun: '#fff0cf', fields: ['#dcc15c', '#b7c565', '#8fb257', '#c99f4c', '#a98a5b'], houses: 'plain', fall: .55 },
   coast: { g: ['#b7c57c', '#9dba6a', '#7ba463'], dry: '#dccb8a', rock: '#c9b99c', top: '#b6a78f', sand: '#f0deae', deep: '#1b6b8c', shallow: '#66bdb9', fir: ['#35705b', '#417d5f'], oak: ['#6a9a4f', '#82a953', '#93b25b'], mix: .25, haze: '#f6e6c6', sky: '#dcebee', shade: '#7fa2b8', sun: '#fff1d2', fields: ['#e2cb6d', '#c0ca72', '#98b964', '#d1ab5b', '#b49a69'], houses: 'plain', fall: .4 },
@@ -174,7 +174,6 @@ export class View {
       const arms = [], set = new Set(); for (let d = 0; d < 8; d++) if (n.out[d]) arms.push(d); const lone = new Set(arms); for (const a of arms) for (const b of arms) { if (a >= b) continue; const t = (b - a + 8) & 7; if (t > 2 && t < 6) { set.add(a * 8 + b); lone.delete(a); lone.delete(b); } } if (n.st) { const d = n.st.o ? 2 : 0; set.add(d * 8 + d + 4); lone.delete(d); lone.delete(d + 4); }
       if (set.size || lone.size) ways.set(n, [set, lone]);
     }
-    const thin = (q) => q?.st && !q.st.size;
     // Round a junction on a slope one track climbs away from another, whose ballast must not bury it.
     const near = new Map(), cell = (x, z) => round(z) * N + round(x), low = (c) => { for (const p of c) near.get(cell(p.x, p.z))?.push(p); };
     for (const n of ways.keys()) if (n.st || this.meets(n)) for (let d = 0; d < 8; d++) { const q = this.next(n, d); if (q && q.z !== n.z) for (const e of [n, q]) for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const k = cell(e.x + i, e.y + j); if (!near.has(k)) near.set(k, []); } }
@@ -182,12 +181,12 @@ export class View {
       if (n.st && !n.end) continue; // drawn with the station
       const meet = this.meets(n), count = (a) => [...set].filter((q) => q >> 3 === a || (q & 7) === a).length;
       for (const q of set) {
-        let a = q >> 3, b = q & 7; if (n.st ? b === opp(n.face) : count(b) > count(a)) [a, b] = [b, a]; if (n.st && (a !== opp(n.face) || !n.out[b])) continue; const c = this.curve(n, a, b), ta = thin(this.next(n, a)), tb = thin(this.next(n, b)); if (n.kind !== 't') low(c);
-        if (n.kind !== 't') { if (n.st?.size) this.throat(bed, iron, n, c); else if (n.st) { this.pad(bed, c, 'g'); this.single(bed, iron, c, 0); } else if (meet || ta || tb || near.has(cell(n.x, n.y))) { this.pad(bed, c, n.kind); for (const m of [MAIN, -MAIN]) { const off = (t) => { const k = t * t * (3 - 2 * t); return m * (ta ? k : 1) * (tb ? 1 - k : 1); }; this.single(bed, iron, c, off); } } else this.strip(bed, iron, c, n.kind, 0); }
-        if (n.kind === 'b' && !n.st) this.bridge(work, n, c, a, b);
+        let a = q >> 3, b = q & 7; if (n.st ? b === opp(n.face) : count(b) > count(a)) [a, b] = [b, a]; if (n.st && (a !== opp(n.face) || !n.out[b])) continue; const c = this.curve(n, a, b), ha = this.arm(n, a), hb = this.arm(n, b), one = !ha && !hb; if (n.kind !== 't') low(c);
+        if (n.kind !== 't') { if (n.st?.size) this.throat(bed, iron, n, c, hb); else if (n.st) { this.pad(bed, c, 'g', () => SLIM); this.single(bed, iron, c, 0); } else if (meet || ha !== hb || near.has(cell(n.x, n.y))) { this.pad(bed, c, n.kind, (t) => slim(lerp(ha, hb, ease(t)))); for (const m of one ? [0] : [1, -1]) this.single(bed, iron, c, (t) => m * lerp(ha, hb, ease(t))); } else this.strip(bed, iron, c, n.kind, one); }
+        if (n.kind === 'b' && !n.st) this.bridge(work, n, c.map((p) => { const k = slim(lerp(ha, hb, ease(p.t))); return { ...p, nx: p.nx * k, nz: p.nz * k }; }));
       }
-      for (const a of lone) { const c = this.curve(n, a, opp(a)).slice(0, 6); if (n.kind !== 't') { low(c); this.strip(bed, iron, c, n.kind, 0); this.buffer(work, c[5], c[4]); } if (n.kind === 'b' && !n.st) this.bridge(work, n, c, a, opp(a)); }
-      if (n.kind !== 't' && !n.st) for (let d = 0; d < 8; d++) if (n.out[d]) { const q = this.next(n, d); if (q?.kind === 't') this.portal(work, n, d, this.edge(n, d, q)); }
+      for (const a of lone) { const c = this.curve(n, a, opp(a)).slice(0, 6), one = !this.arm(n, a), k = one ? SLIM : 1; if (n.kind !== 't') { low(c); this.strip(bed, iron, c, n.kind, one); this.buffer(work, c[5], c[4], one); } if (n.kind === 'b' && !n.st) this.bridge(work, n, c.map((p) => ({ ...p, nx: p.nx * k, nz: p.nz * k }))); }
+      if (n.kind !== 't' && !n.st) for (let d = 0; d < 8; d++) if (n.out[d]) { const q = this.next(n, d); if (q?.kind === 't') this.portal(work, n, d, this.edge(n, d, q), this.arm(n, d) ? 1 : .7); }
     }
     for (const s of stations) this.throats(bed, iron, work, s); this.laid = (this.laid || 0) + 1; this.signals();
     const add = (g, m, cast = true) => { const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false; G.add(o); }; this.bedMat ||= mat({ key: 'bed', side: T.DoubleSide, vpars: 'attribute vec3 uvk; varying vec3 vU;', vmain: 'vU = uvk;', pars: 'varying vec3 vU;', body: 'float a = vU.z > .5 ? abs(vU.x) : abs(abs(vU.x) - .17); float s = (1. - smoothstep(.082, .088, a)) * step(fract(vU.y / .088), .5); if (vU.z > 1.5 && s < .5) discard; float g = h21(floor(vW.xz * 38.)) * .16 + .9; diffuseColor.rgb = mix(diffuseColor.rgb * g, vec3(.17, .12, .1), s);' });
@@ -202,17 +201,17 @@ export class View {
     return out;
   }
   // The stop where track ends for now.
-  buffer(g, e, b) { const ux = e.x - b.x, uz = e.z - b.z, l = hypot(ux, uz) || 1; g.at(e.x, e.y + .03, e.z, atan2(-uz / l, ux / l)); for (const o of [MAIN, -MAIN]) { g.box(0, 0, o, .07, .12, .17, '#5a4a42').box(-.045, .065, o, .03, .05, .2, '#c8402f'); } g.up(); }
-  strip(bed, iron, c, kind, lift) {
-    const deck = kind === 'b', w = deck ? .4 : .34; bed.run(c, deck ? [[-w, .035], [w, .035]] : [[-.47, -.05], [-w, .032], [w, .032], [.47, -.05]], deck ? '#a59a88' : '#b5a78e', lift, 0);
-    for (const o of [MAIN, -MAIN]) this.rails(iron, c, o);
+  buffer(g, e, b, one) { const ux = e.x - b.x, uz = e.z - b.z, l = hypot(ux, uz) || 1; g.at(e.x, e.y + .03, e.z, atan2(-uz / l, ux / l)); for (const o of one ? [0] : [MAIN, -MAIN]) { g.box(0, 0, o, .07, .12, .17, '#5a4a42').box(-.045, .065, o, .03, .05, .2, '#c8402f'); } g.up(); }
+  strip(bed, iron, c, kind, one) {
+    const deck = kind === 'b', k = one ? SLIM : 1, w = (deck ? .4 : .34) * k; bed.run(c, deck ? [[-w, .035], [w, .035]] : [[-.47 * k, -.05], [-w, .032], [w, .032], [.47 * k, -.05]], deck ? '#a59a88' : '#b5a78e', 0, one ? 1 : 0);
+    for (const o of one ? [0] : [MAIN, -MAIN]) this.rails(iron, c, o);
   }
   rails(iron, c, off) { const h0 = .034, h1 = RAIL; for (const s of [-.045, .045]) for (let i = 1; i < c.length; i++) { const p = c[i - 1], q = c[i], P = (e, k, y) => { const o = (typeof off === 'function' ? off(e.t) : off) + s + k; return [e.x + e.nx * o, e.y + y, e.z + e.nz * o]; }, t = .007; iron.quad(P(p, t, h1), P(p, -t, h1), P(q, -t, h1), P(q, t, h1), '#d8d2c6'); iron.quad(P(p, -t, h0), P(q, -t, h0), P(q, -t, h1), P(p, -t, h1), '#6b5548'); iron.quad(P(q, t, h0), P(p, t, h0), P(p, t, h1), P(q, t, h1), '#6b5548'); } }
   // Where tracks meet: one level bed for all of them, then each track by itself on its own sleepers.
-  pad(bed, c, kind) { const deck = kind === 'b', w = deck ? .4 : .34; bed.run(c, deck ? [[-w, .035], [0, .035], [w, .035]] : [[-.47, -.05], [-w, .032], [-.17, .032], [0, .032], [.17, .032], [w, .032], [.47, -.05]], deck ? '#a59a88' : '#b5a78e', 0, 2); }
+  pad(bed, c, kind, wide) { const deck = kind === 'b', w = deck ? .4 : .34; bed.run(c, deck ? [[-w, .035], [0, .035], [w, .035]] : [[-.47, -.05], [-w, .032], [-.17, .032], [0, .032], [.17, .032], [w, .032], [.47, -.05]], deck ? '#a59a88' : '#b5a78e', 0, 2, 0, wide); }
   single(bed, iron, c, off) { bed.run(c, [[-.1, .0345], [.1, .0345]], '#b5a78e', .002, 3, off); this.rails(iron, c, off); }
   // The end of a station, where its platforms come together and the line sets out.
-  throat(bed, iron, n, c) { const s = n.st, k = n.face === 0 || n.face === 2 ? 1 : -1, wide = s.size > 1 ? .8 : .36, w = (t) => lerp(wide, .36, t * t * (3 - 2 * t)); for (let i = 1; i < c.length; i++) { const a = c[i - 1], b = c[i], A = w(a.t), B = w(b.t); bed.face(a, b, A, B, .03, '#b5a78e'); } for (let i = 0; i < s.plat.length; i++) for (const m of [MAIN, -MAIN]) this.single(bed, iron, c, (t) => lerp(PLAT[i] * k, m, t * t * (3 - 2 * t))); }
+  throat(bed, iron, n, c, h) { const s = n.st, to = .36 * slim(h), k = n.face === 0 || n.face === 2 ? 1 : -1, wide = s.size > 1 ? .8 : .36, w = (t) => lerp(wide, to, ease(t)); for (let i = 1; i < c.length; i++) { const a = c[i - 1], b = c[i], A = w(a.t), B = w(b.t); bed.face(a, b, A, B, .03, '#b5a78e', h ? .12 : lerp(.12, .07, a.t), h ? .12 : lerp(.12, .07, b.t)); } for (let i = 0; i < s.plat.length; i++) for (const m of h ? [h, -h] : [0]) this.single(bed, iron, c, (t) => lerp(PLAT[i] * k, m, ease(t))); }
   throats(bed, iron, work, s) {
     const d = s.o ? 2 : 0, dx = DX[d], dy = DY[d], nx = dy, nz = -dx, y = s.z * LEVEL, pt = (u, t) => ({ x: s.x + dx * u, z: s.y + dy * u, y, nx, nz, v: u + 9, t }), P = s.size ? PLAT.slice(0, s.plat.length) : [0], open = [1, -1].map((e) => { const n = this.sim.rail.nodes.get((((s.y + dy * e * s.h) * N + s.x + dx * e * s.h) << 4) | s.z); return !(n && (n.out[n.face] || n.n > 1)); }), end = (e, u) => e * (open[e > 0 ? 0 : 1] ? u + .12 : u);
     const U = s.size ? 1.5 : .5, far = (e) => end(e, open[e > 0 ? 0 : 1] ? 1.5 : U), flat = [pt(far(-1)), pt(far(1))], wide = s.size > 1 ? .8 : s.size ? .36 : .17; bed.run(flat, [[-wide - .12, -.05], [-wide - .02, .026], [wide + .02, .026], [wide + .12, -.05]], '#b5a78e', 0, 2);
@@ -228,7 +227,7 @@ export class View {
     const S = this.posts; if (!S?.length) return; const { arm, lamp } = this.masts, look = all || (this.sigAt -= dt) < 0; if (look) this.sigAt = .2; const big = clamp(this.at.d / 15, .8, 2.3), grow = abs(big - (this.sigBig || 0)) > .04; if (grow) this.sigBig = big; let any = false;
     for (const o of S) { if (look) { const was = o.on; o.on = this.sim.stop4(o.q); if (was !== o.on || all) { lamp.setColorAt(o.i, CC.set(o.on ? '#ff3b25' : '#3ee07c')); lamp.instanceColor.needsUpdate = true; } } const to = o.on ? 0 : .95; if (all) o.a = to; else if (o.a === to && !grow) continue; o.a = abs(to - o.a) < .02 ? to : lerp(o.a, to, min(1, dt * 9)); any = true; E3.set(o.a, o.r, 0, 'YXZ'); M.compose(P3.set(o.x, o.y + .56, o.z), Q.setFromEuler(E3), S3.setScalar(1)); arm.setMatrixAt(o.i, M); M.compose(P3.set(o.x, o.y + .5 + .04 * this.sigBig, o.z), Q.identity(), S3.setScalar(.042 * this.sigBig)); lamp.setMatrixAt(o.i, M); } E3.order = 'YZX'; S3.setScalar(1); if (any) arm.instanceMatrix.needsUpdate = lamp.instanceMatrix.needsUpdate = true;
   }
-  bridge(g, n, c, a, b) {
+  bridge(g, n, c) {
     const look = this.sim.region.look, wet = this.sim.land.g[n.y * N + n.x] < .15, steel = wet ? look !== 'vale' || this.broad(n) : look === 'mesa', S = { stone: '#c9b898', edge: '#e0d2b3', dark: '#a39274' }, w = .4, at = (p, o, y) => [p.x + p.nx * o, y, p.z + p.nz * o], k = c.length - 1, foot = (p) => min(this.levels(p.x, p.z), this.levels(p.x + p.nx * .3, p.z + p.nz * .3), this.levels(p.x - p.nx * .3, p.z - p.nz * .3)) * LEVEL - .12;
     if (look === 'snow') { S.stone = '#a9a59c'; S.edge = '#d8d6cd'; S.dark = '#87847c'; } const par = (h, t, q) => { for (const o of [w, -w]) for (let i = 1; i <= k; i++) { const p = c[i - 1], r = c[i], e = o > 0 ? 1 : -1; const A = at(p, o, p.y - .05), B = at(r, o, r.y - .05), C2 = at(r, o, r.y + h), D = at(p, o, p.y + h), I = at(p, o - e * t, p.y + h), J = at(r, o - e * t, r.y + h), K = at(p, o - e * t, p.y), L2 = at(r, o - e * t, r.y); if (e > 0) { g.quad(B, A, D, C2, q); g.quad(C2, D, I, J, S.edge); g.quad(K, L2, J, I, q); } else { g.quad(A, B, C2, D, q); g.quad(D, C2, J, I, S.edge); g.quad(L2, K, I, J, q); } } };
     if (!steel) {
@@ -242,32 +241,32 @@ export class View {
       if (hi) g.bar(at(c[0], w, c[0].y + hi), at(c[0], -w, c[0].y + hi), .013, R);
       for (const p of wet ? ((n.x + n.y) & 1 ? [c[0]] : [c[k]]) : [c[0], c[k]]) { const f = foot(p); if (p.y - f < .15) continue; if (wet) this.pier(g, p, f, p.y - .1, .1, w - .02, S.stone); else { const wide = .1 + (p.y - f) * .14; for (const o of [1, -1]) { g.bar(at(p, o * (.24 + wide), f), at(p, o * .28, p.y - .1), .025, R); } for (let y = f + .25; y < p.y - .1; y += .35) { const u = .28 + (wide - .04) * (1 - (y - f) / (p.y - f)); g.bar(at(p, u, y), at(p, -u, y), .014, R); g.bar(at(p, u, y), at(p, -.28, min(p.y - .1, y + .35)), .01, R); } } }
     }
-    void a; void b;
   }
   broad(n) { let k = 0; for (let i = -3; i <= 3; i++) { if ((this.sim.land.g[n.y * N + clamp(n.x + i, 0, N - 1)]) < .15) k++; if ((this.sim.land.g[clamp(n.y + i, 0, N - 1) * N + n.x]) < .15) k++; } return k > 9; }
   pier(g, p, y0, y1, t, w, c) { const tx = -p.nz, tz = p.nx, at = (o, u, y) => [p.x + p.nx * o + tx * u, y, p.z + p.nz * o + tz * u], f = t * 1.35, W2 = w * 1.06; const B = [at(-W2, -f, y0), at(W2, -f, y0), at(W2, f, y0), at(-W2, f, y0)], U = [at(-w, -t, y1), at(w, -t, y1), at(w, t, y1), at(-w, t, y1)]; for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; g.quad(B[j], B[i], U[i], U[j], c); g.quad(B[i], B[j], U[j], U[i], c); } }
-  portal(g, n, d, z) {
+  portal(g, n, d, z, K = 1) {
     const y = z * LEVEL, ux = DX[d] / LEN[d], uz = DY[d] / LEN[d], r = atan2(-uz, ux), q = LEN[d] / 2, c = this.look.snow ? '#a9a59c' : this.look.strata ? '#d8a878' : '#cbbb9b', e = this.look.snow ? '#dcdad1' : '#e6d9ba';
-    g.at(n.x + ux * (q - .32), y, n.y + uz * (q - .32), r); const H = .62, half = .78, arch = []; for (let i = 0; i <= 8; i++) { const a = i / 8 * PI; arch.push([cos(a) * .4, .18 + sin(a) * .26]); }
-    const face = (x, s) => { const L = [[half, H], [half, -.25], [.4, -.25], ...arch, [-.4, -.25], [-half, -.25], [-half, H]]; const t = T.ShapeUtils.triangulateShape(L.map((p) => new T.Vector2(...p)), []); for (const [A, B, C] of t) { const P = [A, B, C].map((k) => [x, L[k][1], L[k][0]]); s < 0 ? g.tri(P[0], P[1], P[2], c) : g.tri(P[2], P[1], P[0], c); s < 0 ? g.tri(P[2], P[1], P[0], c) : 0; } };
+    g.at(n.x + ux * (q - .32), y, n.y + uz * (q - .32), r); const H = .62, half = .78 * K, R = .4 * K, arch = []; for (let i = 0; i <= 8; i++) { const a = i / 8 * PI; arch.push([cos(a) * R, .18 + sin(a) * .26]); }
+    const face = (x, s) => { const L = [[half, H], [half, -.25], [R, -.25], ...arch, [-R, -.25], [-half, -.25], [-half, H]]; const t = T.ShapeUtils.triangulateShape(L.map((p) => new T.Vector2(...p)), []); for (const [A, B, C] of t) { const P = [A, B, C].map((k) => [x, L[k][1], L[k][0]]); s < 0 ? g.tri(P[0], P[1], P[2], c) : g.tri(P[2], P[1], P[0], c); s < 0 ? g.tri(P[2], P[1], P[0], c) : 0; } };
     face(0, -1); g.box(.1, H, 0, .28, .07, half * 2 + .08, e); g.box(.52, H - .06, 0, .66, .08, half * 2, this.look.rock); g.box(.85, H - .42, 0, .03, .4, half * 2, this.look.rock); g.box(.12, -.25, half + .03, .24, H + .25, .1, c).box(.12, -.25, -half - .03, .24, H + .25, .1, c); g.box(.12, H - .02, 0, .22, .01, half * 2, c);
-    const tube = [[.4, 0], ...arch, [-.4, 0]]; for (let i = 1; i < tube.length; i++) { const [a, b] = tube[i - 1], [k, l] = tube[i]; g.quad([0, b, a], [0, l, k], [.5, l, k], [.5, b, a], '#3a342f').quad([.5, b, a], [.5, l, k], [0, l, k], [0, b, a], '#3a342f'); const o = 1.13, m = (u, v) => [-.012, .18 + (v - .18) * o, u * o]; g.quad(m(a, b), m(k, l), [-.012, l, k], [-.012, b, a], e).quad([-.012, b, a], [-.012, l, k], m(k, l), m(a, b), e); } g.quad([.38, 0, .4], [.38, .5, .4], [.38, .5, -.4], [.38, 0, -.4], '#14110f').quad([.38, 0, -.4], [.38, .5, -.4], [.38, .5, .4], [.38, 0, .4], '#14110f'); g.box(.2, -.2, 0, .6, .232, .8, '#4a433b'); g.up();
+    const tube = [[R, 0], ...arch, [-R, 0]]; for (let i = 1; i < tube.length; i++) { const [a, b] = tube[i - 1], [k, l] = tube[i]; g.quad([0, b, a], [0, l, k], [.5, l, k], [.5, b, a], '#3a342f').quad([.5, b, a], [.5, l, k], [0, l, k], [0, b, a], '#3a342f'); const o = 1.13, m = (u, v) => [-.012, .18 + (v - .18) * o, u * o]; g.quad(m(a, b), m(k, l), [-.012, l, k], [-.012, b, a], e).quad([-.012, b, a], [-.012, l, k], m(k, l), m(a, b), e); } g.quad([.38, 0, R], [.38, .5, R], [.38, .5, -R], [.38, 0, -R], '#14110f').quad([.38, 0, -R], [.38, .5, -R], [.38, .5, R], [.38, 0, R], '#14110f'); g.box(.2, -.2, 0, .6, .232, R * 2, '#4a433b'); g.up();
   }
 
   // ---- trains
   makeTrains() { this.cars = new Map(); }
   put(k, make, cap = 90) { let m = this.cars.get(k); if (!m) { m = new T.InstancedMesh(this.model(k, make), this.painted, cap); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.setColorAt(0, CC.set('#fff')); this.cars.set(k, m); this.world.add(m); } return m; }
-  // What each tile of a way is: 1 where tracks meet, 2 in a small station, which has one track.
-  know(w) { w.drawn = this.laid; w.about = Uint8Array.from(w.k, (k) => { const n = this.sim.rail.nodes.get(k); return n ? (this.meets(n) ? 1 : 0) | (n.st && !n.st.size ? 2 : 0) : 0; }); const N2 = w.k.map((k) => this.sim.rail.nodes.get(k)); w.rim = w.p.map((p, i) => (i && N2[i] && N2[i - 1] ? this.edge(N2[i - 1], w.out[i - 1], N2[i]) : p[2])); w.rim.push(w.p[w.n - 1][2]); }
+  // How far each track lies from the middle where it leaves a tile: nothing where there is only one.
+  arm(n, d) { if (n.st && !n.st.size) return 0; const q = this.next(n, d); return !q || (n.two[d] && !(q.st && !q.st.size)) ? MAIN : 0; }
+  // What each tile of a way is: 1 where tracks meet, and where its tracks lie as it is entered and left.
+  know(w) { w.drawn = this.laid; w.about = Uint8Array.from(w.k, (k) => { const n = this.sim.rail.nodes.get(k); return n && this.meets(n) ? 1 : 0; }); const N2 = w.k.map((k) => this.sim.rail.nodes.get(k)); w.from = N2.map((n, i) => (n ? this.arm(n, opp(w.in[i])) : MAIN)); w.to = N2.map((n, i) => (n ? this.arm(n, w.out[i]) : MAIN)); w.slim = [0, w.n - 1].map((i) => N2[i]?.st && !N2[i].st.size); w.rim = w.p.map((p, i) => (i && N2[i] && N2[i - 1] ? this.edge(N2[i - 1], w.out[i - 1], N2[i]) : p[2])); w.rim.push(w.p[w.n - 1][2]); }
   meets(n) { return this.sim.rail.arms(n) > 2; }
   // How high the track is where it leaves a tile. Junctions and stations are level, and the slope
   // begins outside them.
   edge(n, d, q = this.next(n, d)) { if (!q || q.z === n.z) return n.z; const a = n.st || this.meets(n), b = q.st || this.meets(q); return a && !b ? n.z : b && !a ? q.z : (n.z + q.z) / 2; }
   // Where a point s along a train's way is, moved over to the track it uses there.
   spot(t, w, s, o) {
-    w.pos(s, t.vi || 0, o); if (w.drawn !== this.laid) this.know(w); const n = w.n, sign = (d) => (d === 0 || d === 2 ? 1 : -1), mid = (c) => c * c * (3 - 2 * c), i = o.i ?? 0, c = clamp((s - w.cum[i]) / w.len[i], 0, 1), K = w.about; let off = MAIN;
-    if (K[i] & 2) off = 0; else if (i && K[i - 1] & 2) off = MAIN * mid(c) * (K[min(n - 1, i + 1)] & 2 ? 1 - mid(c) : 1); else if (i < n - 1 && K[i + 1] & 2) off = MAIN * (1 - mid(c));
-    else if (s < w.cum[4]) { const p = PLAT[t.plat] * sign(w.in[0]); off = s < w.cum[3] ? p : lerp(p, MAIN, mid(c)); } else if (s > w.cum[n - 4]) { const p = t.hi >= n - 1 && t.state === 'run' ? PLAT[t.plat2] * sign(w.out[n - 1]) : MAIN; off = s > w.cum[n - 3] ? p : lerp(MAIN, p, mid(c)); }
+    w.pos(s, t.vi || 0, o); if (w.drawn !== this.laid) this.know(w); const n = w.n, sign = (d) => (d === 0 || d === 2 ? 1 : -1), i = o.i ?? 0, c = clamp((s - w.cum[i]) / w.len[i], 0, 1), K = w.about; let off = lerp(w.from[i], w.to[i], ease(c));
+    if (!w.slim[0] && s < w.cum[4]) { const p = PLAT[t.plat] * sign(w.in[0]); off = s < w.cum[3] ? p : lerp(p, w.to[i], ease(c)); } else if (!w.slim[1] && s > w.cum[n - 4]) { const p = t.hi >= n - 1 && t.state === 'run' ? PLAT[t.plat2] * sign(w.out[n - 1]) : MAIN; off = s > w.cum[n - 3] ? p : lerp(w.from[i], p, ease(c)); }
     const z = w.p[i][2], a = w.rim[i] - z, b = w.rim[i + 1] - z; o.z = K[i] & 1 ? z + a * max(0, 1 - 2 * c) ** 2 + b * max(0, 2 * c - 1) ** 2 : z + a * (1 - c) ** 2 + b * c * c;
     o.X = o.x + o.dy * off; o.Z = o.y - o.dx * off; o.Y = o.z * LEVEL + RAIL; return o;
   }
@@ -297,7 +296,7 @@ export class View {
     const m = this.ribMat.clone(); m.uniforms.uTime = air.uTime; m.uniforms.uPlan = { value: plan ? 1 : 0 }; const mesh = new T.Mesh(g, m); mesh.renderOrder = 9; mesh.frustumCulled = false; return mesh;
   }
   away(k) { const m = this[k]; if (m) { this.world.remove(m); m.traverse((o) => { if (o.geometry && !o.geometry.keep) o.geometry.dispose(); }); this[k] = null; } }
-  planned(plan, poor) { this.away('ghost'); if (plan?.ok && plan.way) { this.ghost = this.ribbon(plan.way, poor ? '#ff8a6b' : '#fffaf0', { plan: true, tint: !poor }); this.world.add(this.ghost); } }
+  planned(plan, poor, one) { this.away('ghost'); if (plan?.ok && plan.way) { this.ghost = this.ribbon(plan.way, poor ? '#ff8a6b' : '#fffaf0', { plan: true, tint: !poor, wide: one ? .14 : .25 }); this.world.add(this.ghost); } }
   // ---- tools in hand: where track may be joined, where stations may stand, what is about to go
   flat(shape, color, alpha) { const m = new T.Mesh(shape, new T.MeshBasicMaterial({ color, transparent: true, opacity: alpha, depthTest: false, depthWrite: false, side: T.DoubleSide })); m.renderOrder = 8; m.frustumCulled = false; return m; }
   ring(x, y, r, w, lift = .08) { const p = [], n = 72; for (let i = 0; i < n; i++) { if (i % 2) continue; const q = (k, R) => { const a = k / n * 2 * PI, X = x + cos(a) * R, Z = y + sin(a) * R; return [X, max(0, this.y(X, Z)) + lift, Z]; }, A = q(i, r - w), B = q(i, r + w), C = q(i + 1, r + w), D = q(i + 1, r - w); p.push(...A, ...B, ...C, ...A, ...C, ...D); } return p; }
@@ -370,12 +369,12 @@ export class View {
 // The ballast, with where each point lies across and along the track kept for its shader.
 class Strip {
   p = []; n = []; c = []; u = [];
-  run(c, prof, color, lift = 0, one = 0, off = 0) {
-    CC.set(color); const R = CC.r, G = CC.g, B = CC.b, O = (e) => (typeof off === 'function' ? off(e.t) : off), P = (e, [o, y]) => [e.x + e.nx * (o + O(e)), e.y + y + lift, e.z + e.nz * (o + O(e))];
+  run(c, prof, color, lift = 0, one = 0, off = 0, wide = null) {
+    CC.set(color); const R = CC.r, G = CC.g, B = CC.b, O = (e) => (typeof off === 'function' ? off(e.t) : off), P = (e, [o, y]) => { const k = o * (wide ? wide(e.t) : 1) + O(e); return [e.x + e.nx * k, e.y + y + lift, e.z + e.nz * k]; };
     for (let i = 1; i < c.length; i++) for (let j = 1; j < prof.length; j++) { const a = c[i - 1], b = c[i], s = prof[j - 1], t = prof[j], q = [P(a, s), P(a, t), P(b, t), P(b, s)], flat = s[1] === t[1]; const nx = flat ? 0 : Math.sign(s[0] + t[0]) * a.nx * .6, nz = flat ? 0 : Math.sign(s[0] + t[0]) * a.nz * .6; for (const k of [0, 2, 1, 0, 3, 2]) { this.p.push(...q[k]); this.n.push(nx, 1, nz); this.c.push(R, G, B); const e = k === 0 || k === 1 ? a : b, w = k === 0 || k === 3 ? s : t; this.u.push(one === 2 ? 9 : w[0], e.v, one === 1 ? 1 : one === 3 ? 2 : 0); } }
   }
   // A piece of level ground between two points, as wide at each as asked.
-  face(a, b, A, B, y, color) { CC.set(color); const P = (e, o, h) => [e.x + e.nx * o, e.y + h, e.z + e.nz * o], quad = (q) => { for (const k of [0, 2, 1, 0, 3, 2]) { this.p.push(...q[k]); this.n.push(0, 1, 0); this.c.push(CC.r, CC.g, CC.b); this.u.push(9, 0, 0); } }; for (let i = -2; i < 2; i++) quad([P(a, A * i / 2, y), P(a, A * (i + 1) / 2, y), P(b, B * (i + 1) / 2, y), P(b, B * i / 2, y)]); quad([P(a, A, y), P(a, A + .12, -.05), P(b, B + .12, -.05), P(b, B, y)]); quad([P(a, -A - .12, -.05), P(a, -A, y), P(b, -B, y), P(b, -B - .12, -.05)]); }
+  face(a, b, A, B, y, color, sa = .12, sb = .12) { CC.set(color); const P = (e, o, h) => [e.x + e.nx * o, e.y + h, e.z + e.nz * o], quad = (q) => { for (const k of [0, 2, 1, 0, 3, 2]) { this.p.push(...q[k]); this.n.push(0, 1, 0); this.c.push(CC.r, CC.g, CC.b); this.u.push(9, 0, 0); } }; for (let i = -2; i < 2; i++) quad([P(a, A * i / 2, y), P(a, A * (i + 1) / 2, y), P(b, B * (i + 1) / 2, y), P(b, B * i / 2, y)]); quad([P(a, A, y), P(a, A + sa, -.05), P(b, B + sb, -.05), P(b, B, y)]); quad([P(a, -A - sa, -.05), P(a, -A, y), P(b, -B, y), P(b, -B - sb, -.05)]); }
   // Ballast sinks to just under any track that runs a little lower through the same place.
   dip(near, cell, ground) { const { p, u } = this; for (let i = 0; i < p.length; i += 3) { if (u[i + 2] === 2) continue; const k = cell(p[i], p[i + 2]); let y = p[i + 1]; if (!near.has(k)) continue; for (const o of [-N - 1, -N, 1 - N, -1, 0, 1, N - 1, N, N + 1]) for (const q of near.get(k + o) || []) if (q.y + .024 < y && y - q.y < .34 && hypot(q.x - p[i], q.z - p[i + 2]) < .31) y = q.y + .024; if (y < p[i + 1]) p[i + 1] = min(p[i + 1], max(y, ground(p[i], p[i + 2]))); } }
   build() { const g = new T.BufferGeometry(), f = (a) => new T.Float32BufferAttribute(a, 3); g.setAttribute('position', f(this.p)); g.setAttribute('normal', f(this.n)); g.setAttribute('color', f(this.c)); g.setAttribute('uvk', f(this.u)); return g; }

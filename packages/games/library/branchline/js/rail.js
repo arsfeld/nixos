@@ -8,6 +8,8 @@ export const TOP = 15; // the highest a track may go
 const { abs, max, min } = Math;
 // Above the ground by more than BANK it is a bridge; below by more than CUT, a tunnel.
 export const BANK = 1.7, CUT = 2.3;
+// A single track costs this much of a double one, and making it double later a little over the rest.
+export const SINGLE = .55, WIDEN = .55;
 export const kindAt = (z, g) => (g < .15 || z - g > BANK ? 'b' : g - z > CUT ? 't' : 'g');
 
 export class Rail {
@@ -16,24 +18,27 @@ export class Rail {
   tile(x, y) { return this.at.get(y * N + x); }
   add(x, y, z) {
     const k = key(x, y, z); let n = this.nodes.get(k);
-    if (!n) { n = { k, x, y, z, kind: kindAt(z, this.g[y * N + x]), out: new Uint8Array(8), use: new Uint8Array(8), n: 0, st: null }; this.nodes.set(k, n); const c = y * N + x; (this.at.get(c) || this.at.set(c, []).get(c)).push(n); }
+    if (!n) { n = { k, x, y, z, kind: kindAt(z, this.g[y * N + x]), out: new Uint8Array(8), two: new Uint8Array(8), use: new Uint8Array(8), n: 0, st: null }; this.nodes.set(k, n); const c = y * N + x; (this.at.get(c) || this.at.set(c, []).get(c)).push(n); }
     return n;
   }
   drop(n) { this.nodes.delete(n.k); const c = n.y * N + n.x, a = this.at.get(c).filter((q) => q !== n); a.length ? this.at.set(c, a) : this.at.delete(c); }
   way(a, b) { return DX.findIndex((_, i) => a.x + DX[i] === b.x && a.y + DY[i] === b.y); }
-  // Rails between two neighbouring tiles. Says whether there was anything to do.
-  link(a, b) { const d = this.way(a, b); if (a.out[d]) return false; a.out[d] = b.out[opp(d)] = 1; a.n++; b.n++; return true; }
-  cut(a, b) { const d = this.way(a, b); if (d < 0 || !a.out[d]) return false; a.out[d] = b.out[opp(d)] = a.use[d] = b.use[opp(d)] = 0; a.n--; b.n--; return true; }
+  // Rails between two neighbouring tiles, double (`two`) or single. Says what was done: 1 laid, 2 made double.
+  link(a, b, wide = 1) { const d = this.way(a, b), e = opp(d); if (a.out[d]) { if (!wide || a.two[d]) return 0; a.two[d] = b.two[e] = 1; return 2; } a.out[d] = b.out[e] = 1; a.two[d] = b.two[e] = wide ? 1 : 0; a.n++; b.n++; return 1; }
+  narrow(a, b) { const d = this.way(a, b); if (d < 0 || !a.out[d]) return; a.two[d] = b.two[opp(d)] = 0; }
+  // Where a line goes from single to double. Trains treat it as they do a junction.
+  mixed(n) { let k = 0; for (let i = 0; i < 8; i++) if (n.out[i]) k |= n.two[i] ? 2 : 1; return k === 3; }
+  cut(a, b) { const d = this.way(a, b); if (d < 0 || !a.out[d]) return false; a.out[d] = b.out[opp(d)] = a.two[d] = b.two[opp(d)] = a.use[d] = b.use[opp(d)] = 0; a.n--; b.n--; return true; }
   // The tile the rails lead to from n in direction d.
   next(n, d) { if (!n.out[d]) return null; const X = n.x + DX[d], Y = n.y + DY[d]; for (let z = -1; z <= 1; z++) { const q = this.nodes.get(key(X, Y, n.z + z)); if (q?.out[opp(d)]) return q; } return null; }
   arms(n) { let k = 0; for (let i = 0; i < 8; i++) if (n.out[i]) k++; return k; }
   // Cheapest way from any of `starts` to any of `goals`: [{x, y, z, d, c}], where d is the way the
   // track leaves a start or enters a goal and c what choosing it costs. Money in thousands.
-  find(starts, goals, { fast = false, bridge = 1, tunnel = 1, track = 1, reach = 400000, lane = null, level = false } = {}) {
+  find(starts, goals, { fast = false, bridge = 1, tunnel = 1, track = 1, reach = 400000, lane = null, level = false, wide = 1 } = {}) {
     const S = find.S ||= { cost: new Float32Array(N * N * 128), from: new Int32Array(N * N * 128), mark: new Uint32Array(N * N * 128), gen: 0, heap: new Heap() };
     const gen = ++S.gen, { cost, from, mark, heap } = S, goal = new Map(), { g, block } = this; heap.clear();
     let gx = 0, gy = 0; for (const q of goals) { goal.set((key(q.x, q.y, q.z) << 3) | q.d, q.c); gx += q.x / goals.length; gy += q.y / goals.length; }
-    const spread = max(...goals.map((q) => abs(q.x - gx) + abs(q.y - gy))), climb = level ? 5 : fast ? 1.5 : .4, bend = fast ? .6 : .32, k = .72 * track;
+    const spread = max(...goals.map((q) => abs(q.x - gx) + abs(q.y - gy))), climb = level ? 5 : fast ? 1.5 : .4, bend = fast ? .6 : .32, W = wide ? 1 : SINGLE, k = .72 * track * W;
     const guess = (x, y) => { const a = abs(x - gx), b = abs(y - gy); return max(0, max(a, b) + min(a, b) * .414 - spread) * k; };
     for (const q of starts) { const s = (key(q.x, q.y, q.z) << 3) | q.d; if (mark[s] === gen && cost[s] <= q.c) continue; mark[s] = gen; cost[s] = q.c; from[s] = -1; heap.push(q.c + guess(q.x, q.y), s); }
     let best = 1e9, end = -1, seen = 0;
@@ -56,7 +61,7 @@ export class Rail {
             const up = Z - G, tun = -up > CUT; if (!tun && block[u] && !there) continue;
             if (G < .15 && Z < 2) continue;
             if (e & 1) { const a = this.at.get(y * N + X), b = this.at.get(Y * N + x); if (!tun && block[y * N + X] === 1 && block[Y * N + x] === 1) continue; if (a && b && a.some((n) => abs(n.z - z) < 4 && n.out[DX[e] > 0 ? (DY[e] > 0 ? 3 : 5) : DY[e] > 0 ? 1 : 7])) continue; }
-            add = 0; if (tun) add += len * 2.9 * tunnel; else if (G < .15 || up > BANK) add += len * (1.9 + .12 * up) * bridge; else add += max(0, abs(up) - .5) * .5; add = fast ? len * 1.5 + add * .3 : len * track + add;
+            add = 0; if (tun) add += len * 2.9 * tunnel; else if (G < .15 || up > BANK) add += len * (1.9 + .12 * up) * bridge; else add += max(0, abs(up) - .5) * .5; add = (fast ? len * 1.5 + add * .3 : len * track + add) * W;
             if (here && !there) add += .3; else if (there) add += .2; if (this.keep[u] || ((dz || t) && here?.st?.size === 0) || (there?.st?.size === 0 && (dz || e !== opp(there.face)))) add += 4; // room a small station may want
           }
           const w = was + add + stray + (dz ? climb : 0) + (t ? bend * (here && there && here.out[e] ? .4 : 1) : 0);
@@ -90,11 +95,11 @@ export class Rail {
     while (heap.size) {
       const f = heap.top(), s = heap.pop(); if (f > cost.get(s) + 1e-5) continue; const d = s & 7, n = this.nodes.get(s >> 3);
       if (n.st && n.end && n.st !== from && !out.has(n.st) && [0, 1, 7].includes((opp(n.face) - d + 8) & 7)) { const D = opp(n.face); const nodes = []; for (let q = s; q >= 0; q = back.get(q)) { const k = q >> 7, z = (q >> 3) & 15; nodes.push([k % N, (k / N) | 0, z]); } nodes.reverse(); const a = nodes[0], b = [n.x, n.y, n.z], da = this.way({ x: from.x, y: from.y }, { x: from.x + Math.sign(a[0] - from.x), y: from.y + Math.sign(a[1] - from.y) }), way = []; for (let i = -1; i < from.h; i++) way.push([from.x + DX[da] * i, from.y + DY[da] * i, from.z]); way.push(...nodes); for (let i = 1 - n.st.h; i <= 1; i++) way.push([n.st.x + DX[D] * i, n.st.y + DY[D] * i, b[2]]); if (way.length > 6) out.set(n.st, { nodes: way, cost: f }); }
-      for (let t = -1; t <= 1; t++) { const e = (d + t + 8) & 7, q = this.next(n, e); if (!q || (q.st === from)) continue; push(q, e, f + LEN[e] * (q.st ? 1.15 : 1) + (t ? .18 : 0) + (q.z > n.z ? .35 : 0) + .4 * max(0, n.use[e] - 1), s); }
+      for (let t = -1; t <= 1; t++) { const e = (d + t + 8) & 7, q = this.next(n, e); if (!q || (q.st === from)) continue; push(q, e, f + LEN[e] * (q.st ? 1.15 : 1) + (t ? .18 : 0) + (q.z > n.z ? .35 : 0) + .4 * max(0, n.use[e] - 1) + (n.two[e] ? 0 : .3), s); }
     }
     return out;
   }
-  toll(nodes) { let c = 0, was = null, h = -1; for (const q of nodes) { const n = this.nodes.get(key(...q)); if (was && !(was.st && was.st === n.st && (h < 0 || q === nodes[nodes.length - 1] || q === nodes[nodes.length - 2]))) { const d = this.way(was, n); c += LEN[d] * (n.st ? 1.15 : 1) + (h >= 0 && d !== h ? .18 : 0) + (n.z > was.z ? .35 : 0) + .4 * max(0, was.use[d] - 1); } if (was) h = this.way(was, n); was = n; } return c; }
+  toll(nodes) { let c = 0, was = null, h = -1; for (const q of nodes) { const n = this.nodes.get(key(...q)); if (was && !(was.st && was.st === n.st && (h < 0 || q === nodes[nodes.length - 1] || q === nodes[nodes.length - 2]))) { const d = this.way(was, n); c += LEN[d] * (n.st ? 1.15 : 1) + (h >= 0 && d !== h ? .18 : 0) + (n.z > was.z ? .35 : 0) + .4 * max(0, was.use[d] - 1) + (was.two[d] ? 0 : .3); } if (was) h = this.way(was, n); was = n; } return c; }
   // Track that runs from one station to another but bends too sharply for a train: the tiles of it,
   // and which of them (`at`) is the bend.
   bent(from, to) {
@@ -110,13 +115,13 @@ export class Rail {
     if (!S.length || !G.length) return null; const f = this.find(S, G, { ...perk, reach: 30000 }); return f && f.nodes.length < 20 ? f.nodes : null;
   }
   // What laying these tiles costs: thousands, with what is already there free.
-  price(nodes, { bridge = 1, tunnel = 1, track = 1 } = {}) {
-    let c = 0, fresh = 0, b = 0, t = 0;
+  price(nodes, { bridge = 1, tunnel = 1, track = 1, wide = 1 } = {}) {
+    let sum = 0, fresh = 0, b = 0, t = 0, more = 0;
     for (let i = 1; i < nodes.length; i++) {
-      const [x, y, z] = nodes[i], [u, v, w] = nodes[i - 1], d = DX.findIndex((_, q) => u + DX[q] === x && v + DY[q] === y), a = this.nodes.get(key(u, v, w)), n = this.nodes.get(key(x, y, z)); if (a && n && a.out[d]) continue;
-      const len = LEN[d], G = this.g[y * N + x], up = z - G, k = kindAt(z, G); fresh += len; c += len * track; if (k === 't') { t += len; c += len * 2.9 * tunnel; } else if (k === 'b') { b += len; c += len * (1.9 + .12 * up) * bridge; } else c += max(0, abs(up) - .5) * .5;
+      const [x, y, z] = nodes[i], [u, v, w] = nodes[i - 1], d = DX.findIndex((_, q) => u + DX[q] === x && v + DY[q] === y), a = this.nodes.get(key(u, v, w)), n = this.nodes.get(key(x, y, z)); const had = a && n && a.out[d]; if (had && (a.two[d] || !wide || a.st && a.st === n.st)) continue;
+      const len = LEN[d], G = this.g[y * N + x], up = z - G, k = kindAt(z, G); let c = len * track; fresh += len; if (had) more += len; if (k === 't') { t += len; c += len * 2.9 * tunnel; } else if (k === 'b') { b += len; c += len * (1.9 + .12 * up) * bridge; } else c += max(0, abs(up) - .5) * .5; sum += c * (had ? WIDEN : wide ? 1 : SINGLE);
     }
-    return { cost: c, fresh, bridge: b, tunnel: t };
+    return { cost: sum, fresh, more, bridge: b, tunnel: t };
   }
 }
 const find = {};

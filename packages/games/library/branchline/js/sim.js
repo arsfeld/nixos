@@ -23,7 +23,7 @@ export class Sim {
   constructor(region, { seed = 1, land } = {}) {
     this.region = region; this.land = land || new Land(region); this.rail = new Rail(this.land); this.seed = seed; this.rolls = 0;
     this.t = 0; this.cash = region.cash; this.loan = 100000; this.most = 300000; this.perks = {}; this.offer = null; this.nextOffer = 1;
-    this.events = []; this.lines = []; this.stations = []; this.occ = new Map(); this.sig = new Map(); this.ids = 1; this.month = 0; this.auto = true;
+    this.events = []; this.lines = []; this.stations = []; this.occ = new Map(); this.sig = new Map(); this.ids = 1; this.month = 0; this.auto = true; this.wide = 1;
     this.books = []; this.now = this.page(); this.past = []; this.carried = {}; this.stars = [0, 0, 0]; this.missed = [0, 0, 0]; this.contract = null; this.nextContract = 9; this.red = 0; this.over = false; this.best = region.year; this.track = 0;
     this.places = this.land.places.map((p) => ({ ...p, level: 1, stock: 0, in: 0, moved: 0, made: 0, share: 0, got: {}, homes: [], station: null, stations: [] })); this.log = [];
     for (const p of this.places) { if (p.kind === 'town') { p.plan = this.plan4(p); this.build4(p); } else for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) this.rail.block[(p.y + y) * N + p.x + x] = 1; }
@@ -58,7 +58,7 @@ export class Sim {
   supply(p) { return p.out || p.kind === 'town' ? this.output(p) : max(p.in, 40) * (p.each || 0); }
 
   // ---- planning
-  costs() { return { bridge: .5 ** this.has('bridge'), tunnel: .5 ** this.has('tunnel'), track: .7 ** this.has('track') }; }
+  costs(wide = this.wide) { return { wide, bridge: .5 ** this.has('bridge'), tunnel: .5 ** this.has('tunnel'), track: .7 ** this.has('track') }; }
   // Good spots for a station beside a place, the best one on each side and way round.
   // Only the bot asks; a player puts a station where they like.
   sites(p, to) {
@@ -108,7 +108,7 @@ export class Sim {
   estimate(way, trades, e, trains = 1, wagons = e.n) {
     const go = this.trip(way, e), round2 = go * 2 + 11, trips = YEAR / round2 * trains, d = hypot(way.p[1][0] - way.p[way.n - 2][0], way.p[1][1] - way.p[way.n - 2][1]), cap = this.cap() * wagons; let inc = 0, need = 0;
     for (const { c, from } of trades) { const year = this.supply(from) * 12 / (1 + this.lines.filter((l) => l.trades.some((t) => t.c === c && t.from === from)).length * .7), n = min(year, trips * cap); inc += n * d * this.worth(c, d / go); need = max(need, year / (YEAR / round2 * cap)); }
-    const run = trains * e.run * (this.has('firing') ? .75 : 1) + way.n * 110; return { year: round((inc - run) / 100) * 100, go, need: max(1, Math.ceil(need)) };
+    const run = trains * e.run * (this.has('firing') ? .75 : 1) + this.rent(way); return { year: round((inc - run) / 100) * 100, go, need: max(1, Math.ceil(need)) };
   }
 
   // ---- building by hand
@@ -132,29 +132,39 @@ export class Sim {
   // `roam` is for a line given by a few far points: the track is then freer to find its own way.
   draft(stroke, { level = false, r = 1.3, roam = false } = {}) {
     const a = stroke[0], b = stroke[stroke.length - 1], ga = this.grip(...a, r), gb = this.grip(...b, r), perk = this.costs(); if (ga && gb && (ga.st ? ga.st === gb.st : ga.n === gb.n)) return { ok: false, why: 'short', ga };
+    const up = ga && gb && this.along(ga, gb, stroke); if (up) return { ...up, ok: !!this.wide, why: 'one', ga, gb };
     const S = this.from(ga, ...a), G = this.into(gb, ...b, level); if (!S.length) return { ok: false, why: this.land.g[round(a[1]) * N + round(a[0])] < .3 ? 'water' : 'start', ga }; const line = [ga ? [ga.x, ga.y] : a, ...stroke.slice(1, -1), gb ? [gb.x, gb.y] : b];
     for (const [wide, pull] of roam ? [[9, .12], [24, .12]] : [[2.6, 1.5], [5.5, 1.5]]) { const f = this.rail.find(S, G, { ...perk, level, lane: this.rail.lane(line, wide, pull), reach: roam ? 400000 : 90000 }); if (!f) continue; const bill = this.rail.price(f.nodes, perk); return { ok: bill.fresh > 0, why: 'laid', nodes: f.nodes, bill, cost: round(bill.cost * 10) * 100, ga, gb, way: f.nodes.length > 1 ? new Way(f.nodes) : null }; }
     const h = this.rail.block[round(b[1]) * N + round(b[0])]; return { ok: false, why: h === 1 ? 'houses' : 'way', ga };
   }
+  // A line drawn along single track asks for its second track.
+  along(ga, gb, stroke) {
+    const at = (g) => g.n || this.rail.nodes.get(key(g.st.x, g.st.y, g.st.z)), a = at(ga), b = at(gb); if (!a || !b) return null; const seen = new Map(), q = []; for (let d = 0; d < 8; d++) if (a.out[d]) { q.push([a, d, 0]); seen.set(a.k * 8 + d, null); } let end = null;
+    for (const [n, d, c] of q) { if (n === b && c) { end = n.k * 8 + d; break; } if (c > 90) break; for (const t of c ? [0, 1, 7] : [0]) { const e = (d + t) & 7, m = this.rail.next(n, e); if (!m || seen.has(m.k * 8 + e)) continue; seen.set(m.k * 8 + e, n.k * 8 + d); q.push([m, e, c + 1]); } }
+    if (end === null) return null; const P = []; for (let s = end; s !== null; s = seen.get(s)) { const n = this.rail.nodes.get(s >> 3); P.push([n.x, n.y, n.z]); } P.reverse();
+    return stroke.every(([x, y]) => P.some((p) => hypot(p[0] - x, p[1] - y) < 2)) ? this.widening(P) : null;
+  }
+  // The same track laid single or double instead.
+  cast(f, wide = this.wide) { const bill = this.rail.price(f.nodes, this.costs(wide)); return { ...f, bill, ok: bill.fresh > 0, cost: round(bill.cost * 10) * 100 }; }
   // The track that would close a short gap: from an open end of track or of a station to the
   // nearest thing it could join. `any` lets it run into the side of a line as well.
   gap(s, far, any = false) {
     const G = []; for (const n of this.rail.nodes.values()) { if (max(Math.abs(n.x - s.x), Math.abs(n.y - s.y)) > far || (n.x === s.x && n.y === s.y) || (n.st && n.st === s.st)) continue; if (n.st) { if (n.end && n.n < 2) for (const t of [0, 1, -1]) G.push({ x: n.x, y: n.y, z: n.z, d: (opp(n.face) + t + 8) & 7, c: t ? .1 : 0 }); } else if (n.n === 1 || (any && n.kind === 'g')) for (let a = 0; a < 8; a++) if (n.out[a]) for (let t = -1; t <= 1; t++) G.push({ x: n.x, y: n.y, z: n.z, d: (a + t + 8) & 7, c: (t ? .1 : 0) + (n.n > 1 ? 1 : 0) }); }
-    if (!G.length) return null; const perk = this.costs(), f = this.rail.find([s], G, { ...perk, reach: 6000 }); if (!f || f.nodes.length > far + 2.5) return null; const bill = this.rail.price(f.nodes, perk); return bill.fresh > 0 ? { nodes: f.nodes, bill, way: new Way(f.nodes), cost: round(bill.cost * 10) * 100 } : null;
+    if (!G.length) return null; const o = this.rail.nodes.get(key(s.x, s.y, s.z)), i = o && !o.st ? o.out.indexOf(1) : -1, wide = i < 0 ? this.wide : o.two[i], perk = this.costs(wide), f = this.rail.find([s], G, { ...perk, reach: 6000 }); if (!f || f.nodes.length > far + 2.5) return null; const bill = this.rail.price(f.nodes, perk); return bill.fresh > 0 ? { nodes: f.nodes, bill, wide, way: new Way(f.nodes), cost: round(bill.cost * 10) * 100 } : null;
   }
   loose(st) { return this.ends(st.site, false).map((e) => ({ ...e, c: 0, st })).filter((e) => this.rail.nodes.get(key(e.x, e.y, e.z)).n < 2); }
   tail(n) { return { x: n.x, y: n.y, z: n.z, d: opp(n.out.indexOf(1)), c: 0 }; }
   // Close the gaps round a new station, or at the ends of new track. Returns what was laid.
   hook(S, far, any = false) {
-    const done = []; let cost = 0; const put = (f) => { if (!f || f.cost > this.cash || f.cost > 15000) return false; done.push(...this.join4(f.nodes)); this.cash -= f.cost; this.now.built += f.cost; cost += f.cost; return true; };
+    const done = []; let cost = 0; const put = (f) => { if (!f || f.cost > this.cash || f.cost > 15000) return false; done.push(...this.join4(f.nodes, f.wide)); this.cash -= f.cost; this.now.built += f.cost; cost += f.cost; return true; };
     for (const s of S) if (this.rail.nodes.get(key(s.x, s.y, s.z)).n < 2) put(this.gap(s, far)); if (any && !done.length && S.length > 1) put(S.map((s) => this.gap(s, far, true)).filter(Boolean).sort((a, b) => a.cost - b.cost)[0]); return { done, cost };
   }
   // Stations that trade and are joined by track no train could follow, because it bends too sharply.
   bends() { const out = [], S = this.stations; for (const a of S) { const ok = this.rail.reach(a); for (const b of S) if (a.id < b.id && !ok.has(b) && this.trades(a.p, b.p).length) { const q = this.rail.bent(a, b); if (q) out.push({ a, b, ...q }); } } return out; }
-  curve(q) { const nodes = this.rail.round(q, this.costs()); if (!nodes) return null; const bill = this.rail.price(nodes, this.costs()); return bill.fresh > 0 ? { nodes, bill, cost: round(bill.cost * 10) * 100, way: new Way(nodes) } : null; }
+  curve(q) { const P = q.path, two = (i) => P[i] && P[i + 1] && P[i].two[this.rail.way(P[i], P[i + 1])], wide = two(q.at - 1) && two(q.at) ? 1 : 0, perk = this.costs(wide), nodes = this.rail.round(q, perk); if (!nodes) return null; const bill = this.rail.price(nodes, perk); return bill.fresh > 0 ? { nodes, bill, wide, cost: round(bill.cost * 10) * 100, way: new Way(nodes) } : null; }
   // Lay the curves that are missing. They belong to whatever was built last, and go with it.
   ease() {
-    const e = this.log[this.log.length - 1], tried = new Set(), out = []; for (let i = 0; i < 12; i++) { const q = this.bends().find((b) => !tried.has(b.a.id + '.' + b.b.id + '.' + b.n.k)); if (!q) break; tried.add(q.a.id + '.' + q.b.id + '.' + q.n.k); const f = this.curve(q); if (!f || f.cost > this.cash) continue; const done = this.join4(f.nodes); this.cash -= f.cost; this.now.built += f.cost; if (e?.done) { e.done.push(...done); e.cost += f.cost; } else this.log.push({ k: 'lay', done, cost: f.cost }); out.push({ ...f, q }); }
+    const e = this.log[this.log.length - 1], tried = new Set(), out = []; for (let i = 0; i < 12; i++) { const q = this.bends().find((b) => !tried.has(b.a.id + '.' + b.b.id + '.' + b.n.k)); if (!q) break; tried.add(q.a.id + '.' + q.b.id + '.' + q.n.k); const f = this.curve(q); if (!f || f.cost > this.cash) continue; const done = this.join4(f.nodes, f.wide); this.cash -= f.cost; this.now.built += f.cost; if (e?.done) { e.done.push(...done); e.cost += f.cost; } else this.log.push({ k: 'lay', done, cost: f.cost }); out.push({ ...f, q }); }
     if (out.length) this.changed(); return out;
   }
   // What a station stood here would be joined to, before it is built.
@@ -162,8 +172,8 @@ export class Sim {
   // The open end under a finger, joined to whatever is nearest.
   knobs() { const out = []; for (const st of this.stations) for (const e of this.loose(st)) out.push({ s: e, x: e.x + DX[e.d] * .7, y: e.y + DY[e.d] * .7, z: e.z }); for (const n of this.rail.nodes.values()) if (n.n === 1 && !n.st) { const s = this.tail(n); out.push({ s, x: n.x, y: n.y, z: n.z }); } return out; }
   knot(x, y, r = 1.5) { let b = null, f = r; for (const q of this.knobs()) { const d = hypot(q.x - x, q.y - y); if (d < f) { f = d; b = q.s; } } if (!b) return null; const g = this.gap(b, 7.5, !!b.st); return { end: b, ...(g || {}) }; }
-  join4(nodes) { const done = []; let was = null; for (const q of nodes) { const n = this.rail.add(...q); if (was && this.rail.link(was, n)) done.push([[was.x, was.y, was.z], [n.x, n.y, n.z]]); was = n; } return done; }
-  lay(nodes, cost = 0, snap = true) { const done = this.join4(nodes); this.cash -= cost; this.now.built += cost; if (snap) { const j = this.hook([nodes[0], nodes[nodes.length - 1]].map((q) => this.rail.nodes.get(key(...q))).filter((n) => n.n === 1 && !n.st).map((n) => this.tail(n)), 3.2); done.push(...j.done); cost += j.cost; } if (cost) this.log.push({ k: 'lay', done, cost }); this.changed(); return done; }
+  join4(nodes, wide = this.wide) { const done = []; let was = null; for (const q of nodes) { const n = this.rail.add(...q); const k = was && !(n.st && n.st === was.st) ? this.rail.link(was, n, wide) : 0; if (k) done.push([[was.x, was.y, was.z], [n.x, n.y, n.z], k]); was = n; } return done; }
+  lay(nodes, cost = 0, snap = true, wide = this.wide) { const done = this.join4(nodes, wide); this.cash -= cost; this.now.built += cost; if (snap) { const j = this.hook([nodes[0], nodes[nodes.length - 1]].map((q) => this.rail.nodes.get(key(...q))).filter((n) => n.n === 1 && !n.st).map((n) => this.tail(n)), 3.2); done.push(...j.done); cost += j.cost; } if (cost) this.log.push({ k: 'lay', done, cost }); this.changed(); return done; }
   // Whether a station could stand here, lying east to west (o 0) or north to south (o 1).
   stand4(x, y, o, size = 1, me = null) {
     const { g } = this.land, { block, at } = this.rail, d = o ? 2 : 0, h = SIZES[size].h, wide = size ? 1 : 0; let s = 0, low = 99, high = -9, on = 0, z = 0, why = null, meet = 0; const no = (w) => { why ||= w; };
@@ -192,18 +202,18 @@ export class Sim {
   }
   // Track that no line runs over.
   idle() { const on = new Set(); for (const l of this.lines) { for (const w of l.ways) for (const k of w.k) on.add(k); for (const t of l.trains) if (t.w) for (const k of t.w.k) on.add(k); } return [...this.rail.nodes.values()].filter((n) => !n.st && !on.has(n.k)); }
-  refund(list) { const on = new Set(list); let c = 0; for (const n of on) for (let d = 0; d < 8; d++) { const q = this.rail.next(n, d); if (q) c += on.has(q) ? .5 : 1; } return c * 300; }
+  refund(list) { const on = new Set(list); let c = 0; for (const n of on) for (let d = 0; d < 8; d++) { const q = this.rail.next(n, d); if (q) c += (on.has(q) ? .5 : 1) * (n.two[d] ? 300 : 150); } return c; }
   lift(list) {
-    const done = [], on = new Set(list); for (const n of on) for (let d = 0; d < 8; d++) { const q = this.rail.next(n, d); if (!q || (n.st && q.st === n.st)) continue; done.push([[n.x, n.y, n.z], [q.x, q.y, q.z]]); this.rail.cut(n, q); for (const m of [n, q]) if (!m.n && !m.st) this.rail.drop(m); }
-    if (!done.length) return 0; const back = done.length * 300; this.cash += back; this.log.push({ k: 'lift', done, back }); this.changed(); return back;
+    const done = [], on = new Set(list); let back = 0; for (const n of on) for (let d = 0; d < 8; d++) { const q = this.rail.next(n, d); if (!q || (n.st && q.st === n.st)) continue; done.push([[n.x, n.y, n.z], [q.x, q.y, q.z], n.two[d]]); back += n.two[d] ? 300 : 150; this.rail.cut(n, q); for (const m of [n, q]) if (!m.n && !m.st) this.rail.drop(m); }
+    if (!done.length) return 0; this.cash += back; this.log.push({ k: 'lift', done, back }); this.changed(); return back;
   }
   raze(st) { // a station, and the lines that call at it
     const L = this.lines.filter((l) => l.A === st || l.B === st); for (const l of L) this.close(l); const back = round(SIZES[st.size].price / 300) * 100, had = this.unset(st); this.cash += back; if (L.length) this.log.length = 0; else this.log.push({ k: 'raze', st, had, back }); this.changed(); return back;
   }
   undo() { // the last thing built or taken away, as if it had never been
-    const e = this.log.pop(); if (!e) return null; const at = (q) => this.rail.add(...q), rip = (L) => { for (const [a, b] of L) { const n = this.rail.nodes.get(key(...a)), m = this.rail.nodes.get(key(...b)); if (n && m && this.rail.cut(n, m)) for (const q of [n, m]) if (!q.n && !q.st) this.rail.drop(q); } };
+    const e = this.log.pop(); if (!e) return null; const at = (q) => this.rail.add(...q), rip = (L) => { for (const [a, b, k] of [...L].reverse()) { const n = this.rail.nodes.get(key(...a)), m = this.rail.nodes.get(key(...b)); if (n && m && k === 2) this.rail.narrow(n, m); else if (n && m && this.rail.cut(n, m)) for (const q of [n, m]) if (!q.n && !q.st) this.rail.drop(q); } };
     if (e.k === 'lay') { rip(e.done); this.cash += e.cost; this.now.built -= e.cost; }
-    if (e.k === 'lift') { for (const [a, b] of e.done) this.rail.link(at(a), at(b)); this.cash -= e.back; }
+    if (e.k === 'lift') { for (const [a, b, w] of e.done) this.rail.link(at(a), at(b), w); this.cash -= e.back; }
     if (e.k === 'station') { rip(e.done); this.unset(e.st); this.cash += e.cost; this.now.built -= e.cost; }
     if (e.k === 'raze') { for (const [a, b] of e.had) this.rail.link(at(a), at(b)); this.setStation(e.st.p, e.st); this.cash -= e.back; }
     if (e.k === 'grow') { this.mark(e.st, false); e.st.size--; rip(e.done); this.mark(e.st, true); for (const t of e.st.plat.splice(SIZES[e.st.size].plats)) if (t) this.shed(t); this.cash += e.cost; this.now.built -= e.cost; }
@@ -244,7 +254,7 @@ export class Sim {
   // The ground a station stands on, taken or given back.
   mark(st, on) {
     const d = st.o ? 2 : 0, h = st.h = SIZES[st.size].h; st.site = { x: st.x, y: st.y, o: st.o, z: st.z, c: 0, p: st.p, h };
-    for (let i = -h; i <= h; i++) { const n = this.rail.nodes.get(key(st.x + DX[d] * i, st.y + DY[d] * i, st.z)); n.kind = on ? 'g' : kindAt(n.z, this.land.g[n.y * N + n.x]); n.st = on ? st : null; n.end = on && Math.abs(i) === h; n.face = i < 0 ? d + 4 : d; }
+    for (let i = -h; i <= h; i++) { const n = this.rail.nodes.get(key(st.x + DX[d] * i, st.y + DY[d] * i, st.z)); n.kind = on ? 'g' : kindAt(n.z, this.land.g[n.y * N + n.x]); n.st = on ? st : null; n.end = on && Math.abs(i) === h; n.face = i < 0 ? d + 4 : d; if (on && i < h) { n.two[d] = st.size ? 1 : 0; this.rail.next(n, d).two[d + 4] = n.two[d]; } }
     for (let i = -2; i <= 2; i++) for (const v of [-1, 1]) { const c = (st.y + (st.o ? i : v)) * N + st.x + (st.o ? v : i); if (st.size) this.rail.block[c] = on ? 2 : 0; else this.rail.keep[c] += on ? 1 : -1; }
   }
   setStation(p, s) {
@@ -255,8 +265,8 @@ export class Sim {
   }
   // A station goes, and leaves plain track behind it if track runs on from both its ends.
   unset(st) {
-    const d = st.o ? 2 : 0, ns = []; for (let i = -st.h; i <= st.h; i++) ns.push(this.rail.nodes.get(key(st.x + DX[d] * i, st.y + DY[d] * i, st.z))); const on = ns[0].n > 1 && ns[ns.length - 1].n > 1, had = []; for (const t of st.plat) if (t) this.shed(t); this.mark(st, false);
-    for (let i = 1; i < ns.length; i++) { const a = ns[i - 1], b = ns[i]; if (on) had.push([[a.x, a.y, a.z], [b.x, b.y, b.z]]); else this.rail.cut(a, b); } for (const n of ns) if (!n.n) this.rail.drop(n);
+    const d = st.o ? 2 : 0, ns = []; for (let i = -st.h; i <= st.h; i++) ns.push(this.rail.nodes.get(key(st.x + DX[d] * i, st.y + DY[d] * i, st.z))); const on = ns[0].n > 1 && ns[ns.length - 1].n > 1, had = []; for (const t of st.plat) if (t) this.shed(t); this.mark(st, false); const wide = [ns[0], ns[ns.length - 1]].every((n) => n.out.every((v, i) => !v || n.two[i] || ns.includes(this.rail.next(n, i))));
+    for (let i = 1; i < ns.length; i++) { const a = ns[i - 1], b = ns[i]; if (on) { had.push([[a.x, a.y, a.z], [b.x, b.y, b.z]]); if (wide) this.rail.link(a, b); else this.rail.narrow(a, b); } else this.rail.cut(a, b); } for (const n of ns) if (!n.n) this.rail.drop(n);
     const p = st.p; p.stations = p.stations.filter((q) => q !== st); p.station = p.stations[0] || null; if (!p.station) p.stock = 0; this.stations = this.stations.filter((q) => q !== st); return had;
   }
   close(line) { const was = this.cash; for (const t of [...line.trains]) this.scrap(t); this.lines = this.lines.filter((l) => l !== line); this.tally(); this.say('closed', { line }); return this.cash - was; }
@@ -265,7 +275,20 @@ export class Sim {
     const n = this.wagons(line, e); for (let i = 0; i < n; i++) t.wag.push({ c: line.trades[0].c, n: 0 }); t.len = LOCO + CAR * n; line.trains.push(t); return t;
   }
   buy(line) { const e = this.engineFor(line.trades), p = this.trainPrice(e); if (this.cash < p || line.trains.length >= this.room(line)) return false; this.cash -= p; this.now.built += p; this.hire(line, e); line.next = this.t + MONTH * 2; return true; }
-  room(line) { const w = line.ways[0]; return max(1, min(floor(w.n / 6.5) + 1, this.blocks(w) * 2 - 1 + min(line.A.plat.length, line.B.plat.length))); } // more would only queue
+  room(line) { const w = line.ways[0], b = this.blocks(w), p = line.A.plat.length, q = line.B.plat.length; return max(1, min(floor(w.n / 6.5) + 1, this.narrow(w) ? b * 2 + p + q - 3 : b * 2 - 1 + min(p, q))); } // more would only queue, or stop each other for good
+  // The single track on a way, as runs of tiles [from, to].
+  narrow(w, all = false) { const out = []; let at = -1, was = null; for (let i = 1; i < w.n - 1; i++) { const n = this.rail.nodes.get(w.k[i]), one = n && was && !(n.st && n.st === was.st) && !n.two[opp(w.in[i])]; if (one) { if (at < 0) at = i - 1; } else if (at >= 0) { out.push([at, i - 1]); at = -1; } was = n; } if (at >= 0) out.push([at, w.n - 2]); return all ? out : out.length > 0; }
+  // Where a second track would help a line most: a stretch in the middle of its longest single run,
+  // just long enough for one train to wait while another goes by.
+  passing(line) {
+    const w = line.ways[0], M = 5; let best = null; for (const [a, b] of this.narrow(w, true)) for (let i = a; i + M <= b; i++) { let ok = true, more = 0; for (let j = i; j <= i + M && ok; j++) { const n = this.rail.nodes.get(w.k[j]), q = j > i && j < i + M; if (n.st || (q && this.rail.arms(n) > 2)) ok = false; if (n.kind !== 'g') more += 1.6; } if (!ok) continue; const v = min(i - a, b - i - M) - more; if (!best || v > best.v) best = { v, i }; }
+    return best && this.widening(w.p.slice(best.i, best.i + M + 1));
+  }
+  // Whether a signal guards single track.
+  solo(q) { let { n, d } = q; for (let i = 0; i < 5; i++) { const m = this.rail.next(n, d); if (!m || m.st) return false; if (!n.two[d]) return true; if (this.rail.arms(m) > 2) return false; n = m; if (!n.out[d]) d = [1, 7].map((t) => (d + t) & 7).find((e) => n.out[e]); if (d === undefined) return false; } return false; }
+  widening(nodes) { const bill = this.rail.price(nodes, this.costs(1)); return bill.fresh > 0 ? { nodes, bill, cost: round(bill.cost * 10) * 100, way: new Way(nodes) } : null; }
+  widen(f) { if (!f || this.cash < f.cost) return false; this.lay(f.nodes, f.cost, false, 1); return true; }
+  rent(w) { let c = 220; for (let i = 1; i < w.n; i++) { const a = this.rail.nodes.get(w.k[i - 1]), d = w.out[i - 1]; c += (a?.out[d] ? a.two[d] : this.wide) ? 110 : 70; } return c; } // a year's upkeep
   clear(t) { if (t.state !== 'due') { for (let i = t.lo; i <= t.hi; i++) this.free(t.w.k[i], t); for (const s of this.stations) for (let i = 0; i < s.plat.length; i++) if (s.plat[i] === t) s.plat[i] = null; } }
   shed(t) { if (t.state === 'due') return; this.clear(t); Object.assign(t, { state: 'due', s: 0, v: 0, lo: 0, hi: 2, plat: -1, plat2: -1, timer: 0, stuck: 0, by: null, ghost: 0, i: 0, j: 0, full: 0, w: null }); for (const q of t.wag) q.n = 0; }
   scrap(t) { this.clear(t); t.line.trains = t.line.trains.filter((q) => q !== t); this.cash += round(this.trainPrice(t.e) * .35); t.gone = true; }
@@ -287,13 +310,14 @@ export class Sim {
   // ---- signals. Nobody places them: they stand along every track, for each way, and cut it into
   // blocks. A train passes one only when the whole block beyond is clear, and the last one before a
   // junction only when it can get right across and out of the way on the far side. Where junctions
-  // are too close together for a train to wait between them, they work as one.
+  // are too close together for a train to wait between them, they work as one. A single track has none:
+  // one train has all of it, from one station or double stretch to the next.
   signals() {
-    const { rail } = this, small = (n) => n.st && !n.st.size, sp = new Set(), S = this.sig = new Map(); for (const n of rail.nodes.values()) { if (n.st || rail.arms(n) > 2) sp.add(n); if (small(n) && n.end) for (let d = 0; d < 8; d++) { const q = rail.next(n, d); if (q) sp.add(q); } }
+    const { rail } = this, small = (n) => n.st && !n.st.size, sp = new Set(), S = this.sig = new Map(); for (const n of rail.nodes.values()) { if (n.st || rail.arms(n) > 2 || rail.mixed(n)) sp.add(n); if (small(n) && n.end) for (let d = 0; d < 8; d++) { const q = rail.next(n, d); if (q) sp.add(q); } }
     for (const n of sp) for (let a = 0; a < 8; a++) {
       if (!n.out[a]) continue; if (n.st && ((n.st.size ? !n.end : n.end) && a === n.face)) S.set(n.k * 8 + a, { n, d: a, start: true, home: true });
       const run = []; let d = a, q = rail.next(n, d); while (q && !sp.has(q) && run.length < 9999) { let e = -1; for (let i = 0; i < 8; i++) if (q.out[i] && i !== opp(d)) e = i; if (e < 0) { q = null; break; } run.push([q, e]); d = e; q = rail.next(q, e); }
-      const m = run.length; if (!q || m < 3) continue; const b = max(1, floor(m / BLOCK)); for (let i = 1; i <= b; i++) { const [p, e] = run[round(m * i / b) - 1]; S.set(p.k * 8 + e, { n: p, d: e, home: i === b }); }
+      const m = run.length; if (!q || m < 3 || !n.two[a]) continue; const b = max(1, floor(m / BLOCK)); for (let i = 1; i <= b; i++) { const [p, e] = run[round(m * i / b) - 1]; S.set(p.k * 8 + e, { n: p, d: e, home: i === b }); }
     }
   }
   // Blocks a line is cut into each way.
@@ -301,12 +325,12 @@ export class Sim {
   // Whether a signal shows red: something is in the block beyond. Green for a train with leave to go.
   stop4(s) {
     let n = s.n, d = s.d; for (let i = 0; i < 40; i++) {
-      const q = this.rail.next(n, d); if (!q) return true; const o = this.occ.get(q.k), cross = this.rail.arms(q) > 2; if (!i && o) for (const h of o) if (h.a === d && h.t.s <= h.t.w.cum[h.t.w.k.indexOf(q.k)]) return false;
+      const q = this.rail.next(n, d); if (!q) return true; const o = this.occ.get(q.k), cross = this.rail.arms(q) > 2 || !q.two[opp(d)]; if (!i && o) for (const h of o) if (h.a === d && h.t.s <= h.t.w.cum[h.t.w.k.indexOf(q.k)]) return false;
       if (o) for (const h of o) if (h.a === d || cross) return true; if (q.st && q.st !== s.n.st) return q.st.plat.every(Boolean);
       let e = -1; for (let t = 0; t < 8; t++) if (q.out[t] && t !== opp(d)) e = e < 0 ? t : 9; if (e < 0 || e === 9) return false; const z = this.sig.get(q.k * 8 + e); if (z && !z.start) return false; n = q; d = e;
     } return false;
   }
-  clash(k, t, a, b) { const o = this.occ.get(k); if (o) for (const q of o) if (q.t !== t && CROSS[a * 512 + b * 64 + q.a * 8 + q.b]) return q.t; return null; }
+  clash(k, t, a, b) { const o = this.occ.get(k); if (!o) return null; const two = this.rail.nodes.get(k)?.two, i = opp(a); for (const q of o) { if (q.t === t) continue; const j = opp(q.a); if (CROSS[a * 512 + b * 64 + q.a * 8 + q.b] || (two && ((!two[i] && (i === j || i === q.b)) || (!two[b] && (b === j || b === q.b))))) return q.t; } return null; }
   hold(k, t, a, b) { const o = this.occ.get(k); o ? o.push({ t, a, b }) : this.occ.set(k, [{ t, a, b }]); }
   free(k, t) { const o = this.occ.get(k); if (!o) return; const i = o.findIndex((q) => q.t === t); if (i >= 0) o.splice(i, 1); if (!o.length) this.occ.delete(k); }
   // Take everything up to the next signal, or nothing.
@@ -335,6 +359,7 @@ export class Sim {
   drive(t) {
     const l = t.line; t.queued = false;
     if (t.state === 'due') { // waiting for a platform at its first station
+      if (t.rest > 0) { t.rest -= STEP; return; }
       if (l.cut) return; const st = t.dir ? l.B : l.A, p = this.platform(st, l.ways[t.dir], 1); if (p < 0) return; t.w = l.ways[t.dir]; st.plat[p] = t; t.plat = p; t.lo = 0; t.hi = 2; t.s = 1.5 + (t.len + LOCO) / 2; t.state = 'stop'; t.timer = 0; t.paid = true; t.ghost = 0; this.say('train', { t }); return;
     }
     const w = t.w; if (t.state === 'stop') return this.stand(t, w);
@@ -345,7 +370,7 @@ export class Sim {
     const want = min(top, sqrt(2 * brake * left)); t.v += clamp(want - t.v, -brake * 1.6 * STEP, (.34 + e.v * .16) * STEP); t.up = up;
     t.s = min(lim, t.s + t.v * STEP); if (left < .004) t.v = 0;
     const back = t.s - t.len; while (w.cum[t.lo + 1] <= back) { if (t.lo > 2) this.free(w.k[t.lo], t); if (t.lo === 2) { const st = t.dir ? l.B : l.A; st.plat[t.plat] = null; } t.lo++; } t.j = t.lo;
-    if (t.v < .02 && t.hi < w.n - 1) { t.stuck += STEP; if (!t.queued) { const q = this.sig.get(w.k[t.hi] * 8 + w.out[t.hi]); if (q) q.wait = (q.wait || 0) + STEP; } if (t.stuck > 3 && !t.queued && (t.stuck > 45 || this.ring(t))) { t.ghost = 4; t.stuck = 0; } } else { t.stuck = 0; t.by = null; } l.held += ((t.v < .05 ? 1 : 0) - l.held) * .0008;
+    if (t.v < .02 && t.hi < w.n - 1) { t.stuck += STEP; if (!t.queued) { const q = this.sig.get(w.k[t.hi] * 8 + w.out[t.hi]); if (q) q.wait = (q.wait || 0) + STEP; } if (t.stuck > 3 && !t.queued && ((t.stuck > 45 && (t.stuck > 150 || !this.narrow(w))) || this.ring(t))) { t.ghost = 4; t.stuck = 0; } } else { t.stuck = 0; t.by = null; } l.held += ((t.v < .05 ? 1 : 0) - l.held) * .0008;
     if (t.hi >= w.n - 1 && stop - t.s < .012) this.arrive(t, w);
   }
   ring(t) { let q = t.by; for (let i = 0; i < 40 && q; i++) { if (q === t) return true; if (q.v > .02 || q.state === 'stop' && !q.by) return false; q = q.by; } return false; }
@@ -359,7 +384,7 @@ export class Sim {
     if (t.timer < 1.5 * quick) return; this.fill(t, here);
     const cap = this.cap() * t.wag.length, got = t.wag.reduce((s, q) => s + q.n, 0), some = l.trades.some((q) => q.from === here); t.full = got / cap;
     if (t.timer < 2.6 * quick || (some && t.full < .6 && t.timer < 10 && st.wait === 0 && !t.held)) return;
-    t.by = null; if (t.ghost > 0) t.ghost -= STEP; if (!this.take(t, w)) { t.stuck += STEP; l.held += (1 - l.held) * .0008; if (t.stuck > 3 && !t.queued && (t.stuck > 45 || this.ring(t))) { t.ghost = 4; t.stuck = 0; } return; } t.by = null; t.state = 'run'; t.left = this.t; t.stuck = 0; l.load += (t.full * (l.trades.every((q) => q.from === here) || some ? 1 : 0) - l.load) * (some ? .2 : 0); this.say('left', { t, here, st });
+    t.by = null; if (t.ghost > 0) t.ghost -= STEP; if (!this.take(t, w)) { t.stuck += STEP; if (t.queued && t.stuck > 20 && this.ring(t)) { for (const q of t.wag) if (q.n) here.stock += q.n; this.shed(t); t.rest = 15; return; } l.held += (1 - l.held) * .0008; if (t.stuck > 3 && !t.queued && ((t.stuck > 45 && (t.stuck > 150 || !this.narrow(w))) || this.ring(t))) { t.ghost = 4; t.stuck = 0; } return; } t.by = null; t.state = 'run'; t.left = this.t; t.stuck = 0; l.load += (t.full * (l.trades.every((q) => q.from === here) || some ? 1 : 0) - l.load) * (some ? .2 : 0); this.say('left', { t, here, st });
   }
   unload(t, here, from) {
     const S = t.dir ? t.line.B : t.line.A, F = t.dir ? t.line.A : t.line.B; let pay = 0; const by = {}; for (const q of t.wag) { if (q.n && this.cargo(from, here).includes(q.c)) by[q.c] = (by[q.c] || 0) + q.n; q.n = 0; }
@@ -387,7 +412,7 @@ export class Sim {
       }
       p.got = {};
     }
-    const fire = this.has('firing') ? .75 : 1; for (const l of this.lines) { const run = (l.trains.reduce((s, t) => s + t.e.run, 0) * fire + l.ways[0].n * 110) / 12; l.now.run += run; p0.run += run; this.cash -= run; this.manage(l); }
+    const fire = this.has('firing') ? .75 : 1; for (const l of this.lines) { const run = (l.trains.reduce((s, t) => s + t.e.run, 0) * fire + this.rent(l.ways[0])) / 12; l.now.run += run; p0.run += run; this.cash -= run; this.manage(l); }
     const keep = this.stations.reduce((s, q) => s + SIZES[q.size].keep, 0) / 12, interest = this.loan * .05 / 12; p0.keep += keep; p0.interest += interest; this.cash -= keep + interest;
     this.past.push({ p: p0.inc - p0.run - p0.keep - p0.interest - (this.was?.p || 0), u: { ...p0.units } }); this.was = { p: p0.inc - p0.run - p0.keep - p0.interest };
     if (this.past.length > 12) this.past.shift();
@@ -432,18 +457,18 @@ export class Sim {
   // ---- saving
   save() {
     const P = (p) => p.id, trim = (o) => ({ ...o, units: { ...o.units } });
-    return { v: 3, id: this.region.id, open: this.region.open, look: this.region.look, seed: this.seed, rolls: this.rolls, t: +this.t.toFixed(3), cash: round(this.cash), loan: this.loan, most: this.most, perks: this.perks, offer: this.offer, nextOffer: this.nextOffer, month: this.month, auto: this.auto, books: this.books.map(({ year, inc, run, keep, interest, built, units, value }) => ({ year, inc: round(inc), run: round(run), keep: round(keep), interest: round(interest), built: round(built), units, value })), now: trim(this.now), past: this.past, was: this.was, carried: this.carried, stars: this.stars, missed: this.missed, contract: this.contract, nextContract: this.nextContract, red: this.red, seen: this.seen, won: this.won, ids: this.ids,
+    return { v: 4, wide: this.wide, id: this.region.id, open: this.region.open, look: this.region.look, seed: this.seed, rolls: this.rolls, t: +this.t.toFixed(3), cash: round(this.cash), loan: this.loan, most: this.most, perks: this.perks, offer: this.offer, nextOffer: this.nextOffer, month: this.month, auto: this.auto, books: this.books.map(({ year, inc, run, keep, interest, built, units, value }) => ({ year, inc: round(inc), run: round(run), keep: round(keep), interest: round(interest), built: round(built), units, value })), now: trim(this.now), past: this.past, was: this.was, carried: this.carried, stars: this.stars, missed: this.missed, contract: this.contract, nextContract: this.nextContract, red: this.red, seen: this.seen, won: this.won, ids: this.ids,
       places: this.places.map((p) => [+p.pop.toFixed(2), +p.level.toFixed(2), +p.stock.toFixed(1), +p.in.toFixed(1), +p.moved.toFixed(1), +p.made.toFixed(1), +p.share.toFixed(3), +(p.ride || 0).toFixed(3), p.fare || 0]), stations: this.stations.map((s) => [P(s.p), s.x, s.y, s.o, s.z, s.size, s.id, s.name]), track: this.sketch(),
       lines: this.lines.map((l) => ({ id: l.id, A: l.A.id, B: l.B.id, way: pack(l.nodes), cut: l.cut ? 1 : 0, color: l.color, auto: l.auto ? 1 : 0, first: +l.first.toFixed(1), next: +l.next.toFixed(1), load: +l.load.toFixed(2), held: +l.held.toFixed(2), cost: l.cost, now: trim(l.now), last: l.last, trains: l.trains.map((t) => [t.id, t.e.id, t.next?.id || 0, t.dir, t.state, +t.s.toFixed(3), +t.v.toFixed(3), t.lo, t.hi, t.plat, t.plat2 ?? -1, +t.timer.toFixed(2), +t.left.toFixed(2), t.paid ? 1 : 0, round(t.earned), +(t.full || 0).toFixed(2), t.time || 0, t.wag.map((q) => [q.c, q.n]), t.w && t.w !== l.ways[t.dir] ? pack(t.w.p) : 0]) })) };
   }
-  sketch() { return [...this.rail.nodes.values()].map((n) => `${n.k.toString(36)}.${n.out.reduce((s, v, i) => s | (v << i), 0).toString(36)}`).join(); }
+  sketch() { return [...this.rail.nodes.values()].map((n) => `${n.k.toString(36)}.${[n.out, n.two].map((a) => a.reduce((s, v, i) => s | (v << i), 0).toString(36)).join('.')}`).join(); }
   static region(d) { return d.id === 'open' ? openRegion(d.open, d.look) : REGIONS.find((r) => r.id === d.id); }
   static load(d, land) {
-    const s = new Sim(Sim.region(d), { seed: d.seed, land }), E = (id) => ENGINES.find((e) => e.id === id) || null; for (const k of ['rolls', 't', 'cash', 'loan', 'most', 'perks', 'offer', 'nextOffer', 'month', 'auto', 'books', 'now', 'past', 'was', 'carried', 'stars', 'missed', 'contract', 'nextContract', 'red', 'seen', 'won', 'ids']) if (d[k] !== undefined) s[k] = d[k];
+    const s = new Sim(Sim.region(d), { seed: d.seed, land }), E = (id) => ENGINES.find((e) => e.id === id) || null; for (const k of ['rolls', 't', 'cash', 'loan', 'most', 'perks', 'offer', 'nextOffer', 'month', 'auto', 'wide', 'books', 'now', 'past', 'was', 'carried', 'stars', 'missed', 'contract', 'nextContract', 'red', 'seen', 'won', 'ids']) if (d[k] !== undefined) s[k] = d[k];
     for (const p of s.places) if (p.kind === 'town') { for (const [x, y] of p.homes) s.rail.block[y * N + x] = 0; p.homes = []; }
     d.places.forEach((q, i) => { const p = s.places[i]; if (p) [p.pop, p.level, p.stock, p.in, p.moved, p.made, p.share, p.ride, p.fare] = q; });
     for (const [p, x, y, o, z, size, id, name] of d.stations) s.setStation(s.places[p], { x, y, o, z, size: (size || 0) + (d.v > 2 ? 0 : 1), id, name }); // there were two sizes once
-    for (const q of d.track ? d.track.split(',') : []) { const [k, m] = q.split('.').map((v) => parseInt(v, 36)), c = k >> 4, n = s.rail.add(c % N, (c / N) | 0, k & 15); for (let i = 0; i < 8; i++) if ((m >> i) & 1 && !n.out[i]) { n.out[i] = 1; n.n++; } }
+    for (const q of d.track ? d.track.split(',') : []) { const [k, m, w = 255] = q.split('.').map((v) => parseInt(v, 36)), c = k >> 4, n = s.rail.add(c % N, (c / N) | 0, k & 15); for (let i = 0; i < 8; i++) if ((m >> i) & 1) { if (!n.out[i]) { n.out[i] = 1; n.n++; } if (!n.st || n.st.size || w !== 255) n.two[i] = (w >> i) & 1; else if (n.end && i !== opp(n.face)) n.two[i] = 1; } }
     if (!d.track) for (const q of d.lines) { const w = unpack(q.way); w.forEach((p, i) => { const n = s.rail.add(...p); if (i) s.rail.link(s.rail.nodes.get(key(...w[i - 1])), n); }); q.A = s.places[q.a].station.id; q.B = s.places[q.b].station.id; } // from before track was laid by hand
     for (const q of d.lines) {
       const A = s.stations.find((t) => t.id === q.A), B = s.stations.find((t) => t.id === q.B), a = A.p, b = B.p, nodes = unpack(q.way), l = { ...q, A, B, a, b, trades: s.trades(a, b), auto: !!q.auto, cut: !!q.cut, trains: [], held: q.held || 0, nodes, ways: [new Way(nodes), new Way([...nodes].reverse())] }; delete l.way; s.lines.push(l);
