@@ -186,6 +186,16 @@
       },
       home: 'body[data-s=title]',
     },
+    gen1recomp: {
+      key: 'gen1recomp.v1',
+      // The game's save files: the newest copy of each. A deleted one is kept as just its time.
+      merge: (a, b) => {
+        const late = (x, y) => ((y?.t || 0) > (x?.t || 0) ? y : x);
+        return { ...b, ...a, files: union(a.files, b.files, late), last: late(a.last, b.last) };
+      },
+      progress: (s) => s.last?.n && [s.last.n, null],
+      home: 'body:has(#title:not([hidden]))',
+    },
   };
 
   // Both sides are save strings. An unreadable one loses to the other. With `guest`, `mine` was

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Gen1Recomp</title>
+<meta name="description" content="The first two generations of Pokémon, rebuilt to run without an emulator. Bring your own cartridge.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#16130f">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<section id="title">
+  <h1>Gen1Recomp</h1>
+  <p class="lead">Red, Blue, Yellow, Gold, Silver and Crystal, rebuilt as a game of their own. Add a cartridge file you own and it is ready from then on.</p>
+  <div id="carts"></div>
+  <p id="error" role="alert" hidden></p>
+  <label class="add" for="rom">Add a cartridge</label>
+  <input id="rom" type="file" accept=".gb,.gbc,application/octet-stream" hidden multiple>
+  <p class="fine">Choose an English .gb or .gbc file, or drop it here. It stays in this browser and is never uploaded. Your saves follow your login.</p>
+  <dl>
+    <div><dt>Arrows</dt><dd>Move</dd></div>
+    <div><dt>Z</dt><dd>A</dd></div>
+    <div><dt>X</dt><dd>B</dd></div>
+    <div><dt>Esc</dt><dd>Start</dd></div>
+    <div><dt>Shift</dt><dd>Select</dd></div>
+  </dl>
+  <p class="fine">Based on the Pokemon Gen 1 Recompilation Project by BOIS CLUB GAMES, LLC (<a href="https://github.com/bryanthaboi/gen1recomp">https://github.com/bryanthaboi/gen1recomp</a>), under the <a href="LICENSE.txt">GPL 3.0 with extra terms</a>, running on <a href="LICENSE-love.txt">LÖVE</a>. This browser version is modified: <a href="https://github.com/arsfeld/nixos/tree/master/packages/games/gen1recomp">its source</a>. Not affiliated with Nintendo or that project.</p>
+</section>
+<section id="stage" hidden>
+  <canvas id="canvas" tabindex="0"></canvas>
+  <div id="wait"><p id="what">Loading</p><div class="bar"><i id="bar"></i></div></div>
+</section>
+<script src="files.js"></script>
+<script src="launcher.js"></script>
+</body>
+</html>

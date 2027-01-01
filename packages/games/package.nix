@@ -29,6 +29,9 @@
 #                        hand can be undone, and saves come back
 #   test_wishfall.mjs  every newer Wishfall board can be won, and old boards and daily boards stay put
 #   test_huefall.mjs  bonus rounds can be solved and are easy, and ordinary levels stay the boards they were
+#   gen1recomp/      Gen1Recomp, a desktop game made with LÖVE: what turns its source, fetched below,
+#                    into a page. See its README.md; its launcher is proprietary, so it is deleted
+#   test_gen1recomp.mjs  its save files round-trip, and two browsers' copies join
 #   test_nds.mjs     DS saves stay per game code, round-trip, and fall back when gzip is unavailable
 #   test_saves.mjs   whose save a browser ends up with as people sign in and out
 #   test_pace.mjs    slow screens get fewer pixels until frames are on time, fast ones lose nothing
@@ -45,6 +48,7 @@
 # Try it: python3 server.py --web web --library library --saves /tmp/saves --dev-user me
 {
   lib,
+  fetchFromGitHub,
   python3,
   nodejs,
   runCommand,
@@ -52,7 +56,30 @@
 }: let
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./test_tilewright.mjs ./test_huefall.mjs ./test_cloverleaf.mjs ./test_nds.mjs ./test_trestle.mjs ./test_branchline.mjs ./test_stillhour.mjs ./test_wishfall.mjs ./test_pace.mjs ./web ./library];
+    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./test_tilewright.mjs ./test_huefall.mjs ./test_cloverleaf.mjs ./test_nds.mjs ./test_gen1recomp.mjs ./gen1recomp ./test_trestle.mjs ./test_branchline.mjs ./test_stillhour.mjs ./test_wishfall.mjs ./test_pace.mjs ./web ./library];
+  };
+  # What is fetched ends up in our public binary cache, and the project's launcher may not be
+  # passed on (LICENSE.MD, term 2), so it goes before the source is stored.
+  gen1recomp = fetchFromGitHub {
+    owner = "bryanthaboi";
+    repo = "gen1recomp";
+    tag = "v0.4.35";
+    postFetch = ''
+      cd $out
+      rm -r src/import/{RomImporter,LauncherView,LauncherSettings,OnlinePanel,CartLabelArt,CartShape}.lua \
+        src/mods/LauncherMods.lua assets/{launcher,labels}
+      find . -mindepth 1 -maxdepth 1 ! -name main.lua ! -name conf.lua ! -name LICENSE.MD \
+        ! -name src ! -name data ! -name assets ! -name tools -exec rm -r {} +
+      find tools -type f ! -name 'rom_manifest*.json' -delete
+    '';
+    hash = "sha256-sr5J7Bx8UYkVbuz3YoxxupBzYFa+Y4YKEPekpk+P1zc=";
+  };
+  # LÖVE for browsers.
+  lovejs = fetchFromGitHub {
+    owner = "2dengine";
+    repo = "love.js";
+    rev = "87c5645cfb7b70a0b58e9ab0d656e0fb4c0960d7";
+    hash = "sha256-L7LlSuFQmQZkxH1sxcA6Cl9ZURpb/Ag26+SaPBCo5vA=";
   };
 in
   runCommand "games" {
@@ -64,10 +91,12 @@ in
   } ''
     cd ${src}
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_server
-    node --test test_saves.mjs test_tidebloom.mjs test_tilewright.mjs test_huefall.mjs test_cloverleaf.mjs test_nds.mjs test_trestle.mjs test_branchline.mjs test_stillhour.mjs test_wishfall.mjs test_pace.mjs
+    node --test test_saves.mjs test_tidebloom.mjs test_tilewright.mjs test_huefall.mjs test_cloverleaf.mjs test_nds.mjs test_gen1recomp.mjs test_trestle.mjs test_branchline.mjs test_stillhour.mjs test_wishfall.mjs test_pace.mjs
 
     mkdir -p $out/share/games
     cp -r server.py web library $out/share/games/
+    chmod -R u+w $out/share/games/library
+    python3 gen1recomp/build.py ${gen1recomp} ${lovejs} $out/share/games/library/gen1recomp
     makeWrapper ${python3}/bin/python3 $out/bin/games \
       --add-flags "-I $out/share/games/server.py --web $out/share/games/web --library $out/share/games/library"
   ''

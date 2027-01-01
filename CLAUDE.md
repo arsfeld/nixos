@@ -876,7 +876,7 @@ and disks, system load, every service, activity, backups and jobs. Rust and Svel
 ### Games (galactica)
 
 `https://games.arsfeld.one` is an installable homepage for browser games made as Claude
-artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Trestle, building bridges and driving over them; Branchline, building a railway and making it pay; Stillhour, an isometric role-playing game; Cotton Candy Unicorn, catching clouds for small children, folder `unicorn`, drawings made by `tools/unicorn-art.cjs`; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device).
+artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Trestle, building bridges and driving over them; Branchline, building a railway and making it pay; Stillhour, an isometric role-playing game; Cotton Candy Unicorn, catching clouds for small children, folder `unicorn`, drawings made by `tools/unicorn-art.cjs`; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device; Gen1Recomp, a LÖVE desktop remake of the Game Boy and Game Boy Color Pokémon games).
 **Anyone can play**; signing in (Authelia, through `/login`) is optional and keeps progress on
 the server. Package `packages/games`, module
 `modules/hosts/galactica/services/games.nix`. Games are copied in unchanged under `library/`;
@@ -931,6 +931,11 @@ saves gzipped melonDS savestates every 20 s and on pause/stop/leave: per login a
 at `/api/nds/state/<code>` (`/var/lib/games/<login>/.nds-resume/`); "Start fresh" clears one. `vendor/` holds the
 ds-anywhere melonDS WASM core (GPL-3.0), rebuilt from source with savestate bindings; its README lists the source commit
 and `vendor/patches/` the changes. The core reserves 1 GiB of WebAssembly memory, so it is a desktop-class browser feature.
+
+Gen1Recomp (`packages/games/gen1recomp/`, see its README) is built from the upstream source, not vendored. Its launcher is
+proprietary, so `package.nix` deletes it from the fetched source before that reaches the public cache: keep that when updating.
+Players add their own cartridge file, which stays in their browser (IndexedDB) and never reaches the server; only saves do.
+**Never put a cartridge file, or anything extracted from one, in this repo or the nix store.**
 
 ### Codeman (agent dashboard on raider)
 

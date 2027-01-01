@@ -1,0 +1,29 @@
+@font-face{font-family:Figtree;src:url(/wishfall/fonts/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{color-scheme:dark;--bg:#16130f;--ink:#f6efe2;--dim:#b3a892;--line:#3a3329}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{min-height:100dvh;background:var(--bg);color:var(--ink);font:500 16px/1.5 Figtree,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+#title{width:min(680px,100%);margin:auto;padding:calc(env(safe-area-inset-top,0px) + 72px) 20px calc(env(safe-area-inset-bottom,0px) + 32px);display:grid;gap:22px}
+#title.over{outline:3px dashed #ffcb3d;outline-offset:-10px}
+h1{font-weight:900;font-size:clamp(40px,10vw,68px);line-height:1;letter-spacing:-.04em}
+.lead{max-width:54ch;color:var(--dim)}
+#carts{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}
+.cart{display:grid;gap:2px;padding:16px 18px;min-height:92px;align-content:end;text-align:left;border:0;border-radius:8px 8px 14px 14px;background:var(--c);color:var(--i,#fff);font:inherit;cursor:pointer}
+.cart b{font-size:22px;font-weight:900;line-height:1.1;letter-spacing:-.02em}
+.cart span{font-size:14px;font-weight:600}
+.cart.empty{background:none;color:var(--dim);box-shadow:inset 0 0 0 2px var(--line)}
+.cart:active{transform:scale(.98)}
+.cart:focus-visible,a:focus-visible,#rom:focus-visible+.add{outline:3px solid #ffcb3d;outline-offset:3px}
+.add{justify-self:start;padding:12px 22px;border-radius:10px;background:var(--ink);color:var(--bg);font-weight:800;cursor:pointer}
+#error{padding:12px 16px;border-radius:10px;background:#4b1d1a;color:#ffd9d2;overflow-wrap:anywhere;white-space:pre-wrap}
+.fine{max-width:64ch;color:var(--dim);font-size:14px}
+a{color:inherit}
+dl{display:flex;flex-wrap:wrap;gap:8px 20px;font-size:14px}
+dl div{display:flex;gap:7px}
+dt{font-weight:800}
+dd{color:var(--dim)}
+#stage{position:fixed;inset:0;background:#000;touch-action:none}
+canvas{display:block;image-rendering:pixelated;width:100%;height:100%;outline:0}
+#wait{position:absolute;inset:0;display:grid;place-content:center;gap:14px;background:var(--bg);text-align:center}
+.bar{width:min(320px,70vw);height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:#ffcb3d}
