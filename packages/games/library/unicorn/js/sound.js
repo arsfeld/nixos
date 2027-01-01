@@ -12,6 +12,7 @@ const Sound={ctx:null,on:true,next:0,step:0,
  munch(){this.crunch(0,900);this.crunch(.1,1300,.25);this.note(240,{to:180,d:.12,v:.15})},
  ick(){this.note(330,{to:150,d:.5,v:.13,type:'sawtooth'});this.note(220,{t:.05,to:900,d:.25,v:.18})},
  giggle(){[0,1,2,3].forEach(i=>this.note(900+i*60,{t:i*.09,to:1300,d:.08,v:.16,type:'triangle'}))},
+ wish(){[1047,1319,1568,2093,2637].forEach((f,i)=>this.note(f,{t:.5+i*.09,d:.6,v:.12,type:'triangle'}))},
  party(){[523,659,784,1047,784,1047,1319,1568].forEach((f,i)=>{this.note(f,{t:i*.15,d:.5,v:.2,type:'triangle'});this.note(f/2,{t:i*.15,d:.3,v:.1})})},
  // a slow music box behind it all
  music(){if(!this.ready()||!this.on)return;const c=this.ctx;if(this.next<c.currentTime)this.next=c.currentTime+.05;while(this.next<c.currentTime+.3){const ch=[[262,330,392],[220,262,330],[175,220,262],[196,247,294]][(this.step>>3)%4],k=this.step%8,t=this.next-c.currentTime;if(k%2===0||Math.random()<.35)this.note(ch[[0,1,2,1,2,0,1,2][k]]*2,{t,d:1.100,v:.045,type:'triangle'});if(k===0)this.note(ch[0]/2,{t,d:2.200,v:.07});this.step++;this.next+=.34}}};
