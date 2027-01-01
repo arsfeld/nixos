@@ -297,20 +297,17 @@ function hear() {
   sim.events.length = 0;
 }
 function frame(ms) {
-  requestAnimationFrame(frame); const dt = Math.min(.1, (ms - last) / 1000); last = ms; if (!sim || !view.scene || document.hidden) return; if (screen === 'cities' || dt <= 0) return;
+  requestAnimationFrame(frame); const raw = (ms - last) / 1000, dt = Math.min(.1, raw); last = ms; if (!sim || !view.scene || document.hidden) return; if (screen === 'cities' || dt <= 0) return; Pace.tick(raw);
   if (replay) { roll(dt); view.frame(dt); return; }
   const hold = !bot && (!$('#shade').hidden || ending), v = bot ? 1 : hold ? 0 : speed; acc += dt * v; let n = 0; sim.held = !bot && !!coach.waiting; while (acc >= STEP && n++ < 14) { sim.tick(); if (bot) bot.tick(); acc -= STEP; } if (acc > STEP) acc = 0; hear();
   if (bot) { frameTitle(); if (sim.t > DEMO[0].t + 900) title(); } else { coach.frame(dt); hud(); if (sim.t - stashed > 15) { stash(); } if (sim.version !== shown.v) { shown.v = sim.version; tools(); } if (!coach.step && sim.left('roads') < 3) once('low', 'Road is running out. Straight lines and shared streets use less, and erased road comes back to you.', 6); }
   Sound.city(bot ? .25 : clamp(sim.cars.filter((c) => c.piece).length / 45, 0, 1), sim.worst && !bot ? sim.worst : 0); view.frame(dt, v ? acc / STEP : 1, Math.max(1, v));
-  tune(dt);
 }
-// Fewer pixels if the machine cannot keep up. A picture that moves beats one that is sharp.
-let slow = 0, frames = 0; function tune(dt) { frames++; slow += dt; if (frames < 90) return; const mean = slow / frames; frames = slow = 0; if (mean > .024 && view.dpr > 1.25) { view.dpr = Math.max(1.25, view.dpr - .5); view.size(innerWidth, innerHeight, view.dpr); } }
 
-function resize() { view.size(innerWidth, innerHeight, view.dpr); if (screen === 'title' && bot) frameTitle(); if (screen === 'hud') { inset(); if (ending && !replay && !$('#shade').hidden) room(); } view.aim(1); }
+function resize() { view.size(innerWidth, innerHeight); if (screen === 'title' && bot) frameTitle(); if (screen === 'hud') { inset(); if (ending && !replay && !$('#shade').hidden) room(); } view.aim(1); }
 function boot() {
   try { view = new View($('#stage')); } catch (e) { console.error(e); $('#veil').innerHTML = ''; document.body.append(el('<p style="position:fixed;inset:auto 24px 50%;text-align:center;z-index:99">Cloverleaf needs WebGL, and this browser has it switched off.</p>')); return; }
-  view.dpr = Math.min(devicePixelRatio || 1, 2.5); view.symbols = save.set.symbols; view.calm = matchMedia('(prefers-reduced-motion:reduce)').matches; Sound.volumes(save.set); view.size(innerWidth, innerHeight, view.dpr);
+  Pace.on(resize); view.symbols = save.set.symbols; view.calm = matchMedia('(prefers-reduced-motion:reduce)').matches; Sound.volumes(save.set); view.size(innerWidth, innerHeight);
   $('#go').onclick = () => { Sound.start(); Sound.tap(); save.cur ? through(resume) : Object.keys(save.best).length ? cities() : through(() => begin(CITIES[0])); };
   $('#toCities').onclick = () => { Sound.start(); Sound.tap(); cities(); }; $('#toDaily').onclick = () => { Sound.start(); Sound.tap(); sheet(dailyCity(today()), today()); }; $('#toSet').onclick = () => { Sound.start(); settings(); };
   for (const b of document.querySelectorAll('[data-home]')) b.onclick = () => { Sound.tap(); title(); }; $('#menu').onclick = () => { Sound.tap(); pauseCard(); }; $('#fit').onclick = () => { view.zoom = 1; view.pan = { x: 0, z: 0 }; };

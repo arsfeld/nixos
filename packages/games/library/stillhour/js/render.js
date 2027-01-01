@@ -211,7 +211,7 @@ export class Painter {
     r.outputColorSpace = T.LinearSRGBColorSpace; r.autoClear = false; r.shadowMap.enabled = true; r.shadowMap.type = T.BasicShadowMap; r.info.autoReset = false;
     this.cam = new T.OrthographicCamera(-1, 1, 1, -1, 1, DIST * 2.2); this.at = new T.Vector3(); this.zoom = 1; this.shake = 0;
     this.scene = new T.Scene(); this.scene.matrixWorldAutoUpdate = true;
-    this.sun = new T.DirectionalLight(0xffffff, 1); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -.0012; this.sun.shadow.normalBias = .03;
+    this.sun = new T.DirectionalLight(0xffffff, 1); this.sun.castShadow = true; this.sun.shadow.mapSize.setScalar(Pace.map(2048)); this.sun.shadow.bias = -.0012; this.sun.shadow.normalBias = .03;
     this.scene.add(this.sun, this.sun.target);
     const q = new T.PlaneGeometry(2, 2), pass = (f, u) => { const m = new T.ShaderMaterial({ vertexShader: FSQ, fragmentShader: f, uniforms: u, depthTest: false, depthWrite: false }); const s = new T.Scene(); const mesh = new T.Mesh(q, m); mesh.frustumCulled = false; s.add(mesh); return { s, u: m.uniforms, m }; };
     this.pc = pass(COMPOSE, { tC: { value: null }, tN: { value: null }, tD: { value: null }, uRes: U.uRes, uTime: U.uTime, uShaft: { value: 0 }, uMist: { value: 0 }, uMistY: { value: 0 }, uSat: { value: 1 }, uCon: { value: 1 }, uFrost: U.uFrost, uDark: { value: 0 }, uMistCol: { value: new T.Color() }, uShaftCol: { value: new T.Color() }, uLow: { value: new T.Color(1, 1, 1) }, uHigh: { value: new T.Color(1, 1, 1) }, uEdge: { value: new T.Color(.2, .2, .3) }, uInv: { value: new T.Matrix4() }, uSpan: { value: 1 }, uOrigin: { value: new T.Vector2() } });

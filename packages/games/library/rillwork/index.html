@@ -636,7 +636,7 @@ const G3 = { canvas: null, renderer: null, scene: null, cam: null, q: { sym: fal
 
 function initScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  Pace.three(THREE); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.NeutralToneMapping; renderer.toneMappingExposure = 1.0;
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 1, 80);
   Object.assign(G3, { canvas, renderer, scene, cam });
@@ -655,7 +655,7 @@ function initScene(canvas) {
   G3.envCube = crt.texture;
 
   const sun = new THREE.DirectionalLight('#fff1dc', 2.9); G3.sun = sun;
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; sun.shadow.radius = 7; sun.shadow.intensity = .72;
+  sun.castShadow = true; sun.shadow.mapSize.setScalar(Pace.map(2048)); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; sun.shadow.radius = 7; sun.shadow.intensity = .72;
   scene.add(sun, sun.target, new THREE.HemisphereLight('#fffaf2', '#d8bfae', 1.25));
 
   G3.dot = dotTex(); G3.atlas = glyphTex();
@@ -890,7 +890,7 @@ function load(i, title = false) {
 // ---- framing: fit the board between the bars, keep the tray under the thumb
 function layout() {
   const W = innerWidth, H = innerHeight, r = G3.renderer; if (!B || !W || !H) return;
-  r.setPixelRatio(view.dpr ||= Math.min(devicePixelRatio || 1, 2)); r.setSize(W, H, false);
+  r.setPixelRatio(Pace.dpr(2)); r.setSize(W, H, false);
   const cs = getComputedStyle(document.documentElement), sa = parseFloat(cs.getPropertyValue('--sat')) || 0, sb = (parseFloat(cs.getPropertyValue('--sab')) || 0);
   const b = B.box, n = B.L.s.length, wide = W > H * 1.05; const low = H < 560 && wide; let top = (low ? 8 : 74) + sa, bot = (H < 560 ? 70 : 104) + sb, s, px = W / 2, py;
   if (attract) { if (wide) { s = Math.min(H * .92 / b.h, W * .42 / b.w); px = W * .7; py = H * .5; const pw = (b.w + .24) * s, x = Math.max(24, px - 1.5 * pw) + .1 * pw; $('titlein').style.cssText = `left:${x}px;width:${px - .6 * pw - x}px;--h1:${pw * .21}px`; } else { s = Math.min(W * .86 / b.w, H * .56 / b.h); py = H * .66; $('titlein').style.cssText = ''; } }
@@ -1014,7 +1014,7 @@ function poseTray(dt) {
 }
 
 // ---- main loop
-let lastT = 0, slow = 0, fastN = 0;
+let lastT = 0; Pace.on(() => layout());
 function step(dt) {
   if (rew) { rew.t += dt; const q = clamp(rew.t / rew.d); clock = rew.a + (rew.goal - rew.a) * ease(q); if (q >= 1) endRewind(); }
   else { clock += dt * speed(); for (const h of hist) while (h.fi < h.ev.length && h.ev[h.fi].t <= clock) fire(h.ev[h.fi++]); }
@@ -1024,8 +1024,7 @@ function step(dt) {
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - lastT) / 1000, dt = Math.min(.05, raw || .016); lastT = now; if (!B || document.hidden) return;
   Snd.tick(); if (screen === 'map') return;
-  step(dt); camera(dt); pose(); poseTray(dt); G3.fx.tick(dt); G3.renderer.render(G3.scene, G3.cam);
-  if (raw < .2) { slow = raw > .024 ? slow + 1 : Math.max(0, slow - .5); if (slow > 40 && view.dpr > 1) { slow = 0; view.dpr = Math.max(1, view.dpr - .25); layout(); if (view.dpr <= 1.25 && G3.sun.shadow.mapSize.x > 1024) { G3.sun.shadow.mapSize.set(1024, 1024); G3.sun.shadow.map?.dispose(); G3.sun.shadow.map = null; } } }
+  step(dt); camera(dt); pose(); poseTray(dt); G3.fx.tick(dt); Pace.shadows(G3.renderer); G3.renderer.render(G3.scene, G3.cam); Pace.tick(raw);
 }
 
 // ---- touch, mouse, keys

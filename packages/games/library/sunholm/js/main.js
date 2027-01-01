@@ -314,7 +314,7 @@ function handle(e) {
 // ---- the clock ---------------------------------------------------------------------------------------------
 let last = 0, acc = 0;
 function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.min(0.1, (now - last) / 1000 || 0.016); last = now; if (screen === 'isles') return;
+  requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = Math.min(0.1, raw || 0.016); last = now; if (screen === 'isles') return; Pace.tick(raw);
   const run = screen === 'title' ? 1 : paused ? 0 : speed; if (screen === 'title') { view.to.yaw += dt * 0.035; } else if (!paused) keysMove(dt);
   if (screen === 'game' && run) { acc += dt * run; let paint = 0; while (acc >= 0.25) { acc -= 0.25; town.step(0.25); for (const e of town.events.splice(0)) { const r = handle(e); if (r === 'paint') paint = Math.max(paint, 1); if (r === 'all') paint = 2; } } if (paint === 2) view.refresh(); else if (paint) { view.stand(); view.paint(); }
     if (!town.ask && !(town.isle.id === 'pippin' && town.lesson < LESSONS.length) && town.pop > 15) { town.wait -= dt; if (town.wait <= 0) { town.ask = makeAsk(town); town.wait = 20; } } if (town.touched && now - savedAt > 12000) save(); }

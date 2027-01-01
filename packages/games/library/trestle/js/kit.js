@@ -19,7 +19,7 @@ function noisePicture() {
   const n = 512, d = new Uint8Array(n * n * 4), R = random(5), lat = (k) => Float32Array.from({ length: k * k }, R), at = (g, k, x, y) => { const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, f = a * a * (3 - 2 * a), h = b * b * (3 - 2 * b), I = i % k, J = j % k, I1 = (i + 1) % k, J1 = (j + 1) % k; return (g[J * k + I] * (1 - f) + g[J * k + I1] * f) * (1 - h) + (g[J1 * k + I] * (1 - f) + g[J1 * k + I1] * f) * h; };
   const one = lat(64), oct = [32, 64, 128, 256].map((k) => [k, lat(k)]), amp = [.5, .27, .15, .08];
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const o = (j * n + i) * 4; let f = 0; oct.forEach(([k, g], q) => { f += at(g, k, i / n * k, j / n * k) * amp[q]; }); d[o] = at(one, 64, i / 8, j / 8) * 255; d[o + 1] = f * 255; d[o + 3] = 255; }
-  const t = new T.DataTexture(d, n, n); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  const t = new T.DataTexture(d, n, n); t.wrapS = t.wrapT = T.RepeatWrapping; t.minFilter = T.LinearMipmapLinearFilter; t.magFilter = T.LinearFilter; t.generateMipmaps = true; t.anisotropy = Pace.weak ? 1 : 4; t.needsUpdate = true; return t;
 }
 export const HAZE = `uniform vec3 uFogA, uFogB, uFogSun, uSunDir; uniform float uFar, uTime, uMist, uWater, uLamp;
 vec3 hazeAt(vec3 dir, float y){ float s = max(dot(dir, normalize(vec3(uSunDir.x, uSunDir.y * .5, uSunDir.z))), 0.); return mix(mix(uFogA, uFogB, smoothstep(-6., 46., y)), uFogSun, pow(s, 5.) * .75); }
@@ -30,7 +30,7 @@ air.uNoise = { value: noisePicture() };
 // in red and green, how open it is to the light in blue, and a shade for each block in alpha.
 air.uRock = { value: null };
 export function carve(r) {
-  if (air.uRock.value) return; const n = 1024, t = new T.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, anisotropy: Math.min(8, r.capabilities.getMaxAnisotropy()) });
+  if (air.uRock.value) return; const n = 1024, t = new T.WebGLRenderTarget(n, n, { depthBuffer: false, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, magFilter: T.LinearFilter, wrapS: T.RepeatWrapping, wrapT: T.RepeatWrapping, anisotropy: Pace.weak ? 1 : Math.min(8, r.capabilities.getMaxAnisotropy()) });
   const m = new T.ShaderMaterial({ depthTest: false, depthWrite: false, vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `varying vec2 u;
     vec3 h3(vec2 p){ vec3 q = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973)); q += dot(q, q.yxz + 33.33); return fract((q.xxy + q.yzz) * q.zyx); }
     // x: height, y: distance to the nearest crack, z: a number for the block

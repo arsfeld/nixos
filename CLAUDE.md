@@ -888,6 +888,10 @@ request before asking Authelia: keep that first. Writes carry a revision, and a 
 elsewhere in between is merged by the game's rule in
 `web/games.js`. The homepage puts recently played games on top (`playedAt`), across browsers for
 whoever is signed in. How to add or update a game is at the top of `packages/games/package.nix`.
+**Slow screens:** `web/pace.js`, in every page, tells the 3D games how sharp to draw, and gives up pixels and shadow detail only where
+frames come late (Alex's Teclast T50 Plus, a Mali-G57, starts there). A new 3D game must use it (`Pace.dpr`, `on`, `tick`; the list is at
+its top) instead of reading `devicePixelRatio`. How each game ran is in `/var/lib/games/.pace.jsonl` on galactica: frame times in ms (`p50`,
+`p95`), `script` ms a frame, pixel ratio and graphics chip, never who played. `script` well under `p50` means the graphics chip is the slow part.
 Rillwork's look (every level a page of an inventor's notebook) is `library/rillwork/notebook.js`; its rules and levels are in its `index.html`.
 Lodestar's puzzles (`library/catchwork/js/puzzles.js`) are generated and each has exactly one
 answer; `js/logic.js` holds the solver, so check any new puzzle with `Logic` before adding it.

@@ -15,12 +15,12 @@ const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = smooth
 export class View {
   constructor(canvas) {
     this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-    this.r.shadowMap.enabled = true; this.r.shadowMap.type = T.PCFSoftShadowMap; this.r.shadowMap.autoUpdate = false; this.r.toneMapping = T.NoToneMapping;
+    Pace.three(T); this.r.shadowMap.enabled = true; this.r.shadowMap.type = T.PCFSoftShadowMap; this.r.shadowMap.autoUpdate = false; this.r.toneMapping = T.NoToneMapping;
     this.cam = new T.OrthographicCamera(-1, 1, 1, -1, 1, 160); this.time = 0; this.zoom = 1; this.pan = { x: 0, z: 0 }; this.inset = { t: 0, b: 0, l: 0, r: 0 };
     this.fit = { x: 14, z: 8, s: 40 }; this.gridOn = 0; this.grid = 0; this.symbols = false; this.pop = new Map(); this.sparks = []; this.shake = 0; this.calm = false; this.shades = 3;
     this.uni = { uTime: { value: 0 }, uGrid: { value: 0 }, uBox: { value: new T.Vector4() }, uField: { value: null }, uSpan: { value: new T.Vector4() }, uBoard: { value: new T.Vector2() }, uBorn: { value: 0 }, uNight: { value: 0 }, uPx: { value: 40 } };
     for (const k of ['land', 'shade', 'water', 'deep', 'bank', 'foam']) this.uni['c_' + k] = { value: new T.Color() };
-    this.cars = carModel(); this.dpr = Math.min(devicePixelRatio || 1, 3);
+    this.cars = carModel(); this.dpr = Pace.dpr(2.5);
     this.glow = this.lit({ vertexColors: true }, `#include <common>\nattribute float glow; varying float vGlow;`, null, '#include <begin_vertex>\nvGlow = glow;', '#include <common>\nvarying float vGlow; uniform float uNight;', ['#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, diffuseColor.rgb, vGlow * uNight);\n#include <opaque_fragment>']);
     this.roadMat = this.lit({ vertexColors: true, side: T.DoubleSide }, '#include <common>\nattribute vec2 side; attribute float born; uniform float uBorn;', null,
       '#include <begin_vertex>\nfloat q = clamp((uBorn - born) / .28, 0., 1.); float e = 1. + 2.2 * pow(q - 1., 3.) + 1.2 * pow(q - 1., 2.); transformed.xz += side * max(e, 0.);', null, ['#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;']);
@@ -42,7 +42,7 @@ export class View {
     const dim = night ? [.5, .56, .78] : [.6, .635, .74], sunAt = this.sunAt = new T.Vector3(-.62, 1, -.34).normalize(), up = sunAt.y;
     this.scene.add(new T.AmbientLight(new T.Color().setRGB(...dim, T.LinearSRGBColorSpace), Math.PI));
     this.sun = new T.DirectionalLight(new T.Color().setRGB(...dim.map((v) => (1 - v) / up), T.LinearSRGBColorSpace), Math.PI);
-    this.sun.castShadow = true; const c = this.sun.shadow; c.mapSize.set(2048, 2048); c.radius = 3; c.bias = -.0006; c.normalBias = .012; this.scene.add(this.sun, this.sun.target);
+    this.sun.castShadow = true; const c = this.sun.shadow; c.mapSize.setScalar(Pace.map(2048)); c.radius = 3; c.bias = -.0006; c.normalBias = .012; this.scene.add(this.sun, this.sun.target);
     for (const k of ['land', 'shade', 'water', 'deep', 'bank', 'foam']) this.uni['c_' + k].value.set(L[k]);
     this.uni.uBoard.value.set(sim.cols, sim.rows);
     this.field(); this.ground(); this.hills(); this.trees();
@@ -246,7 +246,7 @@ export class View {
 
   // ---------------------------------------------------------------- the camera
 
-  size(w, h, dpr) { this.w = w; this.h = h; this.r.setPixelRatio(dpr); this.r.setSize(w, h, false); this.aim(1); }
+  size(w, h) { this.w = w; this.h = h; this.r.setPixelRatio(this.dpr = Pace.dpr(2.5)); this.r.setSize(w, h, false); this.aim(1); }
   // Shows the city's present edges between the bars, unless the player has zoomed in by hand.
   goal() { const s = this.sim, R = s.region(), i = this.inset, w = this.w - i.l - i.r, h = this.h - i.t - i.b, k = Math.cos(TILT), fit = Math.min(w / (R.w + .3), h / ((R.h + .3) * k + .3)); return { fit, s: fit * this.zoom, x: R.x + R.w / 2 + this.pan.x, z: R.z + R.h / 2 + this.pan.z, ox: (i.l - i.r) / 2, oy: (i.t - i.b) / 2 }; }
   aim(f) {

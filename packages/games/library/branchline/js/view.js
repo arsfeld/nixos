@@ -42,12 +42,12 @@ const M = new T.Matrix4(), Q = new T.Quaternion(), P3 = new T.Vector3(), S3 = ne
 
 export class View {
   constructor(canvas) {
-    const r = this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.toneMapping = T.NoToneMapping;
+    const r = this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); Pace.three(T); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.toneMapping = T.NoToneMapping;
     this.cam = new T.PerspectiveCamera(30, 1, .5, 220); this.scene = new T.Scene(); this.at = { x: 30, y: 30, d: 24, yaw: -.42, h: 0 }; this.to = { ...this.at }; this.o = { a: {}, b: {} };
-    this.hemi = new T.HemisphereLight('#fff', '#888', 1.5); this.sun = new T.DirectionalLight('#fff', 2.4); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -.0006; this.sun.shadow.normalBias = .02; this.scene.add(this.hemi, this.sun, this.sun.target);
+    this.hemi = new T.HemisphereLight('#fff', '#888', 1.5); this.sun = new T.DirectionalLight('#fff', 2.4); this.sun.castShadow = true; this.sun.shadow.mapSize.setScalar(Pace.map(2048)); this.sun.shadow.bias = -.0006; this.sun.shadow.normalBias = .02; this.scene.add(this.hemi, this.sun, this.sun.target);
     this.solid = mat({ key: 'solid' }); this.painted = mat({ ...SLOT, key: 'painted' }); this.models = new Map(); this.fx = []; this.cull = 0;
   }
-  resize(w, h, dpr) { this.r.setPixelRatio(min(dpr, 2)); this.r.setSize(w, h, false); this.w = w; this.h = h; this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
+  resize(w, h) { this.r.setPixelRatio(Pace.dpr(2)); this.r.setSize(w, h, false); this.w = w; this.h = h; this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
 
   // ---- a region
   show(sim) {
@@ -372,7 +372,7 @@ export class View {
     air.uTime.value = time; const y = (this.sim.t / YEAR) % 1, L = this.look; air.uCold.value = L.snow || L.strata ? 0 : clamp(1 - abs(y < .5 ? y : y - 1) * 9, 0, 1) * .9; this.aim(dt); if (this.hints && abs(this.at.d - (this.hintD || 0)) > .4) { this.hintD = this.at.d; for (const m of this.hints.children) m.size2?.(); }
     for (const w of this.works) for (const [m, k, v] of w.spin) { if (k === 'nod') m.rotation.z = sin(time * 1.9 * v) * .28; else m.rotation.z = time * v; }
     this.chim = (this.chim || 0) - dt; if (this.chim < 0) { this.chim = .24; if (this.near) for (const w of this.works) for (const [x, h, z] of w.w.smoke) if (w.p.station && hypot(w.p.x - this.at.x, w.p.y - this.at.y) < this.at.d && Math.random() < .6) this.puff(w.p.x + x, w.m.position.y + h, w.p.y + z, .085, '#e9e2d6', 0, 0, 3.2); }
-    this.traffic.draw(speed ? min(.12, dt * min(2.5, speed)) : 0); this.drawTrains(dt * min(3, speed)); this.work(dt); this.drawSmoke(dt * (speed ? min(2, speed) : 0)); this.r.render(this.scene, this.cam);
+    this.traffic.draw(speed ? min(.12, dt * min(2.5, speed)) : 0); this.drawTrains(dt * min(3, speed)); this.work(dt); this.drawSmoke(dt * (speed ? min(2, speed) : 0)); Pace.shadows(this.r); this.r.render(this.scene, this.cam);
   }
 }
 // The ballast, with where each point lies across and along the track kept for its shader.

@@ -257,13 +257,12 @@ cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setTimeout(
 
 // ---------------------------------------------------------------- every frame
 
-let last = 0, slowFrames = 0, frames = 0, odd = 0;
+let last = 0, odd = 0;
 function frame(now) {
   requestAnimationFrame(frame); if (!level || document.hidden || !view.world) return; const raw = last ? (now - last) / 1000 : 0, dt = Math.min(raw, .05); if (dt && idle > 1.2 && state === 'build' && !dirty && (odd ^= 1)) return; last = now; idle += dt;
   if (state === 'build') { if (drag?.kind === 'draw' || drag?.kind === 'move') edge(dt); view.ease(dt, 5); view.place(view.eye); drawBuild(now); finger(now); } else if (state === 'run') { runFrame(dt); view.ease(dt, 2.6); } else { orbit += dt; sim.run(dt); sim.events.length = 0; view.drive(sim, design); if (sim.over && sim.rides.at(-1).bodies.at(-1).x > level.w + 26) demo(); frameShow(false); view.ease(dt, 1.4); }
   view.draw(dt);
-  // Give up some sharpness if this machine cannot keep up.
-  if (raw > 0 && raw < .3 && idle < 1.2 | state !== 'build') { frames++; if (raw > .024) slowFrames++; if (frames >= 90) { if (slowFrames > 55 && view.quality > .5) { view.quality = Math.max(.5, view.quality - .17); view.size(); } frames = slowFrames = 0; } }
+  if (idle < 1.2 || state !== 'build') Pace.tick(raw);
 }
 // Drag a piece to the edge of the screen and the view follows.
 function edge(dt) { const m = 44, g = drag, vx = g.px < m ? -1 : g.px > view.w - m ? 1 : 0, py = g.py, vy = py < 80 ? 1 : py > view.h - 60 ? -1 : 0; if (!vx && !vy || cam.dist > whole * .97 || !g.moved && g.kind === 'draw') return; cam.x += vx * dt * cam.dist * .22; cam.y += vy * dt * cam.dist * .16; aim(); snapEye(); view.place(view.eye); pull(); }

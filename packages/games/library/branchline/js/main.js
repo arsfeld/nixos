@@ -390,23 +390,21 @@ function edge(dt) { if (!['draw', 'rub', 'hold'].includes(drag?.kind) || hypot(d
 
 // ---- the loop
 function frame(now) {
-  requestAnimationFrame(frame); const dt = min(.1, (now - last) / 1000); last = now; clock += dt; if (!sim) return; const run = demo ? 1 : held ? 0 : speed;
+  requestAnimationFrame(frame); const raw = (now - last) / 1000, dt = min(.1, raw); last = now; clock += dt; if (!sim) return; const run = demo ? 1 : held ? 0 : speed;
   if (run) { debt += dt * run; let n = 0; while (debt >= STEP && n++ < 24) { debt -= STEP; sim.tick(); } if (n >= 24) debt = 0; } if (sim.events.length) events();
   if (demo && screen === 'title') filmTitle(dt); if (follow && !follow.gone && follow.px !== undefined) { const tall = view.h > view.w, D = view.to.d; view.to.x = follow.px - (tall ? Math.sin(view.to.yaw) * D * .2 : Math.cos(view.to.yaw) * D * .12); view.to.y = follow.pz + (tall ? Math.cos(view.to.yaw) * D * .2 : -Math.sin(view.to.yaw) * D * .12); } edge(dt);
-  if (screen === 'regions') return; pace(dt); view.draw(dt, clock, run); if (screen !== 'hud') return; moveMarks(); movePins(); moveFloats(dt); pointFinger(clock);
+  if (screen === 'regions') return; Pace.tick(raw); view.draw(dt, clock, run); if (screen !== 'hud') return; moveMarks(); movePins(); moveFloats(dt); pointFinger(clock);
   if (clock > hudAt) { hudAt = clock + .12; hud(); freshMarks(); lookForJams(); if (run) chuffs(); } if (clock - stashed > 25 && run && !drag) stash();
 }
-// A phone that cannot keep up draws fewer pixels.
-let slow = 0, dpr = 2; function pace(dt) { slow += ((dt > .027 ? 1 : 0) - slow) * .02; if (slow > .6 && dpr > 1.1 && !document.hidden) { dpr -= .3; slow = 0; resize(); } }
 let beatAt = 0; function chuffs() { let g = 0, v = 0, d = false; for (const t of view.heads) { if (t.v < .1) continue; const n = near(t.px, t.pz); if (n > g) { g = n; v = t.v; d = t.e.from > 1945; } } if (g > .25 && clock > beatAt) { beatAt = clock + clamp(.34 / v / min(1.6, speed), .11, .5); Sound.chuff(g * .8, v, d); } }
 // An iPhone that opens the game from its home screen can say the page is shorter than the screen by
 // the height of the clock, which leaves a bare strip along the bottom.
 function resize() {
   const b = document.body, root = document.documentElement, gap = window.screen.height - innerHeight, top = parseFloat(window.getComputedStyle($('#veil')).paddingTop) || 0; root.style.height = b.style.height = navigator.standalone && innerWidth === window.screen.width && gap > 0 && gap < 70 && top > 20 ? window.screen.height + 'px' : '';
-  view.resize(b.clientWidth, b.clientHeight, min(dpr, devicePixelRatio || 1));
+  view.resize(b.clientWidth, b.clientHeight);
 }
 function boot() {
-  read(); view = new View($('#stage')); resize(); Sound.volumes(save.set); addEventListener('resize', resize);
+  read(); view = new View($('#stage')); Pace.on(resize); resize(); Sound.volumes(save.set); addEventListener('resize', resize);
   addEventListener('pointerdown', down); addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up); addEventListener('contextmenu', (e) => e.preventDefault()); for (const t of ['gesturestart', 'gesturechange', 'dblclick']) document.addEventListener(t, (e) => e.preventDefault(), { passive: false }); document.addEventListener('touchmove', (e) => { if (!e.target.closest('#sheet,#regions,#shade')) e.preventDefault(); }, { passive: false });
   $('#stage').addEventListener('wheel', (e) => { e.preventDefault(); if (screen === 'hud') view.to.d = clamp(view.to.d * Math.exp(clamp(e.deltaY, -60, 60) * .004), view.low, FAR()); }, { passive: false }); $('#marks').addEventListener('wheel', (e) => { e.preventDefault(); view.to.d = clamp(view.to.d * Math.exp(clamp(e.deltaY, -60, 60) * .004), view.low, FAR()); }, { passive: false });
   $('#toList').onclick = () => { Sound.start(); Sound.tap(); regions(); }; $('#toSet').onclick = () => { Sound.start(); card(`<h2>Settings</h2>${sets()}<button class="act" data-x>Done</button>`, setsOn); }; for (const b of $$('[data-home]')) b.onclick = () => { Sound.tap(); title(); };

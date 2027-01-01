@@ -34,7 +34,7 @@ const shown = (n, max) => (n <= 5 ? Math.min(n, max) : Math.min(max, 5 + Math.fl
 
 export async function makeScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
+  Pace.three(THREE); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.NoToneMapping;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 1, 0.1, 90);
   const U = {
@@ -42,7 +42,7 @@ export async function makeScene(canvas) {
     caus: { value: null }, causK: { value: 1 }, glowK: { value: 1 }, sunC: { value: col('#fff') }, ray: { value: 0.3 }, moon: { value: 0 }, night: { value: 0 }, horizon: { value: 0.5 }, poke: { value: new THREE.Vector4(0, -99, 0, 0) },
   };
   const sun = new THREE.DirectionalLight('#fff', 3); sun.position.set(-3.5, 11, 5.5); sun.castShadow = true;
-  sun.shadow.mapSize.set(1536, 1536); Object.assign(sun.shadow.camera, { left: -6.5, right: 6.5, top: 6.5, bottom: -6.5, near: 1, far: 26 }); sun.shadow.normalBias = 0.035; sun.shadow.bias = -0.0006; sun.shadow.radius = 3;
+  sun.shadow.mapSize.setScalar(Pace.map(1536)); Object.assign(sun.shadow.camera, { left: -6.5, right: 6.5, top: 6.5, bottom: -6.5, near: 1, far: 26 }); sun.shadow.normalBias = 0.035; sun.shadow.bias = -0.0006; sun.shadow.radius = 3;
   const fill = new THREE.HemisphereLight('#fff', '#333', 1.2); scene.add(sun, fill);
 
   // ---- light through a moving surface, drawn once and scrolled in two layers ----
@@ -286,7 +286,7 @@ export async function makeScene(canvas) {
   // ---- camera ----
   const view = { w: 1, h: 1, pad: { l: 0, r: 0, t: 0, b: 0 }, yaw: 0, yawV: 0, tilt: 0.34, zoom: 1, zoomTo: 1, size: 3.0, sizeTo: 3.0, dist: 9, aspect: 1, hover: 3, lift: 0, pr: 1, pads: [0, 0, 0, 0] };
   function resize(w, h, pad, snap) {
-    view.w = w; view.h = h; view.pad = pad; renderer.setPixelRatio(view.pr); renderer.setSize(w, h, false); renderer.getDrawingBufferSize(U.res.value); if (snap) view.pads = [pad.l, pad.r, pad.t, pad.b];
+    view.w = w; view.h = h; view.pad = pad; renderer.setPixelRatio(view.pr = Pace.dpr(2)); renderer.setSize(w, h, false); renderer.getDrawingBufferSize(U.res.value); if (snap) view.pads = [pad.l, pad.r, pad.t, pad.b];
   }
   function aim(dt) {
     const T = [view.pad.l, view.pad.r, view.pad.t, view.pad.b], e = Math.min(1, dt * 6); view.pads = view.pads.map((v, k) => v + (T[k] - v) * e);
@@ -328,7 +328,6 @@ export async function makeScene(canvas) {
   }
 
   // ---- each frame ----
-  let slow = 0, frames = 0;
   function frame(dt) {
     const t = (U.time.value += dt);
     U.poke.value.w *= Math.exp(-dt * 2.6);
@@ -352,8 +351,6 @@ export async function makeScene(canvas) {
     for (const p of live2) { const u = p.age / p.life; sparks.P[n * 3] = p.x; sparks.P[n * 3 + 1] = p.y; sparks.P[n * 3 + 2] = p.z; sparks.C[n * 4] = p.c.r; sparks.C[n * 4 + 1] = p.c.g; sparks.C[n * 4 + 2] = p.c.b; sparks.C[n * 4 + 3] = Math.min(1, u * 9) * (1 - u) ** 0.7; sparks.S[n++] = p.s; }
     sparks.g.setDrawRange(0, n); sparks.flush();
     runSpawn(dt); aim(dt); renderer.render(scene, camera);
-    // Fewer pixels on a machine that cannot keep up. Never fewer things.
-    if (dt < 0.2 && !document.hidden) { slow = lerp(slow, dt, 0.05); if (++frames > 90 && slow > 0.027 && view.pr > 0.8) { view.pr = Math.max(0.8, view.pr * 0.8); frames = 0; slow = 0.016; resize(view.w, view.h, view.pad); } }
   }
   let stale = true; const grownTo = CORALS.map(() => 1);
 
@@ -418,7 +415,7 @@ export async function makeScene(canvas) {
     },
     renderer, U, LOOK,
   };
-  view.pr = Math.min(devicePixelRatio || 1, 2);
+  view.pr = Pace.dpr(2); Pace.on(() => resize(view.w, view.h, view.pad));
   setLook('jade');
   return api;
 }

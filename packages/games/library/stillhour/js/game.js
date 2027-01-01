@@ -24,11 +24,10 @@ export class Game {
   constructor() {
     this.P = new Painter($('#stage')); this.clock = 0; this.jobs = []; this.actors = new Map(); this.busy = 0; this.held = new Set(); this.stick = null; this.want = null; this.cam = { p: new V(), z: 1, on: null }; this.hourA = this.hourB = 'dawn'; this.ht = 1; this.hT = 1; this.dark = 0; this.darkTo = 0; this.freeze = 0; this.shake = 0;
     const d = this.data = this.read(); this.opts = { music: 2, sound: 3, text: 0, active: 0, hard: 1, shake: 1, ...d.opts }; this.audio = new Audio(this); this.fx = new Fx(this.P.scene); this.ui = new UI(this); this.input();
-    addEventListener('resize', () => this.size()); this.size(); let last = 0; const loop = (t) => { requestAnimationFrame(loop); if (this.manual) return; const dt = Math.min(.05, (t - last) / 1000 || 0); last = t; if (document.hidden) return; this.step(dt); this.draw(); this.pace(dt); }; requestAnimationFrame(loop);
+    addEventListener('resize', () => this.size()); this.size(); let last = 0; const loop = (t) => { requestAnimationFrame(loop); if (this.manual) return; const raw = (t - last) / 1000, dt = Math.min(.05, raw || 0); last = t; if (document.hidden) return; this.step(dt); this.draw(); Pace.tick(raw); this.P.lite = Pace.light; }; requestAnimationFrame(loop);
     addEventListener('pagehide', () => this.write()); document.addEventListener('visibilitychange', () => document.hidden && this.write());
   }
   // A device that cannot keep up mirrors the water and casts shadows on every other frame.
-  pace(dt) { if (dt > .04) return; this.slow = (this.slow || .016) * .985 + dt * .015; if (this.slow > .023 && this.clock > 6) this.P.lite = 1; }
   size() { this.P.resize(innerWidth, innerHeight, Math.min(3, devicePixelRatio || 1)); this.tallScreen = innerHeight > innerWidth; }
   // ——— saves
   read() { try { const d = JSON.parse(localStorage.getItem(KEY)); if (d?.v === 1) return d; } catch { /* start clean */ } return { v: 1, slots: [null, null, null], cur: 0, opts: {} }; }

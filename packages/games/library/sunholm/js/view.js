@@ -108,17 +108,17 @@ class Puffs {
 export class View {
   constructor(canvas) {
     this.canvas = canvas; const r = (this.r = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }));
-    r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.12;
+    Pace.three(T); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.toneMapping = T.NeutralToneMapping; r.toneMappingExposure = 1.12;
     this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(26, 1, 0.5, 260); this.sun = new T.DirectionalLight('#fff', 3); this.sky = new T.HemisphereLight('#fff', '#ccc', 1.2);
-    this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.025; this.sun.shadow.radius = 3.5; this.scene.add(this.sun, this.sun.target, this.sky);
-    this.mat = material(); this.root = new T.Group(); this.scene.add(this.root); this.geo = {}; this.batches = {}; this.quality = 1; this.dpr = min(devicePixelRatio || 1, 2);
+    this.sun.castShadow = true; this.sun.shadow.mapSize.setScalar(Pace.map(2048)); this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.025; this.sun.shadow.radius = 3.5; this.scene.add(this.sun, this.sun.target, this.sky);
+    this.mat = material(); this.root = new T.Group(); this.scene.add(this.root); this.geo = {}; this.batches = {}; this.dpr = Pace.dpr(2); Pace.on(() => this.resize());
     this.at = { x: 0, z: 0, d: 24, yaw: PI / 4, tilt: 0 }; this.to = { ...this.at }; this.hour = 0.16; this.dayLength = 260; this.frozen = null; this.shake = 0;
     this.smokeP = new Puffs(this.scene, 420, false); this.glowP = new Puffs(this.scene, 420, true); this.water = this.makeWater(); this.icons = this.makeIcons();
-    this.v = new T.Vector3(); this.ray = new T.Raycaster(); this.frames = 0; this.slow = 0; this.anim = new Map(); this.marks = []; this.resize();
+    this.v = new T.Vector3(); this.ray = new T.Raycaster(); this.frames = 0; this.anim = new Map(); this.marks = []; this.resize();
   }
   geometry(k, i = 0) { return (this.geo[k + i] ||= MODELS[k][i]().done()); }
   batch(k, i = 0, shadow = true) { return (this.batches[k + i] ||= new Batch(this.geometry(k, i), this.mat, this.root, shadow)); }
-  resize() { const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight; this.w = w; this.hh = h; this.r.setPixelRatio(this.dpr * this.quality); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 34 : 26; this.cam.updateProjectionMatrix(); this.smokeP.m.uniforms.uS.value = this.glowP.m.uniforms.uS.value = (h * this.dpr * this.quality) / (2 * Math.tan((this.cam.fov * PI) / 360)); this.shadowDue = 1; }
+  resize() { const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight; this.w = w; this.hh = h; this.r.setPixelRatio((this.dpr = Pace.dpr(2))); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.fov = w < h ? 34 : 26; this.cam.updateProjectionMatrix(); this.smokeP.m.uniforms.uS.value = this.glowP.m.uniforms.uS.value = (h * this.dpr) / (2 * Math.tan((this.cam.fov * PI) / 360)); this.shadowDue = 1; }
 
   // ---- the island --------------------------------------------------------------------------
   // Land above level k at a point, 0..1, blended between tile centres so that corners come out round.
@@ -318,12 +318,10 @@ export class View {
   limit() { const m = this.n * 0.55, o = this.to; o.x = clamp(o.x, -m, m); o.z = clamp(o.z, -m, m); o.d = clamp(o.d, 7, this.fit() * 1.05); }
   frame(dt, run = 1) {
     this.now = (this.now || 0) + dt; this.t = this.now; U.time.value = this.now; if (this.frozen === null) this.hour = (this.hour + dt / this.dayLength) % 1;
-    // Too slow for this screen: draw fewer pixels.
-    if (dt > 0.03 && dt < 0.2) this.slow++; else this.slow = max(0, this.slow - 0.5); if (this.slow > 70 && this.quality > 0.55 && !this.keep) { this.quality -= 0.15; this.slow = 0; this.resize(); }
     const k = 1 - Math.exp(-dt * 11); for (const q of ['x', 'z', 'd', 'yaw', 'tilt']) this.at[q] += (this.to[q] - this.at[q]) * k; this.light(); this.aim(); U.grid.value += ((this.gridOn ? 1 : 0) - U.grid.value) * min(1, dt * 9);
     if (this.anim.size || this.glow) this.stand(); this.traffic(dt, this.now, run); this.puff(dt, run); this.drawIcons(this.now);
     const s = this.sun, R = clamp(this.at.d * 0.62, 7, this.n * 0.8); s.target.position.set(this.at.x, 0, this.at.z); s.position.copy(s.target.position).addScaledVector(this.dir, 40); s.target.updateMatrixWorld(); const c = s.shadow.camera; if (abs(c.right - R) > 0.5) { c.left = c.bottom = -R; c.right = c.top = R; c.near = 5; c.far = 90; c.updateProjectionMatrix(); this.shadowDue = 1; }
-    this.frames++; const moved = hypot(this.at.x - (this.sx ?? 99), this.at.z - (this.sz ?? 99)) > 0.02; if (this.shadowDue || moved || this.frames % 3 === 0) { this.r.shadowMap.needsUpdate = true; this.shadowDue = 0; this.sx = this.at.x; this.sz = this.at.z; }
+    this.frames++; const moved = hypot(this.at.x - (this.sx ?? 99), this.at.z - (this.sz ?? 99)) > 0.02; if (Pace.light ? this.frames % (moved ? 2 : 4) === 0 : this.shadowDue || moved || this.frames % 3 === 0) { this.r.shadowMap.needsUpdate = true; this.shadowDue = 0; this.sx = this.at.x; this.sz = this.at.z; }
     this.water.uniforms.uEye.value.copy(this.cam.position); this.r.render(this.scene, this.cam);
   }
 

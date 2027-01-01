@@ -33,10 +33,10 @@ function nextEvent() { return EVENTS.find((e) => !starsOf(e.id) && eventOpen(e))
 // ---- renderer
 let renderer, scene, cam, fx, world = null, race = null, models = [], T = null, W = 1, H = 1, screen = 'title', now = 0, acc = 0, paused = false, ev = null, par = 0, ghost = null, tape = null, low = false, dpr = 1;
 function initGL() {
-  renderer = new THREE.WebGLRenderer({ canvas: $('stage'), antialias: true, powerPreference: 'high-performance' }); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  low = touchy && (navigator.hardwareConcurrency || 8) <= 4; dpr = min(devicePixelRatio || 1, touchy ? 2 : 2); scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(60, 1, .3, 3000); fx = makeFx(scene); makeMarks(); size(); addEventListener('resize', size);
+  renderer = new THREE.WebGLRenderer({ canvas: $('stage'), antialias: true, powerPreference: 'high-performance' }); Pace.three(THREE); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+  low = Pace.weak || touchy && (navigator.hardwareConcurrency || 8) <= 4; Pace.on(size); scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(60, 1, .3, 3000); fx = makeFx(scene); makeMarks(); size(); addEventListener('resize', size);
 }
-function size() { W = innerWidth; H = innerHeight; renderer.setPixelRatio(dpr); renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); }
+function size() { W = innerWidth; H = innerHeight; renderer.setPixelRatio(dpr = Pace.dpr(2)); renderer.setSize(W, H, false); cam.aspect = W / H; cam.updateProjectionMatrix(); }
 
 let built = '';
 function load(place, key, def) {
@@ -267,11 +267,10 @@ function sound() {
 }
 
 // ---- the frame
-let last = 0, slow = 0, frames = 0;
+let last = 0;
 function frame(ms) {
   requestAnimationFrame(frame); const raw = (ms - last) / 1000; last = ms; if (document.hidden || !race) return; const dt = clamp(raw, .001, .05); if (!paused) now += dt;
-  // on a machine that cannot keep up, draw fewer pixels
-  if (raw < .2 && !paused) { slow += (raw - slow) * .04; if (++frames > 90 && slow > 1 / 46 && dpr > 1) { dpr = max(1, dpr - .34); frames = 0; size(); } else if (frames > 200 && slow > 1 / 36 && !lowShadow) { lowShadow = true; world.group.traverse((o) => { if (o.isInstancedMesh) o.castShadow = false; }); frames = 0; } }
+  if (!paused) Pace.tick(raw);
   if (!paused) { if (screen === 'race' && race.state === 'grid') { frameInput = input(); if (frameInput.boost && count >= 0 && !early) { early = true; note('Too soon', true, 1); } frameInput.boost = false; grid(dt); } else if (screen === 'race') { const b = frameInput.boost; frameInput = input(); frameInput.boost ||= b; if (frameInput.boost && race.t < .28 && race.state === 'go') { frameInput.boost = false; if (!early) { early = true; race.launch(true); } } } simulate(dt); if (noteT > 0 && (noteT -= dt) <= 0) $('note').className = ''; if (screen === 'race') coach(dt); }
   if (res && now > res.at && screen === 'race') showResult();
   const lead = race.you || race.cars[3] || race.cars[0];
@@ -287,7 +286,7 @@ function frame(ms) {
   if (!paused && screen !== 'garage') effects(dt); const y = race.you, fast = y && screen === 'race' && !save.opt.calm ? (y.kick > 0 || y.boost > 0 ? 1 : y.slip > .4 ? .5 : 0) : 0; fx.update(paused ? 0 : dt, renderer.domElement.height, fast);
   tmp.set(lead.x + cos(yaw) * 26, lead.y, lead.z + sin(yaw) * 26); if (screen !== 'race') tmp.set(lead.x, lead.y, lead.z); if (screen === 'garage') tmp.copy(stand); world.update(now, dt, tmp, cam); paintMarks(); if (screen === 'race') { hud(); if (mapTick = !mapTick) dots(); } sound(); renderer.render(scene, cam);
 }
-let lift = 0, lowShadow = false, mapTick = false;
+let lift = 0, mapTick = false;
 
 // ---- screens
 let cameFrom = 'title';

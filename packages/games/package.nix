@@ -16,7 +16,8 @@
 #                    build in vendor/ (GPL-3.0, see vendor/LICENSE); its saves live in the
 #                    nds.v1 localStorage key and are merged per game code.
 #   web/            the homepage and the installable app; sync.js, which the server puts in
-#                    every game's page; games.js, what is known about each game
+#                    every game's page; games.js, what is known about each game; pace.js, also in
+#                    every page, which keeps the 3D games smooth on slow screens
 #   test_tidebloom.mjs  Tidebloom's time and save-joining rules: it earns while closed and may be
 #                    open twice, so a save must never lose hours or be paid for them twice
 #   test_tilewright.mjs  every Tilewright puzzle can be solved without guessing, and its hints are true
@@ -30,6 +31,7 @@
 #   test_huefall.mjs  bonus rounds can be solved and are easy, and ordinary levels stay the boards they were
 #   test_nds.mjs     DS saves stay per game code, round-trip, and fall back when gzip is unavailable
 #   test_saves.mjs   whose save a browser ends up with as people sign in and out
+#   test_pace.mjs    slow screens get fewer pixels until frames are on time, fast ones lose nothing
 #   server.py        serves both and stores saves
 #
 # To add a game: its files in library/, an entry in web/games.js, a panel in web/index.html
@@ -49,7 +51,7 @@
 }: let
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./test_tilewright.mjs ./test_huefall.mjs ./test_cloverleaf.mjs ./test_nds.mjs ./test_trestle.mjs ./test_branchline.mjs ./test_stillhour.mjs ./test_wishfall.mjs ./web ./library];
+    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./test_tilewright.mjs ./test_huefall.mjs ./test_cloverleaf.mjs ./test_nds.mjs ./test_trestle.mjs ./test_branchline.mjs ./test_stillhour.mjs ./test_wishfall.mjs ./test_pace.mjs ./web ./library];
   };
 in
   runCommand "games" {
@@ -61,7 +63,7 @@ in
   } ''
     cd ${src}
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_server
-    node --test test_saves.mjs test_tidebloom.mjs test_tilewright.mjs test_huefall.mjs test_cloverleaf.mjs test_nds.mjs test_trestle.mjs test_branchline.mjs test_stillhour.mjs test_wishfall.mjs
+    node --test test_saves.mjs test_tidebloom.mjs test_tilewright.mjs test_huefall.mjs test_cloverleaf.mjs test_nds.mjs test_trestle.mjs test_branchline.mjs test_stillhour.mjs test_wishfall.mjs test_pace.mjs
 
     mkdir -p $out/share/games
     cp -r server.py web library $out/share/games/

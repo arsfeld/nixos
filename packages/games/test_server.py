@@ -4,6 +4,7 @@ import tempfile
 import threading
 import time
 import unittest
+import unittest.mock
 from pathlib import Path
 
 import server
@@ -56,6 +57,23 @@ class ServerTest(unittest.TestCase):
         got = self.saved()
         self.assertEqual((got["rev"], got["data"]), (2, "two"))
         self.assertEqual([p.name for p in (self.saves / "ana").iterdir()], ["demo.json"])
+
+    def test_how_smoothly_a_game_ran(self):
+        send = lambda body, **kw: self.ask("POST", "/api/pace", body, user=None, **kw)[0]
+        self.assertEqual(send({"game": "demo", "mean": 16.7}), 204)
+        self.assertEqual(send({"game": "demo", "at": "x\n"}), 204)
+        log = (self.saves / ".pace.jsonl").read_text().splitlines()
+        self.assertEqual([json.loads(line)["game"] for line in log], ["demo", "demo"])
+        self.assertEqual(json.loads(log[0])["mean"], 16.7)
+        self.assertEqual(send({"game": "other"}), 400)
+        self.assertEqual(send([]), 400)
+        self.assertEqual(send("{"), 400)
+        self.assertEqual(send({"game": "demo", "x": "y" * 3000}), 413)
+        self.assertEqual(send({"game": "demo"}, **{"Content-Type": "text/plain"}), 415)
+        with unittest.mock.patch.object(server, "PACE_LOG", 10):
+            self.assertEqual(send({"game": "demo"}), 204)
+        self.assertEqual(len((self.saves / ".pace.jsonl").read_text().splitlines()), 1)
+        self.assertEqual(json.loads(self.ask("GET", "/api/saves")[2])["user"], "ana")
 
     def saved(self):
         return json.loads(self.ask("GET", "/api/saves")[2])["saves"]["demo"]

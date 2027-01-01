@@ -503,7 +503,7 @@
   document.addEventListener('visibilitychange', () => { A.pause(document.hidden); last = 0; });
 
   // ---------- boot ----------
-  let last = 0, slow = 0, frames = 0, paintT;
+  let last = 0, paintT;
   function resize() {
     const w = innerWidth, h = innerHeight;
     if (w < 40 || h < 40) return;
@@ -515,8 +515,7 @@
     requestAnimationFrame(frame);
     if (document.hidden) return;
     const dt = last ? (t - last) / 1000 : 0.016; last = t;
-    // Give up resolution before giving up smoothness.
-    if (dt < 0.2) { frames++; slow += dt; if (frames === 90) { if (slow / 90 > 0.0225 && dpr > 1.01) { dpr = Math.max(1, dpr * 0.8); gfx.resize(gfx.W, gfx.H, dpr); } frames = slow = 0; } }
+    Pace.tick(dt);
     if (mode === 'home' && $('veil').hidden) stepDemo();
     if (later.length) { const q = later; later = []; for (const l of q) if (l.g !== G) continue; else if (l.test()) l.fn(); else later.push(l); }
     patience(dt);
@@ -527,7 +526,7 @@
     document.querySelector('[data-go=settings]').innerHTML = ic('gear'); document.querySelector('[data-go=pause]').innerHTML = ic('pause');
     try { gfx = HF.createRenderer($('view')); } catch (e) { console.error(e); }
     if (!gfx) { sheet('none', '<h2>Graphics are off</h2><p>Huefall draws its liquid with WebGL 2, which this browser has turned off or doesn’t support. Try a current version of Chrome, Safari, Firefox or Edge.</p>', { lock: true }); return; }
-    dpr = Math.min(2, devicePixelRatio || 1);
+    Pace.on(() => gfx.resize(gfx.W, gfx.H, dpr = Pace.dpr(2))); dpr = Pace.dpr(2);
     A.set('sfx', D.sound); A.set('music', D.music);
     stage = HF.createStage(gfx);
     gfx.resize(innerWidth, innerHeight, dpr); dress();

@@ -9,6 +9,9 @@ Anyone may play. The user is Caddy's Remote-User header, set by Authelia for who
 in; a guest has none, and their save stays in their browser. The server binds loopback only and
 trusts the header, so Caddy must drop one that a visitor sends.
 
+/api/pace takes a game's own account of how smoothly it ran (web/pace.js) from anyone and adds
+it, with the time and no user or address, to <saves>/.pace.jsonl, which is kept small.
+
 /login is the one page Authelia guards: getting past it means being signed in.
 
 /roms, when given, holds shared .nds files anyone may download through /api/nds/roms
@@ -36,6 +39,8 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 MAX_BODY = 4 << 20  # a DS save is 512 KiB, and an older browser stores it uncompressed
 MAX_STATE = 24 << 20  # gzipped melonDS savestate; a raw one is about 19 MiB
 USER = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}")
+MAX_PACE = 2048  # one report
+PACE_LOG = 1 << 20  # then it becomes .pace.jsonl.1, replacing the one before
 STATE_CODE = re.compile(r"[A-Za-z0-9_-]{1,16}")
 TYPES = {
     ".js": "text/javascript; charset=utf-8",
@@ -52,6 +57,7 @@ TYPES = {
 INJECT = """
 <script type="application/json" id="cloud-save">{save}</script>
 <script src="/games.js"></script>
+<script src="/pace.js"></script>
 <script src="/sync.js"></script>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
@@ -116,6 +122,16 @@ class Saves:
                 os.unlink(tmp)
                 raise
             return True, new
+
+    def add_pace(self, report: dict):
+        line = json.dumps({"at": int(time.time()), **report}) + "\n"
+        path = self.root / ".pace.jsonl"  # no user's name starts with a dot
+        with self.lock:
+            self.root.mkdir(parents=True, exist_ok=True)
+            if path.exists() and path.stat().st_size > PACE_LOG:
+                path.replace(self.root / ".pace.jsonl.1")
+            with path.open("a", encoding="utf-8") as f:
+                f.write(line)
 
     def state_path(self, user: str, code: str) -> Path:
         return self.root / user / ".nds-resume" / f"{code}.bin"
@@ -298,6 +314,29 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = False
         self.server.saves.write_state(user, code, body)
         self.reply(200, {"size": len(body)})
+
+    def do_POST(self):
+        self.close_connection = True
+        if urlsplit(self.path).path != "/api/pace":
+            return self.reply(404, {"error": "not found"})
+        # Another site cannot send JSON here without a preflight, which this never answers.
+        if self.headers.get_content_type() != "application/json":
+            return self.reply(415, {"error": "send JSON"})
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            return self.reply(411, {"error": "length required"})
+        if not 0 < length <= MAX_PACE:
+            return self.reply(413, {"error": "too large"})
+        try:
+            report = json.loads(self.rfile.read(length))
+        except ValueError:
+            report = None
+        if not isinstance(report, dict) or report.get("game") not in self.server.games:
+            return self.reply(400, {"error": "bad report"})
+        self.close_connection = False
+        self.server.saves.add_pace(report)
+        self.reply(204)
 
     def do_PUT(self):
         # Refusals below leave the body unread, so the connection cannot be reused.

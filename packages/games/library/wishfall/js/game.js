@@ -8,16 +8,16 @@ class Game {
   constructor(cv, ui) {
     this.gl = new GL(cv); this.cv = cv; this.ui = ui; this.t = 0; this.last = 0; this.acc = 0; this.state = 'title'; this.sim = null;
     this.parts = []; this.rings = []; this.fx = { dim: 0, flash: 0, blur: 0, focus: [.5, .5], rip: [] }; this.sky = { w0: 0, w1: 0, mix: 0, wake: 0 };
-    this.scale = 1; this.aim = .35; this.aimTo = .35; this.shake = 0; this.zoom = 1; this.fo = [50, 72]; this.slow = 1; this.after = []; this.trail = []; this.art = {}; this.dpr = 1; this.ft = [];
+    this.aim = .35; this.aimTo = .35; this.shake = 0; this.zoom = 1; this.fo = [50, 72]; this.slow = 1; this.after = []; this.trail = []; this.art = {}; this.dpr = 1;
     this.fig = null; this.reveal = 0; this.creature = null; this.calm = false; this.preview = 0; this.kick = 0; this.leap = null;
     this.gl.onrestore = () => { this.art = {}; this.sprites(); };
-    this.sprites(); this.resize(); addEventListener('resize', () => this.resize()); this.attract();
+    this.sprites(); this.resize(); addEventListener('resize', () => this.resize()); Pace.on(() => this.resize()); this.attract();
   }
   sprites() { this.gl.texture('moon', paintMoon()); this.gl.texture('barrel', paintBarrel()); this.gl.texture('ring', paintRing()); }
   need(id, sky) { const k = id + sky; if (!this.art[k]) { const ids = Object.keys(this.art); if (ids.length > 7) { this.gl.gl.deleteTexture(this.gl.tx[ids[0]]); delete this.gl.tx[ids[0]]; delete this.art[ids[0]]; } this.gl.texture(k, paintFigure(id, sky)); this.art[k] = 1; } return k; }
   resize() {
     const w = this.cv.clientWidth || innerWidth, h = this.cv.clientHeight || innerHeight; if (!w || !h) return; this.cw = w; this.ch = h;
-    this.dpr = Math.min(window.devicePixelRatio || 1, 2.5) * this.scale; const px = Math.min(1, Math.sqrt(3.2e6 / (w * h * this.dpr ** 2))); this.dpr *= px;
+    this.dpr = Pace.dpr(2.5); const px = Math.min(1, Math.sqrt(3.2e6 / (w * h * this.dpr ** 2))); this.dpr *= px;
     this.gl.size(Math.round(w * this.dpr), Math.round(h * this.dpr));
     const cs = getComputedStyle(document.documentElement), st = parseFloat(cs.getPropertyValue('--st')) || 0, sb = parseFloat(cs.getPropertyValue('--sb')) || 0, top = st + 58, bot = sb + 6;
     this.s = Math.min(w / W, (h - top - bot) / H); this.ox = (w - W * this.s) / 2; this.oy = top + Math.max(0, (h - top - bot - H * this.s) * .4); this.wide = this.ox > 24;
@@ -140,10 +140,8 @@ class Game {
 
   /* ---------- frame ---------- */
   frame(now) {
-    const raw = Math.min(.05, (now - this.last) / 1000 || .016); this.last = now; if (this.gl.dead) return; if (this.paused) { this.render(0); return; } this.adapt(raw); this.advance(raw); this.render(raw);
+    const gap = (now - this.last) / 1000, raw = Math.min(.05, gap || .016); this.last = now; if (this.gl.dead) return; if (this.paused) { this.render(0); return; } if (!this.fixed) Pace.tick(gap); this.advance(raw); this.render(raw);
   }
-  // hold the frame rate by drawing fewer pixels when a device struggles
-  adapt(dt) { this.ft.push(dt); if (this.ft.length < 90) return; const m = this.ft.sort((a, b) => a - b)[45]; this.ft = []; if (this.fixed) return; if (m > .0225 && this.scale > .55) { this.scale *= .85; this.resize(); this.cool = 8; } else if (m < .0125 && this.scale < 1 && (this.cool = (this.cool || 0) - 1) < 0) { this.scale = Math.min(1, this.scale * 1.1); this.resize(); this.cool = 8; } }
   advance(raw) {
     const s = this.sim; this.t += raw; if (this.sky.mix > 0) { this.sky.mix += raw * .8; if (this.sky.mix >= 1) { this.sky.w0 = this.sky.w1; this.sky.mix = 0; } }
     const w = this.creature ? 1 : s ? .45 * (1 - s.left / s.targets) : .5; this.sky.wake += (w - this.sky.wake) * Math.min(1, raw * 1.5);

@@ -234,7 +234,7 @@ function dress(instant, soft) {
 let was = 0, uiAt = 0;
 function frame(ms) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.1, (ms - was) / 1000 || 0.016); was = ms; const now = Date.now();
+  const raw = (ms - was) / 1000, dt = Math.min(0.1, raw || 0.016); Pace.tick(raw); was = ms; const now = Date.now();
   if (mode !== 'spawning') {
     if (now - S.t < 3e5) C.advance(S, now); else { back = C.advance(S, now); if (back.got > 0 && mode === 'reef') openAway(back); }
     purse(now); scene.bloom(C.bloom(S, now) > 1 ? 0.6 + 0.4 * Math.sin(ms / 300) : 0);

@@ -20,7 +20,7 @@ export class World {
 
   lights() {
     const p = this.p, L = this.level; this.root.add(new T.HemisphereLight(p.amb[0], p.amb[1], p.amb[2])); const s = this.sun = new T.DirectionalLight(p.light, p.power), d = V.set(...p.sun); if (d.z < .15) d.z = p.shape === 'sea' ? -.55 : .15; d.y = Math.max(d.y, .42); d.normalize();
-    const c = new T.Vector3(L.w / 2, (L.water + L.top) / 2, 0), r = Math.max(L.w / 2 + 9, 14); s.position.copy(c).addScaledVector(d, 70); s.target.position.copy(c); s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.radius = 2.2; s.shadow.bias = -.0004; s.shadow.normalBias = .035;
+    const c = new T.Vector3(L.w / 2, (L.water + L.top) / 2, 0), r = Math.max(L.w / 2 + 9, 14); s.position.copy(c).addScaledVector(d, 70); s.target.position.copy(c); s.castShadow = true; s.shadow.mapSize.setScalar(Pace.map(2048)); s.shadow.radius = 2.2; s.shadow.bias = -.0004; s.shadow.normalBias = .035;
     Object.assign(s.shadow.camera, { left: -r, right: r, top: r * .8, bottom: -r * .8, near: 10, far: 140 }); this.root.add(s, s.target);
     if (p.shape === 'sea') { const f = new T.DirectionalLight('#ffb59a', 1.1); f.position.set(-20, 26, 60); this.root.add(f); }
   }
