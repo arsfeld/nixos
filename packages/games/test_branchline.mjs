@@ -173,3 +173,14 @@ test('a crowded railway from before is thinned once, and paid for it', () => {
   const { s, l } = pair(1, 1); while (l.trains.length < 7) s.hire(l); run(s, 9000); const d = JSON.parse(JSON.stringify(s.save())); d.v = 5; const q = Sim.load(d); assert.equal(q.lines[0].trains.length, 3); assert.equal(q.fewer.n, 4); assert.ok(q.cash > d.cash && q.cash - d.cash === q.fewer.back); run(q, 6000); assert.ok(q.lines[0].now.inc > 0 || q.lines[0].last.inc > 0);
   const again = Sim.load(JSON.parse(JSON.stringify(q.save()))); assert.ok(!again.fewer); assert.equal(again.lines[0].trains.length, q.lines[0].trains.length);
 });
+
+test('a hill can be tunnelled through: dearer, quicker, and trains run in it', () => {
+  const s = new Sim(REGIONS[2], { seed: 5 }); s.cash = 3e6; let best = null;
+  for (const a of s.places) for (const b of s.places) { if (a.id >= b.id || !s.trades(a, b).length || Math.hypot(a.x - b.x, a.y - b.y) > 28) continue; const P = [[a, b], [b, a]].map(([p, q]) => s.sites(p, q).sort((x, y) => x.c - y.c)[0]); if (!P[0] || !P[1]) continue; const A = s.place(s.spot(P[0].x, P[0].y, P[0].o)), q = s.spot(P[1].x, P[1].y, P[1].o), B = q && s.place(q); if (A && B) { const line = [[A.x, A.y], [B.x, B.y]], over = s.draft(line, { roam: true }), dug = over.ok && s.bore(line, { roam: true }); if (dug && (!best || s.days(over.way) - dug.days > best.won)) best = { won: s.days(over.way) - dug.days, p: [a, b], at: [A, B].map((t) => [t.x, t.y, t.o]), cost: dug.cost - over.cost }; } while (s.undo()); }
+  assert.ok(best && best.won > 2 && best.cost > 0, JSON.stringify(best && [best.won, best.cost]));
+  const [A, B] = best.at.map((q) => s.place(s.stand4(...q, 1))), before = shape(s), f = s.bore([[A.x, A.y], [B.x, B.y]], { roam: true }), n = () => [...s.rail.nodes.values()].filter((q) => q.kind === 't').length;
+  s.lay(f.nodes, f.cost); assert.equal(n(), f.bill.tunnel); while (s.log.at(-1).k === 'lay') s.undo(); assert.equal(n(), 0); assert.equal(shape(s), before); s.lay(f.nodes, f.cost);
+  const l = s.start(A, B); assert.ok(l, 'no line'); let inside = 0; run(s, 9000, () => { for (const k of l.trains) if (k.state === 'run' && k.w && s.rail.nodes.get(k.w.k[Math.max(0, k.w.cum.findIndex((c) => c >= k.s))])?.kind === 't') inside++; }); assert.ok(inside > 0, 'no train was in the tunnel'); assert.ok(l.now.inc + (l.last?.inc || 0) > 0);
+  const q = Sim.load(JSON.parse(JSON.stringify(s.save()))); assert.equal([...q.rail.nodes.values()].filter((m) => m.kind === 't').length, n());
+});
+test('two stations never stand in one place', () => { const s = new Sim(REGIONS[0]), p = s.places[0], q = s.sites(p, s.places[1])[0], k = s.stand4(q.x, q.y, q.o); assert.ok(s.place(k)); assert.equal(s.place(k), null); while (s.undo()); assert.equal(s.stations.length, 0); });

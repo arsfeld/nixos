@@ -36,13 +36,14 @@ export class Rail {
   // Whether other track passes over n, or over the edge it is left by in direction d.
   roof(n, d) { const X = n.x + DX[d], Y = n.y + DY[d]; return [[n.x, n.y], [X, Y], ...(d & 1 ? [[X, n.y], [n.x, Y]] : [])].some(([x, y]) => this.tile(x, y)?.some((m) => m.z > n.z + 2)); }
   arms(n) { let k = 0; for (let i = 0; i < 8; i++) if (n.out[i]) k++; return k; }
+  // `dig` (1 to 3, ways of weighing it up) is for a way that would sooner go through a hill than over it.
   // Cheapest way from any of `starts` to any of `goals`: [{x, y, z, d, c}], where d is the way the
   // track leaves a start or enters a goal and c what choosing it costs. Money in thousands.
-  find(starts, goals, { fast = false, bridge = 1, tunnel = 1, track = 1, reach = 400000, lane = null, level = false, wide = 1, bar = null, over = false } = {}) {
+  find(starts, goals, { fast = false, bridge = 1, tunnel = 1, track = 1, reach = 400000, lane = null, level = false, wide = 1, bar = null, over = false, dig = false } = {}) {
     const S = find.S ||= { cost: new Float32Array(N * N * 128), from: new Int32Array(N * N * 128), mark: new Uint32Array(N * N * 128), gen: 0, heap: new Heap() };
     const gen = ++S.gen, { cost, from, mark, heap } = S, goal = new Map(), { g, block } = this; heap.clear();
     let gx = 0, gy = 0; for (const q of goals) { goal.set((key(q.x, q.y, q.z) << 3) | q.d, q.c); gx += q.x / goals.length; gy += q.y / goals.length; }
-    const spread = max(...goals.map((q) => abs(q.x - gx) + abs(q.y - gy))), climb = level ? 5 : fast ? 1.5 : .4, bend = fast ? .6 : .32, W = wide ? 1 : SINGLE, k = .72 * track * W;
+    const spread = max(...goals.map((q) => abs(q.x - gx) + abs(q.y - gy))), climb = level ? 5 : dig ? [2.2, 1.2, 3][dig - 1] : fast ? 1.5 : .4, bend = fast ? .6 : .32, W = wide ? 1 : SINGLE, k = .72 * track * W;
     const guess = (x, y) => { const a = abs(x - gx), b = abs(y - gy); return max(0, max(a, b) + min(a, b) * .414 - spread) * k; };
     for (const q of starts) { const s = (key(q.x, q.y, q.z) << 3) | q.d; if (mark[s] === gen && cost[s] <= q.c) continue; mark[s] = gen; cost[s] = q.c; from[s] = -1; heap.push(q.c + guess(q.x, q.y), s); }
     let best = 1e9, end = -1, seen = 0;
@@ -65,7 +66,7 @@ export class Rail {
             const up = Z - G, tun = -up > CUT; if (!tun && block[u] && !there) continue;
             if (G < .15 && Z < 2) continue;
             if (e & 1) { const a = this.at.get(y * N + X), b = this.at.get(Y * N + x); if (!tun && block[y * N + X] === 1 && block[Y * N + x] === 1) continue; if (a && b && a.some((n) => abs(n.z - z) < 4 && n.out[DX[e] > 0 ? (DY[e] > 0 ? 3 : 5) : DY[e] > 0 ? 1 : 7])) continue; }
-            add = 0; if (tun) add += len * 2.9 * tunnel; else if (G < .15 || up > BANK) add += len * (1.9 + .12 * up) * bridge; else add += max(0, abs(up) - .5) * .5; add = (fast ? len * 1.5 + add * .3 : len * track + add) * W;
+            add = 0; if (tun) add += len * (dig ? [.2, .8, .6][dig - 1] : 2.9) * tunnel; else if (G < .15 || up > BANK) add += len * (1.9 + .12 * up) * bridge; else add += max(0, abs(up) - .5) * .5; add = (fast ? len * 1.5 + add * .3 : len * track + add) * W;
             if (here && !there) add += .3; else if (there) add += over && !goal.has(S2) ? 45 : .2; if (this.keep[u] || ((dz || t) && here?.st?.size === 0) || (there?.st?.size === 0 && (dz || e !== opp(there.face)))) add += 4; // room a small station may want
           }
           const w = was + add + stray + (dz ? climb : 0) + (t ? bend * (here && there && here.out[e] ? .4 : 1) : 0);

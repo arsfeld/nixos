@@ -143,14 +143,19 @@ export class Sim {
   // Track along a line drawn with a finger: [[x, y]…]. It keeps close to the line, eases its bends
   // and climbs, and joins whatever the line begins and ends at.
   // `roam` is for a line given by a few far points: the track is then freer to find its own way.
-  draft(stroke, { level = false, r = 1.3, roam = false, over = this.hop } = {}) {
+  draft(stroke, { level = false, r = 1.3, roam = false, over = this.hop, dig = false } = {}) {
     const a = stroke[0], b = stroke[stroke.length - 1], ga = this.grip(...a, r), gb = this.grip(...b, r), perk = this.costs(); if (ga && gb && (ga.st ? ga.st === gb.st : ga.n === gb.n)) return { ok: false, why: 'short', ga };
     const up = ga && gb && this.along(ga, gb, stroke); if (up) return { ...up, ok: !!this.wide, why: 'one', ga, gb };
     const S = this.from(ga, ...a), G = this.into(gb, ...b, level); if (!S.length) return { ok: false, why: this.land.g[round(a[1]) * N + round(a[0])] < .3 ? 'water' : 'start', ga }; const line = [ga ? [ga.x, ga.y] : a, ...stroke.slice(1, -1), gb ? [gb.x, gb.y] : b];
-    let best = null; for (const [wide, pull] of roam ? [[9, .12], [24, .12]] : over ? [[2.6, 1.5], [5.5, 1.5], [5.5, .4]] : [[2.6, 1.5], [5.5, 1.5]]) { const f = this.rail.find(S, G, { ...perk, level, over, lane: this.rail.lane(line, wide, pull), reach: roam ? 400000 : 90000 }); if (!f) continue; const m = this.rail.meets(f.nodes); if (!best || m.flat < best.meets.flat) best = { ...f, meets: m }; if (!over || !m.flat) break; }
+    let best = null; for (const [wide, pull] of roam ? [[9, .12], [24, .12]] : over ? [[2.6, 1.5], [5.5, 1.5], [5.5, .4]] : [[2.6, 1.5], [5.5, 1.5]]) { const f = this.rail.find(S, G, { ...perk, level, over, dig, lane: this.rail.lane(line, wide, pull), reach: roam ? 400000 : 90000 }); if (!f) continue; const m = this.rail.meets(f.nodes); if (!best || m.flat < best.meets.flat) best = { ...f, meets: m }; if (!over || !m.flat) break; }
     if (best) { const bill = this.rail.price(best.nodes, perk); return { ok: bill.fresh > 0, why: 'laid', nodes: best.nodes, bill, cost: round(bill.cost * 10) * 100, ga, gb, ...best.meets, way: best.nodes.length > 1 ? new Way(best.nodes) : null }; }
     const h = this.rail.block[round(b[1]) * N + round(b[0])]; return { ok: false, why: h === 1 ? 'houses' : 'way', ga };
   }
+  // The same by tunnel: the quickest for its money of the ways through the hills, or null where there is none worth digging.
+  bore(stroke, opts = {}) {
+    let best = null; for (const dig of [1, 2, 3]) { const f = this.draft(stroke, { ...opts, dig }); if (!f.ok || !f.way || !(f.bill.tunnel >= 2)) continue; f.days = this.days(f.way); const v = f.days + f.cost / 15000; if (!best || v < best.v) best = { ...f, v, dug: true }; } return best;
+  }
+  days(way) { return this.trip(way, this.engineFor([])) / YEAR * 365; }
   // A line drawn along single track asks for its second track.
   along(ga, gb, stroke) {
     const at = (g) => g.n || this.rail.nodes.get(key(g.st.x, g.st.y, g.st.z)), a = at(ga), b = at(gb); if (!a || !b) return null; const seen = new Map(), q = []; for (let d = 0; d < 8; d++) if (a.out[d]) { q.push([a, d, 0]); seen.set(a.k * 8 + d, null); } let end = null;
@@ -207,7 +212,7 @@ export class Sim {
     let b = null, f = 1e9; const X = round(x), Y = round(y), R = Math.ceil(reach); for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) for (const k of o === null ? [0, 1] : [o]) { const e = hypot(X + i - x, Y + j - y); if (e > reach) continue; const q = this.stand4(X + i, Y + j, k, size), c = e + (q.ok ? 0 : 50 + (q.why === 'far' ? 5 : 0)) + q.rough * .3 - min(2, q.on) * .5 - q.meet + (size || !q.ok || this.stand4(X + i, Y + j, k).ok ? 0 : .8); if (c < f) { f = c; b = q; } } return b?.ok ? b : this.stand4(X, Y, o ?? b?.o ?? 0, size);
   }
   stationPrice(size) { return SIZES[size].price; }
-  place(q, size = q.size ?? 1) { const c = this.stationPrice(size); if (!q.ok || this.cash < c) return null; this.cash -= c; this.now.built += c; const st = this.setStation(q.p, { ...q, size }), j = this.hook(this.loose(st), 4.3, !q.on); st.joined = j.cost; this.log.push({ k: 'station', st, cost: c + j.cost, done: j.done }); this.changed(); this.say('placed', { st }); return st; }
+  place(q, size = q.size ?? 1) { const c = this.stationPrice(size); if (!q.ok || this.cash < c || this.stations.some((t) => t.x === q.x && t.y === q.y)) return null; this.cash -= c; this.now.built += c; const st = this.setStation(q.p, { ...q, size }), j = this.hook(this.loose(st), 4.3, !q.on); st.joined = j.cost; this.log.push({ k: 'station', st, cost: c + j.cost, done: j.done }); this.changed(); this.say('placed', { st }); return st; }
   // Take up the rails through these tiles. Station tracks stay with their station.
   // The whole piece of track a tile belongs to: as far as the next junction, station or open end.
   stretch(n) {

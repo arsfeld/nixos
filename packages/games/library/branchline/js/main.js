@@ -106,11 +106,12 @@ function tools() {
   const m = mode; if (!m) return; for (const b of $$('#tools [data-t]')) b.setAttribute('aria-pressed', b.dataset.t === m.tool); $('#undo').disabled = !sim.log.length; const o = $('#opts');
   const go = (text, on, why = '') => `<div class="line"><button class="turn" data-no aria-label="Clear">${X}</button><button class="act ${why}" ${on ? '' : 'disabled'}>${text}</button></div>`, wire = (yes, no) => { const a = $('.act', o), b = $('[data-no]', o); if (a) a.onclick = yes; if (b) b.onclick = () => { Sound.tap(); no(); }; };
   if (m.tool === 'track') {
-    const w = m.way, f = w?.f, to = f && meets(f), no = f && poor(f), x = crossing(w); if (w) $('#undo').disabled = false;
-    o.innerHTML = `<p>${!w ? 'Tap where to start, or pull from a red dot.' : !f ? 'Now tap where it should go, or drag the dot there.' : f.bill.more > f.bill.fresh / 2 ? 'Adds a second track here, so trains can pass.' : to ? `Joins ${to === 'track' ? 'the track here' : to}` : 'To carry on, tap farther along or drag the dot.'}</p><div class="line"><div class="seg big2" role="group">${[['Single', 'cheaper'], ['Double', 'trains can pass']].map(([t, u], i) => `<button data-w="${i}" aria-pressed="${sim.wide === i}"><b>${t}</b>${f ? priced(w, i) : u}</button>`).join('')}</div><button class="level" data-v aria-pressed="${m.level}">Keep<br>level</button></div>${x ? `<div class="line"><div class="seg big2 cross" role="group">${[['Flat crossing', `${cash(x.a.cost)}, trains wait`], [!x.b || x.b.over ? 'Bridge over' : x.b.under ? 'Pass under' : 'Go round', x.b ? `${cash(x.b.cost)}, no waiting` : 'no room here']].map(([t, u], i) => `<button data-c="${i}" aria-pressed="${(f.flat ? 0 : 1) === i}" ${i && !x.b ? 'disabled' : ''}><b>${t}</b>${u}</button>`).join('')}</div></div>` : ''}${f ? go(`${no ? 'Not enough money' : f.cost > sim.cash ? 'Borrow and build' : 'Build'}${f.cost ? `, ${cash(f.cost)}` : ''}`, !no && f.cost > 0) : ''}`; wire(buildWay, () => plan(null));
-    for (const b of $$('[data-w]', o)) b.onclick = () => { sim.wide = +b.dataset.w; Sound.tap(); if (f) return plan({ ...w, f: w.other || other(w, sim.wide), other: w.f, cross: null }); tools(); };
-    for (const b of $$('[data-c]', o)) b.onclick = () => { sim.hop = b.dataset.c === '1'; Sound.tap(); plan({ ...w, f: sim.hop ? x.b : x.a, other: null }); };
-    $('[data-v]', o).onclick = () => { m.level = !m.level; Sound.tap(); if (f) { const q = sim.draft(w.S, { level: m.level, r: .8, roam: w.roam }); if (q.ok) return plan({ ...w, f: q, other: null, cross: null }); } tools(); }; return;
+    const w = m.way, f = w?.f, to = f && meets(f), no = f && poor(f), x = crossing(w), h = hill(w); if (w) $('#undo').disabled = false;
+    o.innerHTML = `<p>${!w ? 'Tap where to start, or pull from a red dot.' : !f ? 'Now tap where it should go, or drag the dot there.' : f.bill.more > f.bill.fresh / 2 ? 'Adds a second track here, so trains can pass.' : to ? `Joins ${to === 'track' ? 'the track here' : to}` : 'To carry on, tap farther along or drag the dot.'}</p><div class="line"><div class="seg big2" role="group">${[['Single', 'cheaper'], ['Double', 'trains can pass']].map(([t, u], i) => `<button data-w="${i}" aria-pressed="${sim.wide === i}"><b>${t}</b>${f ? priced(w, i) : u}</button>`).join('')}</div><button class="level" data-v aria-pressed="${m.level}">Keep<br>level</button></div>${x ? `<div class="line"><div class="seg big2 cross" role="group">${[['Flat crossing', `${cash(x.a.cost)}, trains wait`], [!x.b || x.b.over ? 'Bridge over' : x.b.under ? 'Pass under' : 'Go round', x.b ? `${cash(x.b.cost)}, no waiting` : 'no room here']].map(([t, u], i) => `<button data-c="${i}" aria-pressed="${(f.flat ? 0 : 1) === i}" ${i && !x.b ? 'disabled' : ''}><b>${t}</b>${u}</button>`).join('')}</div></div>` : ''}${h ? `<div class="line"><div class="seg big2 cross" role="group">${[['Over the hill', cash(h.a.cost)], ['Tunnel', `${cash(h.b.cost)}, ${h.save > 0 ? `${h.save} ${h.save > 1 ? 'days' : 'day'} quicker` : 'no quicker'}`]].map(([t, u], i) => `<button data-h="${i}" aria-pressed="${(f.dug ? 1 : 0) === i}"><b>${t}</b>${u}</button>`).join('')}</div></div>` : ''}${f ? go(`${no ? 'Not enough money' : f.cost > sim.cash ? 'Borrow and build' : 'Build'}${f.cost ? `, ${cash(f.cost)}` : ''}`, !no && f.cost > 0) : ''}`; wire(buildWay, () => plan(null));
+    for (const b of $$('[data-w]', o)) b.onclick = () => { sim.wide = +b.dataset.w; Sound.tap(); if (f) return plan({ ...w, f: w.other || other(w, sim.wide), other: w.f, cross: null, hill: null }); tools(); };
+    for (const b of $$('[data-c]', o)) b.onclick = () => { sim.hop = b.dataset.c === '1'; Sound.tap(); plan({ ...w, f: sim.hop ? x.b : x.a, other: null, hill: null }); };
+    for (const b of $$('[data-h]', o)) b.onclick = () => { Sound.tap(); plan({ ...w, f: b.dataset.h === '1' ? h.b : h.a, other: null, cross: null }); };
+    $('[data-v]', o).onclick = () => { m.level = !m.level; Sound.tap(); if (f) { const q = again(w); if (q.ok) return plan({ ...w, f: q, other: null, cross: null, hill: null }); } tools(); }; return;
   }
   if (m.tool === 'remove') {
     const L = [...m.rubs], n = L.length, cut = n ? sim.lines.filter((l) => !l.cut && L.some((q) => l.path.some((w) => w.k.includes(q.k)))) : [], idle = n || !sim.lines.length ? [] : sim.idle(); if (m.back.length) $('#undo').disabled = false;
@@ -142,13 +143,20 @@ const tail = (w = mode?.way) => { if (!w) return null; const n = w.f?.nodes, e =
 const poor = (f) => f.cost > sim.cash + sim.most - sim.loan;
 const meets = (f) => { const e = f.nodes[f.nodes.length - 1], n = sim.rail.nodes.get(((e[1] * N + e[0]) << 4) | e[2]); return n ? n.st?.name || 'track' : ''; };
 function plan(w) { mode.way = w; view.planned(w?.f || null, w?.f && poor(w.f), !sim.wide); tools(); }
+// The same plan laid out afresh. One that goes through a hill by tunnel still does, if it can.
+function again(w, opts = {}) { const o = { level: mode.level, r: .8, roam: w.roam, ...opts }; return (w.f?.dug && sim.bore(w.S, o)) || sim.draft(w.S, o); }
+// Track that climbs over a hill could go through it instead, and the other way about: both, and the days a tunnel saves.
+function hill(w) {
+  const f = w?.f; if (!f || w.auto || !f.way) return null; const o = { level: mode.level, r: .8, roam: w.roam };
+  const [a, b] = (w.hill ||= f.dug ? [sim.draft(w.S, o), f] : [f, sim.bore(w.S, o)]); return a.ok && a.way && b && b.bill.tunnel >= a.bill.tunnel + 2 ? { a, b, save: round(sim.days(a.way) - b.days) } : null;
+}
 // The plan as it would be with the other kind of track, which may find another way.
 // Track that would run into other track and out again could go over it instead, and the other way about.
 function crossing(w) {
-  const f = w?.f; if (!f || w.auto || !(f.flat || f.over || f.under)) return null; const d = (over) => sim.draft(w.S, { level: mode.level, r: .8, roam: w.roam, over });
+  const f = w?.f; if (!f || w.auto || !(f.flat || f.over || f.under)) return null; const d = (over) => again(w, { over });
   const [a, b] = (w.cross ||= f.flat ? [f, d(true)] : [d(false), f]); return a.ok && a.flat ? { a, b: b.ok && b.flat < a.flat ? b : null } : null;
 }
-const other = (w, i) => { const was = sim.wide; sim.wide = i; const q = w.auto ? null : sim.draft(w.S, { level: mode.level, r: .8, roam: w.roam }); sim.wide = was; const c = sim.cast(w.f, i); return q?.ok && !(c.ok && c.cost < q.cost) ? q : c; };
+const other = (w, i) => { const was = sim.wide; sim.wide = i; const q = w.auto ? null : again(w); sim.wide = was; const c = sim.cast(w.f, i); return q?.ok && !(c.ok && c.cost < q.cost) ? q : c; };
 const priced = (w, i) => { const q = i === sim.wide ? w.f : (w.other ||= other(w, i)); return q.cost ? cash(q.cost) : 'already here'; };
 // What a finger put down here would pull out, or nothing.
 function pullAt(x, y) {
@@ -163,7 +171,7 @@ function tapTrack(x, y) {
     const on = sim.grip(...q, k ? .3 : r), at = on ? [on.x, on.y] : sim.open(q); if (!at) { Sound.no(); return note(sim.land.g[round(q[1]) * N + round(q[0])] < .3 ? WHY.water : WHY.start, 3); }
     Sound.pick(); return plan({ S: [at], z: on?.n?.z ?? on?.st?.z, f: null, back: [] });
   }
-  const S = [...(w.auto ? w.S.slice(0, 1) : w.S), q], f = sim.draft(S, { level: mode.level, r: k ? .3 : r, roam: true }); if (!f.ok) { if (f.why !== 'short') refuse(f, S, w, true); return; }
+  const S = [...(w.auto ? w.S.slice(0, 1) : w.S), q], o = { level: mode.level, r: k ? .3 : r, roam: true }; let f = sim.draft(S, o); if (w.f?.dug || f.why === 'laid' && !f.ok) f = sim.bore(S, o) || f; if (!f.ok) { if (f.why !== 'short') refuse(f, S, w, true); return; }
   settle(w, S, f, true); Sound.snap(); navigator.vibrate?.(8);
 }
 // What was asked for cannot be done as it is: why, and what could be done instead.
@@ -174,7 +182,7 @@ function draw(x, y, last) { // the line so far, and the track it would make
   const d = drag, now = performance.now(), g = view.ray(x, y); if (!g) return; const p = [clamp(g[0], 2, N - 3), clamp(g[1], 2, N - 3)], S = d.stroke, e = S[S.length - 1]; if (!last && hypot(p[0] - e[0], p[1] - e[1]) < .25) return;
   for (let i = 0; i < S.length - 5; i++) if (hypot(S[i][0] - p[0], S[i][1] - p[1]) < .7) { S.length = i + 1; break; } // drawn back over itself
   const q = S[S.length - 1]; if (S.length > d.keep && hypot(p[0] - q[0], p[1] - q[1]) < .5) S[S.length - 1] = p; else S.push(p); d.keep = min(d.keep, S.length); if (!last && now - (d.at || 0) < (d.cost || 0) * 2 + 24) return; if (S.length < 2 || hypot(S[0][0] - p[0], S[0][1] - p[1]) < .8) { d.plan = null; d.why = 'short'; view.planned(null); tip(); return; }
-  const f = sim.draft(S, { level: mode.level, r: reach(), roam: d.roam }); d.cost = performance.now() - now; d.at = performance.now(); d.why = f.ok ? null : f.why; if (d.why === 'one') { d.plan = null; d.one = [f, S.slice()]; }
+  const O = { level: mode.level, r: reach(), roam: d.roam }; let f = sim.draft(S, O); if (mode.way?.f?.dug || f.why === 'laid' && !f.ok) f = sim.bore(S, O) || f; d.cost = performance.now() - now; d.at = performance.now(); d.why = f.ok ? null : f.why; if (d.why === 'one') { d.plan = null; d.one = [f, S.slice()]; }
   if (f.ok) { const no = poor(f), to = f.gb?.st?.name || (f.gb ? 'track' : ''); if (to && d.to !== to) { Sound.tap(); navigator.vibrate?.(8); } d.to = to; d.plan = f; d.end = p; d.good = S.slice(); view.planned(f, no, !sim.wide); tip(x, y, `${cash(f.cost)}<small>${[f.bill.tunnel ? 'tunnel' : '', f.bill.bridge ? 'bridge' : ''].filter(Boolean).join(', ')}${to ? `${f.bill.tunnel || f.bill.bridge ? ', ' : ''}joins ${to}` : ''}</small>`, no); } else tip(x, y, { houses: 'Buildings', water: 'Water', way: 'No way through', start: 'No room', laid: 'Track here already', one: 'Single track here already' }[f.why] || '', true);
 }
 function drawn() { // the finger has lifted: what it drew becomes the plan
