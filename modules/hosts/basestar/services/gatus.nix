@@ -47,7 +47,6 @@
       "home"
       "immich"
       "komga"
-      "lidarr"
       "n8n"
       "netdata"
       "ntfy"

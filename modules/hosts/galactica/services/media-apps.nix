@@ -1,4 +1,4 @@
-# Media applications: Ohdio, Qui, Mydia
+# Media applications: Ohdio, Mydia
 {
   configurations.nixos.galactica.module = {
     config,
@@ -13,7 +13,6 @@
     config = lib.mkMerge [
       {
         sops.secrets.ohdio-env.mode = "0444";
-        sops.secrets.qui-oidc-env.mode = "0444";
         sops.secrets.mydia-env.mode = "0444";
 
         # Settings for the sideloaded Assistant plugin. Mydia applies them at
@@ -65,37 +64,6 @@
             ];
           };
           # No bypassAuth: ohdio has no login of its own.
-        };
-      }
-
-      {
-        media.services.qui = {
-          # Hardened run matched control behaviour; entrypoint lines read.
-          # CHOWN: entrypoint chowns anything in /config not owned by PUID:PGID.
-          # DAC_OVERRIDE: adduser edits /etc, /config owned by media.
-          # FOWNER: precautionary alongside DAC_OVERRIDE (not individually shown necessary).
-          # SETUID, SETGID: su-exec to PUID/PGID ('su-exec: setgroups(): Operation not permitted' seen).
-          container.hardening.caps = ["CHOWN" "DAC_OVERRIDE" "FOWNER" "SETUID" "SETGID"];
-          port = 7476;
-          image = "ghcr.io/autobrr/qui";
-          container = {
-            environment = {
-              QUI__HOST = "0.0.0.0";
-              QUI__PORT = "7476";
-              QUI__OIDC_ENABLED = "true";
-              QUI__OIDC_ISSUER = "https://auth.arsfeld.one";
-              QUI__OIDC_CLIENT_ID = "qui";
-              QUI__OIDC_REDIRECT_URL = "https://qui.arsfeld.one/api/auth/oidc/callback";
-              QUI__OIDC_DISABLE_BUILT_IN_LOGIN = "false";
-            };
-            environmentFiles = [
-              config.sops.secrets.qui-oidc-env.path
-            ];
-            extraOptions = [
-              "--no-healthcheck"
-            ];
-          };
-          bypassAuth = true;
         };
       }
 

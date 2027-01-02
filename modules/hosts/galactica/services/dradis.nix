@@ -31,7 +31,6 @@
     # Units not named after their service.
     unitNames = {
       auth = "authelia-arsfeld.one";
-      beszel = "beszel-hub";
       hass = "home-assistant";
       home = "glance";
       immich = "immich-server";
