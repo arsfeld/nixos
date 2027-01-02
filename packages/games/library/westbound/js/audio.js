@@ -47,13 +47,14 @@ export class Sound {
   }
 
   // Once a frame: how the car is going.
-  drive(v, top, o = {}) { if (!this.ac) return; const t = this.ac.currentTime, x = v / top, gear = min(4, floor(x * 5.2)), r = x * 5.2 - gear, rev = o.idle ? .25 + (o.rev || 0) : .42 + min(1.25, r) * (.5 - gear * .035) + gear * .05 + (o.boost ? .22 : 0), f = 42 + rev * 118; for (const [q, k] of this.osc) q.frequency.setTargetAtTime(f * k, t, .045); this.lp.frequency.setTargetAtTime(260 + rev * 900 + (o.boost ? 1100 : 0), t, .06); this.eng.gain.setTargetAtTime(o.off ? 0 : .085 + rev * .035, t, .08); this.wind.gain.setTargetAtTime(o.off ? 0 : x * x * .05 + (o.rough ? .16 * min(1, v / 30) : 0) + (o.boost ? .07 : 0), t, .08); this.bp.frequency.setTargetAtTime(o.rough ? 320 : 700 + x * 900, t, .1); this.tyre.gain.setTargetAtTime(o.off ? 0 : max(0, (o.hard || 0) - .8) * .22, t, .06); }
+  drive(v, top, o = {}) { if (!this.ac) return; const t = this.ac.currentTime, x = v / top, gear = min(4, floor(x * 5.2)), r = x * 5.2 - gear, rev = o.idle ? .25 + (o.rev || 0) : .42 + min(1.25, r) * (.5 - gear * .035) + gear * .05 + (o.boost ? .22 : 0), f = 52 + rev * 158; for (const [q, k] of this.osc) q.frequency.setTargetAtTime(f * k, t, .045); this.lp.frequency.setTargetAtTime(320 + rev * 1250 + (o.boost ? 1100 : 0), t, .06); this.eng.gain.setTargetAtTime(o.off ? 0 : .085 + rev * .035, t, .08); this.wind.gain.setTargetAtTime(o.off ? 0 : x * x * .1 + (o.rough ? .16 * min(1, v / 30) : 0) + (o.boost ? .07 : 0), t, .08); this.bp.frequency.setTargetAtTime(o.rough ? 320 : 700 + x * 900, t, .1); this.tyre.gain.setTargetAtTime(o.off ? 0 : max(0, (o.hard || 0) - .8) * .22, t, .06); }
   quiet() { this.drive(0, 1, { off: true, idle: true }); }
   fx(k, n = 0) {
     if (!this.ac || this.ac.state !== 'running') return; const t = this.ac.currentTime, to = this.gS, b = (f, at, d, v = .16, type = 'square', cut = 4200, gl) => this.tone(type, f, t + at, d, v, cut, to, gl);
     if (k === 'token') { const f = 660 * pow(2, [0, 2, 4, 7, 9][(n - 1) % 5] / 12); b(f, 0, .05, .11); b(f * 1.5, .05, .11, .11); }
     else if (k === 'boost') { this.hit(t, .7, .4, 'bandpass', 900, .7, to); b(110, 0, .5, .2, 'sawtooth', 2600, 420); }
     else if (k === 'bump') { this.hit(t, .16, min(.7, .2 + n * .02), 'lowpass', 700, 1, to); b(120, 0, .1, .3, 'triangle', 900, 55); }
+    else if (k === 'land') { this.hit(t, .2, .55, 'lowpass', 500, 1, to); this.hit(t, .18, .16, 'bandpass', 2300, 3, to); b(95, 0, .12, .35, 'triangle', 700, 40); }
     else if (k === 'wall') { this.hit(t, .35, .7, 'lowpass', 900, 1, to); b(90, 0, .22, .4, 'triangle', 900, 36); }
     else if (k === 'shave') { this.hit(t, .25, .2, 'bandpass', 2600, 1.5, to); b(880, .02, .05, .07); b(1320, .07, .08, .07); }
     else if (k === 'pass') this.hit(t, .22, .1, 'bandpass', 1500, 1.5, to);
