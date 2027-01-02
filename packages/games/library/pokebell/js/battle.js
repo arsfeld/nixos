@@ -67,6 +67,9 @@ export const settle = (s) => { for (const f of s.s[0].l) { f.k.hp = f.hp >= f.ma
 // Give experience; returns what changed: [{k, from, to, moves:[...]}]
 export function learn(k, xp) { const from = k.lv; if (k.lv >= MAXLV) return null; k.xp += Math.round(xp); const was = maxHp(k), moves = []; while (k.lv < MAXLV && k.xp >= xpFor(k.lv + 1)) { k.lv++; for (const [n, m] of BY[k.id].learn) if (n === k.lv && !k.mv.includes(m)) moves.push(m); } if (k.hp !== null && k.hp > 0) k.hp = min(maxHp(k), k.hp + maxHp(k) - was); return { k, from, to: k.lv, moves }; }
 export const reward = (id, lv, trainer) => worth(id, lv) * (trainer ? 1.5 : 1);
+// What one of ours learns from a Pokémon of level lv: more from those above it, little from those far below,
+// so nobody runs away from the road ahead and newcomers catch up.
+export const share = (k, x, lv) => x * clamp(((2 * lv + 10) / (lv + k.lv + 10)) ** 2.5, .1, 1.3);
 export const ready = (k) => { const g = BY[k.id].grow; return g && k.lv >= g.at ? g.to : null; };
 export const grow = (k, to) => { const was = maxHp(k), h = k.hp; k.id = to; if (h !== null && h > 0) k.hp = min(maxHp(k), h + maxHp(k) - was); const nw = []; for (const [n, m] of BY[to].learn) if (n <= k.lv && !k.mv.includes(m) && n > k.lv - 3) nw.push(m); return nw; };
 export { movesAt };

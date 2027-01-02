@@ -11,6 +11,13 @@ import { TOWNS, ROADS, CAVES, GATES, POCKETS, SPOTS, PLATEAU } from './library/p
 import { SONGS } from './library/pokebell/js/songs.js';
 import * as B from './library/pokebell/js/battle.js';
 import { fresh, TOWNS8 } from './library/pokebell/js/save.js';
+import { Ground } from './library/pokebell/js/world.js';
+import { goal, ZONES, GREATS } from './library/pokebell/js/scenes.js';
+import { BARS, OPENS, span, closed, isOpen, barred, lid } from './library/pokebell/js/gates.js';
+import { areaAt, HOUSES } from './library/pokebell/js/region.js';
+import { spot } from './library/pokebell/js/cast.js';
+import { next as way } from './library/pokebell/js/route.js';
+import { gunzipSync } from 'node:zlib';
 runInThisContext(readFileSync(new URL('./web/games.js', import.meta.url), 'utf8'));
 const { merge, guest, progress } = GAMES.pokebell;
 
@@ -63,6 +70,53 @@ const play = (t) => {
 };
 test('every keeper can be beaten by a band of their own level', () => {
   for (const k of TOWNS8) { const t = TRAINERS[KEEPERS[k].id]; let won = 0; for (let i = 0; i < 100; i++) won += play(t); process.env.SHOW && console.log(t.id, won); assert.ok(won >= 15, `${t.id}: won ${won} of 100`); }
+});
+
+// Walk the whole of Kanto from Pallet Town, as far as the story lets a journey go: past no fence, into no
+// place or cave that is still shut, over no boulder, and on water only with Surf.
+const land = gunzipSync(readFileSync(new URL('./library/pokebell/world/over.bin', import.meta.url))), G = new Ground('over', land.buffer.slice(land.byteOffset, land.byteOffset + land.byteLength));
+const cell = 1.5, NX = Math.floor((G.nx - 1) * G.s / cell), NZ = Math.floor((G.nz - 1) * G.s / cell), px = (i) => G.x0 + (i % NX) * cell, pz = (i) => G.z0 + (i / NX | 0) * cell, at = (x, z) => Math.round((x - G.x0) / cell) + Math.round((z - G.z0) / cell) * NX, areas = [];
+const explore = (f) => {
+  const bars = BARS.filter((b) => !f[b.open]).map((b) => [b, ...span(G, b)]), B0 = spot('crag', .32, 0), B1 = spot('crag', .32, 1), ok = new Uint8Array(NX * NZ), seen = new Uint8Array(NX * NZ), todo = [], caves = new Set();
+  const can = (i) => { if (ok[i]) return ok[i] === 1; const x = px(i), z = pz(i), a = (x - B0.x) * (B1.x - B0.x) + (z - B0.z) * (B1.z - B0.z), n = (z - B0.z) * (B1.x - B0.x) - (x - B0.x) * (B1.z - B0.z); const y = (G.walk(x, z) > .35 || (f.tide && G.swim(x, z) > .35)) && !(!f.boulder && Math.abs(n) < 1.6 && a > -16 && a < 21) && !closed(x, z, f); ok[i] = y ? 1 : 2; return y; };
+  const near = (x, z, see) => { for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) { const i = at(x, z) + a + b * NX; if (see(i)) return i; } return -1; }, put = (x, z) => { const i = near(x, z, can); if (i < 0 || seen[i]) return false; seen[i] = 1; todo.push(i); return true; };
+  put(TOWNS.lull.x, TOWNS.lull.z);
+  for (let more = true; more;) {
+    while (todo.length) { const i = todo.pop(), x = px(i), z = pz(i); for (const d of [1, -1, NX, -NX]) { const j = i + d; if (j < 0 || j >= seen.length || seen[j] || !can(j)) continue; const X = px(j), Z = pz(j); if (bars.some(([b, l, r]) => (x - b.x) * b.nx + (z - b.z) * b.nz <= 0 && (X - b.x) * b.nx + (Z - b.z) * b.nz > 0 && (X - b.x) * b.ux + (Z - b.z) * b.uz > -l - 1 && (X - b.x) * b.ux + (Z - b.z) * b.uz < r + 1)) continue; seen[j] = 1; todo.push(j); } }
+    more = false; for (const g of GATES) { if (g.a[0] !== 'over') continue; const c = g.b[0], here = near(g.a[1], g.a[2], (i) => seen[i]) >= 0; if (here && !caves.has(c) && !barred('over', c, f)) { caves.add(c); more = true; } if (caves.has(c) && !here && put(g.a[1], g.a[2])) more = true; }
+  }
+  const where = new Set(caves); for (let i = 0; i < seen.length; i++) if (seen[i]) { const a = (areas[i] ??= areaAt('over', px(i), pz(i))?.id || ''); if (!where.has(a) && (TOWNS[a] || isOpen(a, px(i), f))) where.add(a); }
+  return { where, can: (x, z) => near(x, z, (i) => seen[i]) >= 0 };
+};
+// The story a flag at a time: [what has just happened, the places that open with it]
+const STORY = [
+  ['partner', 'lull puddle spit gloam'], ['balls', 'dapple dappleN dappleS fern'], ['first', ''], ['duo1', ''], ['t_fern light', 'thorn echo north cob ferry swan crag'], ['echo', ''], ['t_cob force', ''], ['boulder', 'diglett shell gull cop lark larkS'], ['wren2', ''], ['harbour', ''],
+  ['t_gull tide', 'wind r9 deeps r10 power lavender'], ['t_wind wind', 'tarnW tarnE hoarW hoar brow cradle'], ['wren3', ''], ['t_hoar', 'melt works'], ['works key', ''], ['t_cop', 'ash cove vaultI gannet cin vault'], ['t_cin', 'scorch scorchE mourn mournE'], ['t_gloam', 'toll kettle isle indigoLake'], ['bridge wren4', 'spire'], ['end', 'cerulean'],
+];
+test('Kanto opens in the order of the story, and the next goal can always be reached', () => {
+  const S = fresh('Robin', {}), f = S.f; f.intro = f.met = 1; const open = new Set(), done = TOWNS8.map((k) => 't_' + k); let last = '', seen;
+  for (const [flags, places] of STORY) {
+    for (const k of flags.split(' ')) f[k] = 1; for (const k of places.split(' ').filter(Boolean)) open.add(k); if (!/^(first|duo1|echo|wren2|harbour|wren3|works key)$/.test(flags)) seen = explore(f); const { where, can } = seen;
+    assert.deepEqual([...where].filter((k) => !['sea', 'mere', 'indigoLake'].includes(k) && !open.has(k)), [], `too early, after ${flags}`); assert.deepEqual([...open].filter((k) => !['mere', 'indigoLake'].includes(k) && !where.has(k)), [], `cannot be reached after ${flags}`);
+    const [text, to] = goal(S); if (flags !== 'wren2') assert.notEqual(text, last, `${flags}: nothing new to do`); last = text;
+    if (to) { assert.equal(to[0], 'over'); assert.ok(can(to[1], to[2]), `${flags}: "${text}" cannot be reached`); assert.ok(way(['over', TOWNS.lull.x, TOWNS.lull.z], to, f), `${flags}: no arrow to "${text}"`); }
+
+    for (const k of TOWNS8) if (!barred('over', k + '/hall', f) && !f['t_' + k]) assert.equal(done.find((t) => !f[t]), 't_' + k, `${k}'s Gym is open too early`);
+    // nothing wild is far above the next Gym Leader
+    const due = TOWNS8.find((k) => !f['t_' + k]), ace = due ? TRAINERS[KEEPERS[due].id].band.at(-1)[1] : 70;
+    for (const k of where) if (WILD[k]) for (const wet of [false, true]) for (let i = 0; i < 60; i++) { const w = draw(k, 12, wet, Math.random, lid(S)); if (w) assert.ok(w.lv <= ace, `${k}: ${w.id} ${w.lv} before ${due}`); }
+  }
+});
+test('a place opens with wild Pokémon that suit its Badge', () => {
+  const need = { partner: 0, balls: 0, t_fern: 1, t_cob: 2, t_gull: 3, t_wind: 4, t_hoar: 5, t_cop: 6, t_cin: 7, t_gloam: 8 };
+  for (const [k, u] of Object.entries(OPENS)) for (const [id, lo] of WILD[k] || []) assert.ok(lo <= lid({ f: Object.fromEntries(TOWNS8.slice(0, need[u]).map((t) => ['t_' + t, 1])) }), `${k}: ${id} starts at ${lo}`);
+  for (const k of ['puddle', 'spit']) for (const [id, , hi] of WILD[k]) assert.ok(hi <= 9, `${k}: ${id} ${hi}`);
+});
+test('Gym Leaders, rivals and the League get steadily stronger, and every story battle exists', () => {
+  const src = readFileSync(new URL('./library/pokebell/js/scenes.js', import.meta.url), 'utf8'); for (const [, id] of src.matchAll(/(?:g\.fight\(|rival\(g, |duo\(g, )'(\w+)'/g)) assert.ok(TRAINERS[id], id);
+  const top = (id) => Math.max(...TRAINERS[id].band.map((q) => q[1])), line = ['wren1', 'dampA', ...TOWNS8.map((k) => KEEPERS[k].id), 'wren4', 'hushS1', 'hushS2', 'agatha', 'lance', 'wren5'].map(top);
+  for (let i = 1; i < line.length; i++) assert.ok(line[i] > line[i - 1] && line[i] - line[i - 1] <= 8, `${line}`);
+  for (const id in GREATS) assert.ok(GREATS[id].map === 'over' || CAVES[GREATS[id].map], id); for (const z of ZONES) assert.ok(z.map === 'over' || CAVES[z.map]); for (const k in HOUSES) assert.ok(TOWNS[k]);
 });
 
 test('journeys join: the later copy of each, and a guest’s go only where there is room', () => {

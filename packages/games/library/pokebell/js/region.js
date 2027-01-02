@@ -141,7 +141,7 @@ export function areaAt(map, x, z) {
   if (map !== 'over') return { id: map, name: CAVES[map]?.name || '', bio: CAVES[map]?.bio || 'room', cave: 1 };
   let best = null, bd = 1e9; for (const k in TOWNS) { const t = TOWNS[k], d = Math.hypot(x - t.x, z - t.z) - t.r * .84; if (d < 0) return { id: k, name: t.name, sub: t.sub, bio: t.bio, town: 1 }; }
   for (const k in ROADS) { const r = ROADS[k]; for (const p of r.line) { const d = Math.hypot(x - p[0], z - p[1]) - r.r; if (d < bd) { bd = d; best = { id: k, name: r.name, bio: r.bio }; } } }
-  for (const p of POCKETS) { const d = Math.hypot(x - p.x, z - p.z) - p.r; if (d < bd) { bd = d; const s = SPOTS[p.id] || ROADS[p.id]; best = { id: p.id, name: s?.name || '', bio: s?.bio || 'meadow' }; } }
+  for (const p of POCKETS) { const d = Math.hypot(x - p.x, z - p.z) - p.r - (SPOTS[p.id] ? 4 : 0); if (d < bd) { bd = d; const s = SPOTS[p.id] || ROADS[p.id]; best = { id: p.id, name: s?.name || '', bio: s?.bio || 'meadow' }; } }
   if (bd > 9) { if (Math.hypot(x - TARN.x, z - TARN.z) < TARN.r + 4) return { id: 'indigoLake', name: 'Lake of Indigo', bio: 'coast', water: 1 }; if (z > 500 || x > 585) return { id: 'sea', ...SPOTS.sea, water: 1 }; }
   return best;
 }
