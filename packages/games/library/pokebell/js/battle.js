@@ -31,7 +31,7 @@ export function step(s, a, b, rnd = Math.random) {
     if (f.st === 'drowse') { if (f.n-- <= 0) { f.st = null; say('woke', { side: i }); } else { say('asleep', { side: i }); continue; } }
     if (q.wait) { s.s[i].tempo = min(TEMPO, s.s[i].tempo + 1); say('wait', { side: i }); continue; }
     if (f.st === 'numb' && rnd() < .2) { say('numbed', { side: i }); continue; }
-    if (q.duet) { s.harmony = 0; const e = el(f).map((x) => [x, match(x, el(foe))]).concat([['chime', match('chime', el(foe))]]).sort((x, y) => y[1] - x[1])[0][0], m = { ...MOVE.duet, el: e, kind: stat(f.k, 'might') > stat(f.k, 'song') ? 'm' : 's' }; say('move', { side: i, move: 'duet', el: e }); hit(s, i, m, ev, rnd, 1); continue; }
+    if (q.duet) { s.harmony = 0; const e = el(f).map((x) => [x, match(x, el(foe))]).concat([['mind', match('mind', el(foe))]]).sort((x, y) => y[1] - x[1])[0][0], m = { ...MOVE.duet, el: e, kind: stat(f.k, 'might') > stat(f.k, 'song') ? 'm' : 's' }; say('move', { side: i, move: 'duet', el: e }); hit(s, i, m, ev, rnd, 1); continue; }
     const m = moveOf(q.move); if (m.cost > s.s[i].tempo) { say('wait', { side: i }); continue; } s.s[i].tempo -= m.cost; say('move', { side: i, move: m.id, el: m.el });
     if (m.acc < 100 && rnd() * 100 > m.acc) { say('miss', { side: i }); continue; } if (m.pow) for (let k = 0; k < (m.fx.includes('twice') ? 2 : 1) && act(s, 1 - i).hp > 0; k++) hit(s, i, m, ev, rnd, k ? 0 : 1); else effects(s, i, m, ev, rnd);
   }

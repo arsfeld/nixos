@@ -1,8 +1,8 @@
-// The numbers and words of Pokébell: types (elements), moves, the 150 Kanto Pokémon, and what is in the bag.
+// The numbers and words of Pokémon Kanto: types (elements), moves, the 150 Kanto Pokémon, and what is in the bag.
 // No page needed: the tests play battles with it.
-export const ELEMENTS = { plain: ['Normal', '#a99a86'], ember: ['Fire', '#e8632c'], tide: ['Water', '#2f86c9'], leaf: ['Grass', '#4f9a3f'], stone: ['Rock', '#93754f'], gale: ['Flying', '#6aa9b8'], spark: ['Electric', '#d9a514'], frost: ['Ice', '#5cb3d9'], gloom: ['Ghost', '#67539c'], chime: ['Psychic', '#d8699b'], bane: ['Poison', '#8a9a2c'] };
+export const ELEMENTS = { plain: ['Normal', '#a99a86'], ember: ['Fire', '#e8632c'], tide: ['Water', '#2f86c9'], leaf: ['Grass', '#4f9a3f'], stone: ['Rock', '#93754f'], gale: ['Flying', '#6aa9b8'], spark: ['Electric', '#d9a514'], frost: ['Ice', '#5cb3d9'], gloom: ['Ghost', '#67539c'], mind: ['Psychic', '#d8699b'], bane: ['Poison', '#8a9a2c'] };
 // what each type is strong and weak against when it attacks
-const CHART = { plain: ['', 'gloom'], ember: ['leaf frost bane', 'ember tide stone'], tide: ['ember stone', 'tide leaf'], leaf: ['tide stone', 'leaf ember gale bane'], stone: ['ember spark bane', 'leaf gale'], gale: ['leaf bane', 'stone spark'], spark: ['tide gale', 'spark leaf stone'], frost: ['leaf gale', 'frost ember tide'], gloom: ['spark plain', 'gloom chime'], chime: ['gloom frost', 'stone chime'], bane: ['leaf chime', 'stone bane gloom'] };
+const CHART = { plain: ['', 'gloom'], ember: ['leaf frost bane', 'ember tide stone'], tide: ['ember stone', 'tide leaf'], leaf: ['tide stone', 'leaf ember gale bane'], stone: ['ember spark bane', 'leaf gale'], gale: ['leaf bane', 'stone spark'], spark: ['tide gale', 'spark leaf stone'], frost: ['leaf gale', 'frost ember tide'], gloom: ['spark plain', 'gloom mind'], mind: ['gloom frost', 'stone mind'], bane: ['leaf mind', 'stone bane gloom'] };
 export const STRONG = Object.fromEntries(Object.entries(CHART).map(([k, v]) => [k, v.map((s) => s.split(' ').filter(Boolean))]));
 export const match = (el, against) => against.reduce((m, e) => m * (STRONG[el][0].includes(e) ? 1.6 : STRONG[el][1].includes(e) ? .625 : 1), 1);
 
@@ -84,15 +84,15 @@ pounceofnight|Night Slash|gloom|m|98|2|94|crit
 nocturne|Hypnosis|gloom|s|98|2|95|drowse:15
 lastlight|Shadow Ball|gloom|s|130|3|88|
 lullaby|Sing|gloom|x|0|1|80|drowse:100
-ting|Disarming Voice|chime|s|42|0|100|
-clang|Fake Out|chime|m|42|0|100|
-chord|Confusion|chime|s|70|1|100|
-cymbalcrash|Zen Headbutt|chime|m|70|1|95|
-fanfare|Psybeam|chime|s|98|2|95|+song:30
-drumroll|Psyshock|chime|m|50|2|95|twice
-grandfinale|Psychic|chime|s|130|3|88|
-encore|Calm Mind|chime|x|0|1|100|+song +swift
-refrain|Soft-Boiled|chime|x|0|2|100|heal
+ting|Disarming Voice|mind|s|42|0|100|
+clang|Fake Out|mind|m|42|0|100|
+chord|Confusion|mind|s|70|1|100|
+cymbalcrash|Zen Headbutt|mind|m|70|1|95|
+fanfare|Psybeam|mind|s|98|2|95|+song:30
+drumroll|Psyshock|mind|m|50|2|95|twice
+grandfinale|Psychic|mind|s|130|3|88|
+encore|Calm Mind|mind|x|0|1|100|+song +swift
+refrain|Soft-Boiled|mind|x|0|2|100|heal
 sting|Poison Sting|bane|m|42|0|100|wilt:15
 spores|Poison Powder|bane|s|42|0|100|wilt:15
 barb|Poison Jab|bane|m|70|1|95|wilt:25
@@ -101,20 +101,20 @@ swarm|Pin Missile|bane|m|48|2|95|twice
 sourcloud|Sludge|bane|s|98|2|92|wilt:30
 venombloom|Sludge Bomb|bane|s|128|3|86|wilt:60
 webbing|String Shot|bane|x|0|0|100|-swift -swift
-wishbell|Fairy Wind|chime|s|55|0|100|
-twinkle|Dazzling Gleam|chime|m|80|1|100|first
-duet|Moonblast|chime|s|150|0|100|duet
+fairywind|Fairy Wind|mind|s|55|0|100|
+twinkle|Dazzling Gleam|mind|m|80|1|100|first
+duet|Moonblast|mind|s|150|0|100|duet
 dawnsong|Morning Sun|ember|s|120|2|100|heal:30
 duskfall|Dream Eater|gloom|m|120|2|100|drain
 deeppsalm|Hydro Pump|tide|s|120|2|100|-might:50
 grandpause|Perish Song|gloom|s|125|2|100|-song:50
-eighttones|Psystrike|chime|s|135|2|100|+song:50`;
+psystrike|Psystrike|mind|s|135|2|100|+song:50`;
 export const MOVE = {}; for (const l of MOVES.split('\n')) { const [id, name, el, kind, pow, cost, acc, fx] = l.split('|'); MOVE[id] = { id, name, el, kind, pow: +pow, cost: +cost, acc: +acc, fx: (fx || '').split(' ').filter(Boolean) }; }
 // what each type learns: [body, song] at rising levels, then its special
-const LADDER = { plain: [['bump', 'yelp'], ['headlong', 'ballad'], ['stampede', 'uproar'], ['allin', 'uproar'], 'brace'], ember: [['singe', 'sparkler'], ['flarekick', 'embersong'], ['furnace', 'wildfire'], ['furnace', 'sunburst'], 'kindling'], tide: [['splash', 'ripple'], ['finslap', 'undertow'], ['breaker', 'floodsong'], ['breaker', 'maelstrom'], 'soak'], leaf: [['leaflash', 'rustle'], ['bramblebash', 'sapsong'], ['timber', 'bloomburst'], ['oldgrowth', 'bloomburst'], 'pollen'], stone: [['pebble', 'grumblestone'], ['rockroll', 'echo'], ['landslide', 'quake'], ['mountainfall', 'quake'], 'stonewall'], gale: [['wingbeat', 'gust'], ['swoop', 'slipstream'], ['skydive', 'whirlwind'], ['skydive', 'tempest'], 'tailwind'], spark: [['jolt', 'zap'], ['coilstrike', 'crackle'], ['thunderclap', 'arclight'], ['thunderclap', 'fullcharge'], 'static'], frost: [['nip', 'icynote'], ['sleetslash', 'snowsong'], ['avalanche', 'glacier'], ['avalanche', 'whiteout'], 'snowcoat'], gloom: [['lurk', 'murmur'], ['nightclaw', 'duskdirge'], ['pounceofnight', 'nocturne'], ['pounceofnight', 'lastlight'], 'lullaby'], chime: [['clang', 'ting'], ['cymbalcrash', 'chord'], ['drumroll', 'fanfare'], ['drumroll', 'grandfinale'], 'encore'], bane: [['sting', 'spores'], ['barb', 'drone'], ['swarm', 'sourcloud'], ['swarm', 'venombloom'], 'webbing'] };
+const LADDER = { plain: [['bump', 'yelp'], ['headlong', 'ballad'], ['stampede', 'uproar'], ['allin', 'uproar'], 'brace'], ember: [['singe', 'sparkler'], ['flarekick', 'embersong'], ['furnace', 'wildfire'], ['furnace', 'sunburst'], 'kindling'], tide: [['splash', 'ripple'], ['finslap', 'undertow'], ['breaker', 'floodsong'], ['breaker', 'maelstrom'], 'soak'], leaf: [['leaflash', 'rustle'], ['bramblebash', 'sapsong'], ['timber', 'bloomburst'], ['oldgrowth', 'bloomburst'], 'pollen'], stone: [['pebble', 'grumblestone'], ['rockroll', 'echo'], ['landslide', 'quake'], ['mountainfall', 'quake'], 'stonewall'], gale: [['wingbeat', 'gust'], ['swoop', 'slipstream'], ['skydive', 'whirlwind'], ['skydive', 'tempest'], 'tailwind'], spark: [['jolt', 'zap'], ['coilstrike', 'crackle'], ['thunderclap', 'arclight'], ['thunderclap', 'fullcharge'], 'static'], frost: [['nip', 'icynote'], ['sleetslash', 'snowsong'], ['avalanche', 'glacier'], ['avalanche', 'whiteout'], 'snowcoat'], gloom: [['lurk', 'murmur'], ['nightclaw', 'duskdirge'], ['pounceofnight', 'nocturne'], ['pounceofnight', 'lastlight'], 'lullaby'], mind: [['clang', 'ting'], ['cymbalcrash', 'chord'], ['drumroll', 'fanfare'], ['drumroll', 'grandfinale'], 'encore'], bane: [['sting', 'spores'], ['barb', 'drone'], ['swarm', 'sourcloud'], ['swarm', 'venombloom'], 'webbing'] };
 
-// id | name | types | HP attack sp.atk defense speed | grows into @ level | manner | extra moves | its page in the songbook
-const KITH = `bulbasaur|Bulbasaur|leaf bane|45 49 65 49 45|ivysaur@16|bold|3:wishbell 16:twinkle|A strange seed was planted on its back at birth. The plant sprouts and grows with this Pokémon.
+// id | name | types | HP attack sp.atk defense speed | grows into @ level | manner | extra moves | its page in the Pokédex
+const KITH = `bulbasaur|Bulbasaur|leaf bane|45 49 65 49 45|ivysaur@16|bold|3:fairywind 16:twinkle|A strange seed was planted on its back at birth. The plant sprouts and grows with this Pokémon.
 ivysaur|Ivysaur|leaf bane|60 62 80 63 60|venusaur@32|bold||There is a plant bulb on its back. When it absorbs nutrients, the bulb is said to blossom into a large flower.
 venusaur|Venusaur|leaf bane|80 82 100 83 80||calm||After a rainy day, the flower on its back smells stronger. The scent attracts other Pokémon.
 charmander|Charmander|ember|39 52 60 43 65|charmeleon@16|curious||The flame on its tail indicates Charmander’s life force. If it is healthy, the flame burns brightly.
@@ -148,12 +148,12 @@ nidoqueen|Nidoqueen|bane stone|90 92 75 87 76||calm|32:drumroll|Its entire body 
 nidoran-m|Nidoran♂|bane|46 57 40 40 50|nidorino@16|shy||It scans its surroundings by raising its ears out of the grass. Its toxic horn is for protection.
 nidorino|Nidorino|bane|61 72 55 57 65|nidoking@36|calm||It has a violent disposition and stabs foes with its horn, which oozes venom upon impact.
 nidoking|Nidoking|bane stone|81 102 85 77 85||calm||One swing of its mighty tail can snap a telephone pole as if it were a matchstick.
-clefairy|Clefairy|chime|70 45 60 48 35|clefable@36|bold||The moonlight that it stores in the wings on its back apparently gives it the ability to float in midair.
-clefable|Clefable|chime|95 70 95 73 60||bold||A timid fairy Pokémon that is rarely seen, it will run and hide the moment it senses people.
+clefairy|Clefairy|mind|70 45 60 48 35|clefable@36|bold||The moonlight that it stores in the wings on its back apparently gives it the ability to float in midair.
+clefable|Clefable|mind|95 70 95 73 60||bold||A timid fairy Pokémon that is rarely seen, it will run and hide the moment it senses people.
 vulpix|Vulpix|ember|38 41 50 40 65|ninetales@36|curious||As its body grows larger, its six warm tails become more beautiful, with a more luxurious coat of fur.
 ninetales|Ninetales|ember|73 76 81 75 100||bold||It has nine long tails and fur that gleams gold. It is said to live for 1,000 years.
-jigglypuff|Jigglypuff|plain chime|115 45 45 20 20|wigglytuff@36|bold||If it inflates to sing a lullaby, it can perform longer and cause sure drowsiness in its audience.
-wigglytuff|Wigglytuff|plain chime|140 70 85 45 45||bold|30:cymbalcrash|The rich, fluffy fur that covers its body feels so good that anyone who feels it can’t stop touching it.
+jigglypuff|Jigglypuff|plain mind|115 45 45 20 20|wigglytuff@36|bold||If it inflates to sing a lullaby, it can perform longer and cause sure drowsiness in its audience.
+wigglytuff|Wigglytuff|plain mind|140 70 85 45 45||bold|30:cymbalcrash|The rich, fluffy fur that covers its body feels so good that anyone who feels it can’t stop touching it.
 zubat|Zubat|bane gale|40 45 30 35 55|golbat@22|curious||Makes its home in gloomy caves. Atrophied eyes have left this Pokémon blind, so it scans its surroundings via sound waves that it emits from its mouth as it flies.
 golbat|Golbat|bane gale|75 80 65 70 90||bold||It sinks its sharp fangs into other creatures and slurps up their blood. A closer look at the fangs reveals that they are hollow and akin to straws.
 oddish|Oddish|leaf bane|45 50 75 55 30|gloom@21|shy||When it is woken by moonlight, it wanders about. But during the day, it stays still underground.
@@ -176,9 +176,9 @@ arcanine|Arcanine|ember|90 110 100 80 95||bold||Its magnificent bark conveys a s
 poliwag|Poliwag|tide|40 50 40 40 90|poliwhirl@25|curious||Its legs are newly grown, and it can’t walk very well. It seems to prefer swimming through the water instead.
 poliwhirl|Poliwhirl|tide|65 65 50 65 90|poliwrath@36|calm||Its skin is moist all over its body. The skin on its belly spiral also feels smooth.
 poliwrath|Poliwrath|tide plain|90 95 70 95 70||calm|26:refrain|It can use its well-developed arms and legs to run on the surface of the water for a split second.
-abra|Abra|chime|25 20 105 15 90|kadabra@16|curious||It sleeps for 18 hours a day. It uses a variety of extrasensory powers even while asleep.
-kadabra|Kadabra|chime|40 35 120 30 105|alakazam@36|bold||If it uses its abilities, it emits special alpha waves that cause machines to malfunction.
-alakazam|Alakazam|chime|55 50 135 45 120||bold||Its brain cells multiply continually until it dies. As a result, it remembers everything.
+abra|Abra|mind|25 20 105 15 90|kadabra@16|curious||It sleeps for 18 hours a day. It uses a variety of extrasensory powers even while asleep.
+kadabra|Kadabra|mind|40 35 120 30 105|alakazam@36|bold||If it uses its abilities, it emits special alpha waves that cause machines to malfunction.
+alakazam|Alakazam|mind|55 50 135 45 120||bold||Its brain cells multiply continually until it dies. As a result, it remembers everything.
 machop|Machop|plain|70 80 35 50 35|machoke@28|calm||Its whole body is composed of muscles. Even though it’s the size of a human child, it can hurl 100 grown-ups.
 machoke|Machoke|plain|80 100 50 70 45|machamp@36|bold||It can lift a dump truck with one hand. Using that kind of strength, it helps people do heavy jobs.
 machamp|Machamp|plain|90 130 65 80 55||calm|32:catnap|It uses its four powerful arms to pin the limbs of its foe, then throws the victim over the horizon.
@@ -192,8 +192,8 @@ graveler|Graveler|stone|55 95 45 115 35|golem@36|calm||Moss-covered rocks are Gr
 golem|Golem|stone|80 120 55 130 45||calm||It deliberately blows itself up, then uses this explosive force to jump from mountain to mountain.
 ponyta|Ponyta|ember|50 85 65 55 90|rapidash@40|curious||These Pokémon live in herds out in the grassland. Newborn foals lack their fiery manes, which will develop about an hour after birth.
 rapidash|Rapidash|ember|65 100 80 70 105||bold||Fiery mane aglow, Rapidash darts like an arrow across the land. This prodigiously swift creature can traverse the vast region of Hisui in a day and a half.
-slowpoke|Slowpoke|tide chime|90 65 40 65 15|slowbro@37|shy||It lazes vacantly near water. If something bites its tail, it won’t even notice for a whole day.
-slowbro|Slowbro|tide chime|95 75 100 110 30||calm||An attached Shellder won’t let go because of the tasty flavor that oozes out of Slowbro’s tail.
+slowpoke|Slowpoke|tide mind|90 65 40 65 15|slowbro@37|shy||It lazes vacantly near water. If something bites its tail, it won’t even notice for a whole day.
+slowbro|Slowbro|tide mind|95 75 100 110 30||calm||An attached Shellder won’t let go because of the tasty flavor that oozes out of Slowbro’s tail.
 magnemite|Magnemite|spark stone|25 35 95 70 45|magneton@30|calm||It moves while constantly hovering. It discharges electromagnetic waves and so on from the units at its sides.
 magneton|Magneton|spark stone|50 60 120 95 70||bold||They’re formed by several Magnemite linked together. They frequently appear when sunspots flare up.
 farfetchd|Farfetch’d|plain gale|52 90 58 55 60||curious||It can’t live without the stalk it holds. That’s why it defends the stalk from attackers with its life.
@@ -209,14 +209,14 @@ gastly|Gastly|gloom bane|30 35 100 30 80|haunter@25|curious||It’s born from ga
 haunter|Haunter|gloom bane|45 50 115 45 95|gengar@36|bold||It licks with its gaseous tongue to steal its victim’s life force. It lurks in darkness, waiting for prey.
 gengar|Gengar|gloom bane|60 65 130 60 110||bold||It hides in shadows. It is said that in rooms where Gengar is hiding, the temperature drops by nearly 10 degrees Fahrenheit.
 onix|Onix|stone|35 45 30 160 70||calm||It usually lives underground. It searches for food while boring its way through the ground at 50 mph.
-drowzee|Drowzee|chime|60 48 43 45 42|hypno@26|shy||When it twitches its nose, it can tell where someone is sleeping and what that person is dreaming about.
-hypno|Hypno|chime|85 73 73 70 67||calm||Always holding a pendulum that it swings at a steady rhythm, it causes drowsiness in anyone nearby.
+drowzee|Drowzee|mind|60 48 43 45 42|hypno@26|shy||When it twitches its nose, it can tell where someone is sleeping and what that person is dreaming about.
+hypno|Hypno|mind|85 73 73 70 67||calm||Always holding a pendulum that it swings at a steady rhythm, it causes drowsiness in anyone nearby.
 krabby|Krabby|tide|30 105 25 90 50|kingler@28|shy||It lives in burrows dug on sandy beaches. Its pincers fully grow back if they are lost in battle.
 kingler|Kingler|tide|55 130 50 115 75||calm||The larger pincer has 10,000-horsepower strength. However, it is so heavy, it is difficult to aim.
 voltorb|Voltorb|spark|40 30 55 50 100|electrode@30|shy||It’s usually found in power plants. Easily mistaken for a Poké Ball, it has zapped many people.
 electrode|Electrode|spark|60 50 80 70 150||calm||It explodes in response to even minor stimuli. It is feared, with the nickname of the Bomb Ball.
-exeggcute|Exeggcute|leaf chime|60 40 60 80 40|exeggutor@36|curious||Using telepathy only fellow Exeggcute can pick up on, they always form a cluster of six.
-exeggutor|Exeggutor|leaf chime|95 95 125 85 55||bold||It is said that on rare occasions, one of its heads will drop off and continue on as an Exeggcute.
+exeggcute|Exeggcute|leaf mind|60 40 60 80 40|exeggutor@36|curious||Using telepathy only fellow Exeggcute can pick up on, they always form a cluster of six.
+exeggutor|Exeggutor|leaf mind|95 95 125 85 55||bold||It is said that on rare occasions, one of its heads will drop off and continue on as an Exeggcute.
 cubone|Cubone|stone|50 50 40 95 35|marowak@28|shy||When it thinks of its dead mother, it cries. Its crying makes the skull it wears rattle hollowly.
 marowak|Marowak|stone|60 80 50 110 45||calm|22:bramblebash|The bones it uses have been in its possession since it was born. It has a ferocious nature.
 hitmonlee|Hitmonlee|plain|50 120 35 53 87||curious||It has complete control over the ligaments in its legs, expanding and contracting them to double the reach of its kicks.
@@ -234,10 +234,10 @@ seadra|Seadra|tide|55 65 95 95 85||bold|30:fanfare|Its fin tips leak poison. Its
 goldeen|Goldeen|tide|45 67 35 60 63|seaking@33|calm||It swims at a steady five knots. If it senses danger, it will strike back with its sharp horn.
 seaking|Seaking|tide|80 92 65 65 68||bold||To protect its family, it will fight with its drill-sharp horn. It lives in hollowed rocks in streams.
 staryu|Staryu|tide|30 45 70 55 85|starmie@36|shy||Even if its body is torn, it can regenerate as long as the glowing central core remains intact.
-starmie|Starmie|tide chime|60 75 100 85 115||calm|28:refrain|At the center of its body is a red core that sends mysterious radio signals into the night sky.
-mr-mime|Mr. Mime|chime|40 45 100 65 90||bold|14:chord 22:sourcloud|The behavior of this clown-like Pokémon reminds one of pantomime. It creates invisible walls using a force emitted from its fingertips.
+starmie|Starmie|tide mind|60 75 100 85 115||calm|28:refrain|At the center of its body is a red core that sends mysterious radio signals into the night sky.
+mr-mime|Mr. Mime|mind|40 45 100 65 90||bold|14:chord 22:sourcloud|The behavior of this clown-like Pokémon reminds one of pantomime. It creates invisible walls using a force emitted from its fingertips.
 scyther|Scyther|leaf gale|70 110 55 80 105||shy||It tears and shreds prey with its wickedly sharp scythes. It very rarely spreads its wings to fly.
-jynx|Jynx|frost chime|65 50 115 35 95||shy||Its cries sound like human speech. However, it is impossible to tell what it is trying to say.
+jynx|Jynx|frost mind|65 50 115 35 95||shy||Its cries sound like human speech. However, it is impossible to tell what it is trying to say.
 electabuzz|Electabuzz|spark|65 83 95 57 105||curious||Research is progressing on storing lightning in Electabuzz so this energy can be used at any time.
 magmar|Magmar|ember|65 95 100 57 93||calm||Wavering flames similar to those of the sun appear on the surface of this Pokémon’s body.
 pinsir|Pinsir|leaf|65 125 55 100 85||calm||It swings its long pincers wildly to attack. During cold periods, it hides deep in forests.
@@ -263,7 +263,7 @@ moltres|Moltres|ember gale|90 100 125 90 90||calm|1:dawnsong|It is one of the le
 dratini|Dratini|gale|41 64 50 45 50|dragonair@30|curious||This Pokémon is full of life energy. It continually sheds its skin and grows steadily larger.
 dragonair|Dragonair|gale|61 84 70 65 70|dragonite@55|bold||Its crystalline orbs appear to give this Pokémon the power to freely control the weather.
 dragonite|Dragonite|gale|91 134 100 95 80||bold||It is said to make its home somewhere in the sea. It guides wrecked ships to shore.
-mewtwo|Mewtwo|chime|106 110 154 90 130||calm|1:eighttones|It was created by a scientist after years of horrific gene-splicing and DNA-engineering experiments.`;
+mewtwo|Mewtwo|mind|106 110 154 90 130||calm|1:psystrike|It was created by a scientist after years of horrific gene-splicing and DNA-engineering experiments.`;
 export const GREAT_SET = new Set(["articuno", "lapras", "mewtwo", "moltres", "zapdos"]);
 export const SPECIES = [], BY = {}, BEFORE = {};
 KITH.split('\n').forEach((l, i) => {
@@ -277,10 +277,10 @@ KITH.split('\n').forEach((l, i) => {
 export const family = (id) => { let a = id; while (BEFORE[a]) a = BEFORE[a]; const o = [a]; while (BY[a].grow) o.push(a = BY[a].grow.to); return o; };
 
 export const ITEMS = {
-  brass: { name: 'Poké Ball', kind: 'chime', price: 100, k: 1, text: 'A small ball to toss. If a Pokémon likes the sound, it will come with you.' },
-  silver: { name: 'Great Ball', kind: 'chime', price: 350, k: 1.6, text: 'A better ball. Harder to refuse.' },
-  gold: { name: 'Ultra Ball', kind: 'chime', price: 850, k: 2.4, text: 'The best ball a ballfounder can make.' },
-  first: { name: 'Master Ball', kind: 'chime', price: 0, k: 999, text: 'Cast from the same pour as the Carillon. No Pokémon has ever refused one. There is only one.' },
+  brass: { name: 'Poké Ball', kind: 'ball', price: 100, k: 1, text: 'A small ball for catching wild Pokémon.' },
+  silver: { name: 'Great Ball', kind: 'ball', price: 350, k: 1.6, text: 'A better ball with a higher catch rate.' },
+  gold: { name: 'Ultra Ball', kind: 'ball', price: 850, k: 2.4, text: 'The best ball a Trainer can buy.' },
+  first: { name: 'Master Ball', kind: 'ball', price: 0, k: 999, text: 'A legendary ball that catches any Pokémon without fail. There is only one.' },
   plum: { name: 'Pecha Berry', kind: 'treat', price: 60, text: 'A Pokémon that eats one stops leaping about.' },
   honey: { name: 'Honey', kind: 'treat', price: 120, text: 'Makes a Pokémon much easier to befriend.' },
   pear: { name: 'Lum Berry', kind: 'treat', price: 400, text: 'Far easier to befriend, and it stays put.' },

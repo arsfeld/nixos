@@ -1,4 +1,4 @@
-// The Kanto region of Pokébell: Pallet Town in the south-west, Viridian and Pewter up the west
+// The Kanto region of Pokémon Kanto: Pallet Town in the south-west, Viridian and Pewter up the west
 // side, Cerulean in the north, Vermilion on the coast, Celadon and Saffron in the middle,
 // Lavender and Fuchsia to the east, Cinnabar in the south-west sea, and the Indigo Plateau
 // beyond Route 23. Metres; x is east, z is south, water is at y = 0.
@@ -13,7 +13,7 @@ export const TOWNS = {
   hoar: { name: 'Fuchsia City', x: 280, z: 420, r: 42, h: 4, bio: 'wood', sub: 'the city of the Safari Zone', el: 'bane' },
   cop: { name: 'Saffron City', x: 90, z: 40, r: 48, h: 10, bio: 'city', sub: 'the golden heart of Kanto', el: 'chime' },
   cin: { name: 'Cinnabar Island', x: -360, z: 480, r: 36, h: 16, bio: 'ash', sub: 'the island of fire', el: 'ember' },
-  lavender: { name: 'Lavender Town', x: 370, z: 40, r: 36, h: 6, bio: 'gloam', sub: 'where the Pokémon Tower keeps its silence', el: 'gloam' },
+  lavender: { name: 'Lavender Town', x: 370, z: 40, r: 36, h: 6, bio: 'gloam', sub: 'home of the Pokémon Tower', el: 'gloam' },
 };
 // Ways between: centre line [x, z, height], how wide the open ground is (r), how wide the path (w, 0 for none)
 export const ROADS = {
@@ -120,16 +120,16 @@ export const GATES = [
 function PIh(d) { return d * Math.PI / 180; }
 // Houses: [what, dx, dz, facing in degrees (0 looks south), more]. kinds are in build.js. `in` is the room behind the door.
 export const HOUSES = {
-  lull: [['cottage', -18, -10, 20, { c: 0, in: 'home', id: 'home' }], ['foundry', 22, 8, -75, { in: 'foundry', id: 'foundry' }], ['cottage', -28, 12, 80, { c: 1, in: 'h1' }], ['cottage', 10, 28, 185, { c: 2, in: 'h2' }], ['well', 3, -4, 0]],
-  gloam: [['hall', -24, -24, 0, { id: 'bell', in: 'hall' }], ['way', 22, -22, -25, { in: 'way' }], ['crooked', 24, 8, -80, { c: 0, in: 'h1' }], ['crooked', -26, 10, 85, { c: 1, in: 'h2' }], ['townhouse', 14, 30, 190, { c: 2, in: 'h3' }], ['crooked', -16, 30, 170, { c: 3 }], ['well', -2, 2, 0]],
-  fern: [['hall', 2, -24, 0, { id: 'bell', in: 'hall' }], ['way', -18, -13, 30, { in: 'way' }], ['stonehouse', 23, -8, -62, { c: 0, in: 'h1' }], ['stonehouse', -24, 12, 88, { c: 1, in: 'h2' }], ['stonehouse', 22, 16, -115, { c: 2, in: 'h3' }], ['well', -2, 2, 0]],
-  cob: [['hall', 0, -26, 0, { id: 'bell', in: 'hall' }], ['way', -21, -22, 35, { in: 'way' }], ['boathouse', -30, 6, 85, { c: 0, in: 'h1' }], ['boathouse', -12, -10, -70, { c: 1, in: 'h2' }], ['boathouse', 12, 30, 195, { c: 2, in: 'h3' }], ['fountain', -8, 20, 0]],
-  gull: [['hall', -26, 4, 0, { id: 'bell', in: 'hall' }], ['way', 24, 8, -90, { in: 'way' }], ['boathouse', -26, 30, 165, { c: 0, in: 'h1' }], ['boathouse', 26, 30, 195, { c: 1, in: 'h2' }], ['boathouse', 0, 34, 180, { c: 2, in: 'h3' }], ['light', -28, 18, 80, { id: 'light' }], ['well', 14, -16, 0]],
-  wind: [['hall', 0, -32, 0, { id: 'bell', in: 'hall' }], ['way', -24, -22, 35, { in: 'way' }], ['shop', 0, 34, 180, { in: 'dept', id: 'dept' }], ['townhouse', 26, -20, -30, { c: 0, in: 'h1' }], ['townhouse', 38, -14, -70, { c: 1, in: 'h2' }], ['townhouse', -36, -18, 70, { c: 2, in: 'h3' }], ['townhouse', 24, 22, 210, { c: 3 }], ['fountain', -14, 18, 0]],
-  hoar: [['hall', 2, -26, 0, { id: 'bell', in: 'hall' }], ['way', -20, -13, 35, { in: 'way' }], ['cottage', -26, 10, 95, { c: 0, in: 'h1' }], ['cottage', 22, 18, -130, { c: 1, in: 'h2' }], ['stonehouse', 14, 30, 195, { c: 2, in: 'h3' }], ['well', -12, 24, 0]],
-  cop: [['hall', 0, -34, 0, { id: 'bell', in: 'hall', s: 1.15 }], ['way', -24, -22, 28, { in: 'way' }], ['townhouse', 22, -26, -18, { c: 0, in: 'h1' }], ['townhouse', 36, -8, -55, { c: 1, in: 'h2' }], ['townhouse', 14, -38, 190, { c: 2, in: 'h3' }], ['townhouse', -36, 20, 95, { c: 3, in: 'h4' }], ['shop', -12, 30, 180, { in: 'silph', id: 'silph', s: .85 }], ['townhouse', 22, 30, 205, { c: 1 }], ['fountain', 38, -28, 0]],
-  cin: [['hall', 2, -24, 0, { id: 'bell', in: 'hall' }], ['way', -20, -12, 38, { in: 'way' }], ['forge', 22, -8, -65, { c: 0, in: 'h1' }], ['stonehouse', -24, 12, 92, { c: 4, in: 'h2' }], ['stonehouse', 22, 16, -115, { c: 5, in: 'h3' }], ['well', -8, 14, 0]],
-  lavender: [['tower', 0, -24, 0, { id: 'bell', s: .9 }], ['way', -20, -10, 35, { in: 'way' }], ['crooked', 22, -8, -65, { c: 0, in: 'h1' }], ['crooked', -22, 14, 95, { c: 1, in: 'h2' }], ['cottage', 20, 18, -130, { c: 2, in: 'h3' }], ['well', 2, 2, 0]],
+  lull: [['cottage', -18, -10, 20, { c: 0, in: 'home', id: 'home' }], ['lab', 22, 8, -75, { in: 'lab', id: 'lab' }], ['cottage', -28, 12, 80, { c: 1, in: 'h1' }], ['cottage', 10, 28, 185, { c: 2, in: 'h2' }], ['well', 3, -4, 0]],
+  gloam: [['hall', -24, -24, 0, { id: 'gym', in: 'hall' }], ['way', 22, -22, -25, { in: 'way' }], ['crooked', 24, 8, -80, { c: 0, in: 'h1' }], ['crooked', -26, 10, 85, { c: 1, in: 'h2' }], ['townhouse', 14, 30, 190, { c: 2, in: 'h3' }], ['crooked', -16, 30, 170, { c: 3 }], ['well', -2, 2, 0]],
+  fern: [['hall', 2, -24, 0, { id: 'gym', in: 'hall' }], ['way', -18, -13, 30, { in: 'way' }], ['stonehouse', 23, -8, -62, { c: 0, in: 'h1' }], ['stonehouse', -24, 12, 88, { c: 1, in: 'h2' }], ['stonehouse', 22, 16, -115, { c: 2, in: 'h3' }], ['well', -2, 2, 0]],
+  cob: [['hall', 0, -26, 0, { id: 'gym', in: 'hall' }], ['way', -21, -22, 35, { in: 'way' }], ['boathouse', -30, 6, 85, { c: 0, in: 'h1' }], ['boathouse', -12, -10, -70, { c: 1, in: 'h2' }], ['boathouse', 12, 30, 195, { c: 2, in: 'h3' }], ['fountain', -8, 20, 0]],
+  gull: [['hall', -26, 4, 0, { id: 'gym', in: 'hall' }], ['way', 24, 8, -90, { in: 'way' }], ['boathouse', -26, 30, 165, { c: 0, in: 'h1' }], ['boathouse', 26, 30, 195, { c: 1, in: 'h2' }], ['boathouse', 0, 34, 180, { c: 2, in: 'h3' }], ['light', -28, 18, 80, { id: 'light' }], ['well', 14, -16, 0]],
+  wind: [['hall', 0, -32, 0, { id: 'gym', in: 'hall' }], ['way', -24, -22, 35, { in: 'way' }], ['shop', 0, 34, 180, { in: 'dept', id: 'dept' }], ['townhouse', 26, -20, -30, { c: 0, in: 'h1' }], ['townhouse', 38, -14, -70, { c: 1, in: 'h2' }], ['townhouse', -36, -18, 70, { c: 2, in: 'h3' }], ['townhouse', 24, 22, 210, { c: 3 }], ['fountain', -14, 18, 0]],
+  hoar: [['hall', 2, -26, 0, { id: 'gym', in: 'hall' }], ['way', -20, -13, 35, { in: 'way' }], ['cottage', -26, 10, 95, { c: 0, in: 'h1' }], ['cottage', 22, 18, -130, { c: 1, in: 'h2' }], ['stonehouse', 14, 30, 195, { c: 2, in: 'h3' }], ['well', -12, 24, 0]],
+  cop: [['hall', 0, -34, 0, { id: 'gym', in: 'hall', s: 1.15 }], ['way', -24, -22, 28, { in: 'way' }], ['townhouse', 22, -26, -18, { c: 0, in: 'h1' }], ['townhouse', 36, -8, -55, { c: 1, in: 'h2' }], ['townhouse', 14, -38, 190, { c: 2, in: 'h3' }], ['townhouse', -36, 20, 95, { c: 3, in: 'h4' }], ['shop', -12, 30, 180, { in: 'silph', id: 'silph', s: .85 }], ['townhouse', 22, 30, 205, { c: 1 }], ['fountain', 38, -28, 0]],
+  cin: [['hall', 2, -24, 0, { id: 'gym', in: 'hall' }], ['way', -20, -12, 38, { in: 'way' }], ['forge', 22, -8, -65, { c: 0, in: 'h1' }], ['stonehouse', -24, 12, 92, { c: 4, in: 'h2' }], ['stonehouse', 22, 16, -115, { c: 5, in: 'h3' }], ['well', -8, 14, 0]],
+  lavender: [['tower', 0, -24, 0, { id: 'tower', s: .9 }], ['way', -20, -10, 35, { in: 'way' }], ['crooked', 22, -8, -65, { c: 0, in: 'h1' }], ['crooked', -22, 14, 95, { c: 1, in: 'h2' }], ['cottage', 20, 18, -130, { c: 2, in: 'h3' }], ['well', 2, 2, 0]],
 };
 export const rad = (d) => d * Math.PI / 180;
 // A smooth line through points

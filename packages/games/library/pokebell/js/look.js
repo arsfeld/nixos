@@ -59,6 +59,18 @@ const faceBase = shader({ lights: false, transparent: true, depthWrite: false, p
 const own = (base, keys) => { const m = base.clone(); m.uniforms = { ...base.uniforms }; for (const k of keys) { const q = base.uniforms[k].value; m.uniforms[k] = v(q?.clone ? q.clone() : q); } for (const k in U) m.uniforms[k] = U[k]; return m; };
 export const skinMat = () => own(skinBase, ['uFlash', 'uShift', 'uRim', 'uFade', 'uSheen', 'uBreath']);
 export const faceMat = (map) => { const m = own(faceBase, ['uMood', 'uFlash', 'uFade']); m.uniforms.map = v(map); return m; };
+// Textured Pokémon models: the same light, haze and flash as clay bodies, with an atlas texture.
+const MODELV = `varying vec3 vN, vP; varying vec2 vUv;
+void main() { vec4 wp4 = modelMatrix * vec4(position, 1.); vec3 wp = wp4.xyz, wn = normalize((modelMatrix * vec4(normal, 0.)).xyz); ${SHADOW} vN = wn; vP = wp; vUv = uv; gl_Position = projectionMatrix * viewMatrix * wp4; }`;
+const MODELF = `varying vec3 vN, vP; varying vec2 vUv; uniform sampler2D map; uniform vec4 uFlash; uniform vec3 uShift; uniform float uRim, uFade, uSheen;
+vec3 turnHue(vec3 c, float a) { const vec3 k = vec3(.57735); float s = sin(a), q = cos(a); return max(vec3(0.), c * q + cross(k, c) * s + k * dot(k, c) * (1. - q)); }
+void main() { vec4 t = texture2D(map, vUv); if (t.a < .35) discard; if (uFade < 1. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > uFade) discard;
+  vec3 c = lin(t.rgb); if (uShift.x != 0.) c = mix(vec3(dot(c, vec3(.3, .6, .1))), turnHue(c, uShift.x), uShift.y) * uShift.z;
+  vec3 n = normalize(vN), v = normalize(uEye - vP); float sh = getShadowMask(), fr = 1. - max(0., dot(n, v)); vec3 o = lit(c, n, sh, vP, .42); float up = n.y * .5 + .5;
+  o += (c * .7 + .3) * uSky * pow(fr, 3.2) * (.35 + .65 * up) * uRim; o += uSunCol * c * pow(fr, 2.5) * max(0., dot(n, uSun) + .25) * .32 * sh; o += c * (c * .5 + .5) * (uSunCol * .15 + uSky * .22 + .04) * max(0., dot(n, v)); vec3 h = normalize(uSun + v); o += uSunCol * uSheen * pow(max(0., dot(n, h)), 26.) * sh;
+  o = mix(o, uFlash.rgb, uFlash.a); gl_FragColor = vec4(tone(haze(o, vP)), 1.); }`;
+const modelBase = shader({ vertex: MODELV, fragment: MODELF, side: THREE.DoubleSide, uniforms: { map: v(null), uFlash: v(new THREE.Vector4(1, 1, 1, 0)), uShift: v(new THREE.Vector3(0, 1, 1)), uRim: v(.65), uFade: v(1), uSheen: v(.05) } });
+export const modelMat = (map) => { const m = own(modelBase, ['uFlash', 'uShift', 'uRim', 'uFade', 'uSheen']); m.uniforms.map = v(map); return m; };
 // Shadows of anything skinned go through three's own depth material.
 
 // ---- things that stand still: houses, rocks, trees. `sway` bends in the wind, `see` opens up when it hides the player

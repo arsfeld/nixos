@@ -6,7 +6,7 @@ export class Anim {
   constructor(m, o = {}) {
     this.m = m; this.b = m.bones; this.kind = o.kind || m.data.kind; this.fly = !!m.data.fly; this.size = o.size || 1; this.t = Math.random() * 20; this.ph = Math.random() * TAU; this.sp = 0; this.air = 0; this.look = [0, 0]; this.lk = [0, 0]; this.act = null; this.mood = 0; this.mouth = 0; this.blink = 1 + Math.random() * 4; this.still = 0; this.talk = 0; this.sleep = 0; this.zz = 0; this.down = 0; this.lean = 0; this.swim = 0;
     this.all = Object.values(this.b); this.rest = this.all.map((q) => q.position.clone()); const n = (re) => Object.keys(this.b).filter((k) => re.test(k)).sort((a, b) => parseInt(a.replace(/\D/g, '')) - parseInt(b.replace(/\D/g, ''))).map((k) => this.b[k]);
-    this.seg = n(/^seg\d/); this.tent = n(/^tent\d/); this.tend = n(/^tend\d/); this.fire = n(/^fire\d/); this.mote = n(/^mote\d/); this.bell = n(/^bell\d/); this.plume = n(/^plume/); this.cl = n(/^legL\d/); this.cr = n(/^legR\d/); this.h = m.data.hi[1];
+    this.seg = n(/^seg\d/); this.tent = n(/^tent\d/); this.tend = n(/^tend\d/); this.fire = n(/^fire\d/); this.mote = n(/^mote\d/); this.charm = n(/^charm\d/); this.plume = n(/^plume/); this.cl = n(/^legL\d/); this.cr = n(/^legR\d/); this.h = m.data.hi[1];
   }
   play(name, o = {}) { this.act = { name, t: 0, d: o.d || DUR[name] || .6, f: o.f }; return this; }
   face(mood, mouth = mood === 2 ? 1 : mood === 3 ? 2 : 0, t = 1) { this.fm = [mood, mouth, t]; }
@@ -21,7 +21,16 @@ export class Anim {
     if (b.chest) { b.chest.scale.setScalar(1 + br * .012 * (1 + slp)); } else if (b.hips) b.hips.scale.set(1 - br * .008, 1 + br * .014, 1 - br * .008);
     const headed = k !== 'fish' && k !== 'float' && k !== 'bug' && k !== 'ray'; if (headed) { this.r('head', -ly + sin(t * .9) * .02 * idle + slp * .35, lx * .8 + sin(t * .53) * .06 * idle, sin(t * .7) * .025 * idle + lx * .12); } else { this.r('hips', -ly * .5, lx * .5, 0); }
 
-    if (k === 'biped') {
+    if (k === 'model') {
+      const root = b.hips, go = min(1, v / .5), run = ss(2.6, 5.5, v);
+      if (root) {
+        root.position.y += abs(sin(P * 1.15)) * .035 * go * (1 + run) + sin(t * 2.2 + this.ph) * .012 * idle + (this.fly ? .05 + sin(t * 1.7 + this.ph) * .035 : 0);
+        root.position.x += sin(P * .65) * .02 * go;
+        root.rotation.x += run * .08 + sin(P * 2) * .025 * go;
+        root.rotation.z += sin(P * .9) * .045 * go * (1 - run * .4) + sin(t * 1.3 + this.ph) * .014 * idle + slp * .26 + air * .05;
+        root.rotation.y += this.lk[0] * .28 + sin(P) * .03 * go;
+      }
+    } else if (k === 'biped') {
       const A = mix(.55, .95, run) * go; this.r('legL', s1 * A - .1 * run); this.r('legR', -s1 * A - .1 * run); this.r('footL', max(0, -c1) * 1.0 * go * mix(.7, 1.5, run)); this.r('footR', max(0, c1) * 1.0 * go * mix(.7, 1.5, run)); this.p('hips', 0, (abs(c1) * .05 - .015) * go * (1 + run) + br * .004 * idle); this.r('hips', run * .16, s1 * -.1 * go, c1 * .05 * go); this.r('chest', .02 + run * .06, s1 * .16 * go, -c1 * .05 * go); this.r('head', -run * .14, -s1 * .08 * go, 0);
       if (!b.wingL || !this.fly) { const hold = this.hold ? 1 : 0; this.r('armL', -s1 * .75 * go - run * .1, 0, br * .03 * idle - .04 * run); this.r('armR', (s1 * .75 * go - run * .1) * (1 - hold) - hold * .5, 0, -br * .03 * idle + .04 * run); this.r('handL', -run * 1.1 - go * .15); this.r('handR', (-run * 1.1 - go * .15) * (1 - hold) - hold * .9); }
       if (slp > .01) { this.p('hips', 0, -.05 * slp); this.r('chest', .18 * slp); }
@@ -54,10 +63,10 @@ export class Anim {
     } else if (k === 'crab') { const W = P * 2.6; const leg = (l, s) => l.forEach((q, i) => { const a = W + i * 2.1 + (s > 0 ? 0 : PI); q.rotation.y += sin(a) * .35 * go; q.rotation.z += s * max(0, cos(a)) * .3 * go; }); leg(this.cl, 1); leg(this.cr, -1); this.p('hips', 0, br * .012 + abs(sin(W)) * .015 * go); this.r('hips', 0, 0, sin(W * .5) * .04 * go); this.r('armL', sin(t * 1.5) * .07, 0, sin(t * 1.1) * .06); this.r('armR', sin(t * 1.5 + 2) * .07, 0, -sin(t * 1.1 + 2) * .06); if (b.gear) b.gear.rotation.z += Math.floor(t) * TAU / 8 + ss(0, .12, t % 1) * TAU / 8;
     } else { // pods, stones, snails, seals: they hop, shuffle or slide
       const hop = k === 'stack' || k === 'pod', j = hop ? abs(sin(P * 1.3)) * go : 0, q = hop ? (1 - j) * go * .14 : 0; this.p('hips', 0, j * .2 + br * .005); if (b.hips) b.hips.scale.set(1 + q * .6, 1 - q, 1 + q * .6); if (!hop) { const w = sin(P * 1.6); this.r('hips', w * .07 * go, 0, w * .05 * go); this.r('chest', -w * .1 * go); this.r('shell', 0, 0, sin(t * 1.2) * .03 + w * .05 * go); this.r('finL', 0, w * .5 * go, -.1 * go); this.r('finR', 0, w * .5 * go, .1 * go); this.r('armL', 0, w * .5 * go); this.r('armR', 0, w * .5 * go); } this.r('head', 0, 0, sin(t * 1.1) * .04 + (hop ? sin(P * 1.3) * .08 * go : 0)); }
-    // tails, ears, fires, bells: always a little alive
+    // tails, ears, fires, charms: always a little alive
     if (k !== 'fish' && k !== 'ray' && k !== 'bug') { const w = this.wag ? 9 : 2.1, a = this.wag ? .5 : .14; this.r('tail', (k === 'bird' ? 0 : sin(t * 1.3) * .06 - run * .2), sin(t * w) * a * (k === 'bird' ? .5 : 1)); this.r('tail2', sin(t * 1.3 - .7) * .08, sin(t * w - .8) * a * 1.3); }
     const ea = max(0, sin(t * .83 + this.m.data.big) - .94) * 10, eb = max(0, sin(t * .61 + 2) - .95) * 12; this.r('earL', s1 * .05 * go - run * .3 - slp * .3, 0, sin(t * 30) * .12 * ea - slp * .2); this.r('earR', s1 * .05 * go - run * .3 - slp * .3, 0, sin(t * 30) * .12 * eb + slp * .2);
-    this.fire.forEach((q, i) => { const f = sin(t * 11 + i * 2) * .5 + sin(t * 17 + i) * .5; q.scale.set(1 - f * .07, 1 + f * .16, 1 - f * .07); q.rotation.z += sin(t * 5 + i) * .12; q.rotation.x += -run * .5 - go * .15; }); this.bell.forEach((q, i) => { q.rotation.z += sin(t * 2.6 + i * .8) * (.12 + go * .2); }); this.plume.forEach((q, i) => { q.rotation.x += sin(t * 1.6 + i) * .09; q.rotation.y += sin(t * 1.2 + i * 1.4) * .14; }); if (this.mote.length) for (const q of this.mote) q.rotation.z += t * .35; this.r('bud', sin(t * 2.3) * .2, 0, sin(t * 1.9) * .2);
+    this.fire.forEach((q, i) => { const f = sin(t * 11 + i * 2) * .5 + sin(t * 17 + i) * .5; q.scale.set(1 - f * .07, 1 + f * .16, 1 - f * .07); q.rotation.z += sin(t * 5 + i) * .12; q.rotation.x += -run * .5 - go * .15; }); this.charm.forEach((q, i) => { q.rotation.z += sin(t * 2.6 + i * .8) * (.12 + go * .2); }); this.plume.forEach((q, i) => { q.rotation.x += sin(t * 1.6 + i) * .09; q.rotation.y += sin(t * 1.2 + i * 1.4) * .14; }); if (this.mote.length) for (const q of this.mote) q.rotation.z += t * .35; this.r('bud', sin(t * 2.3) * .2, 0, sin(t * 1.9) * .2);
 
     this.acts(dt); const sh = this.h;
     if (this.down) { const d = ss(0, 1, this.down); this.m.group.rotation.z = d * 1.35 * (this.fly || k === 'fish' ? .8 : 1); this.m.group.position.y = (this.y0 || 0) + d * sh * .16 * S; } else if (this.m.group.rotation.z) { this.m.group.rotation.z = 0; }

@@ -1,4 +1,4 @@
-// A proper photograph of one kith, for the big places the small songbook pictures would look soft.
+// A proper photograph of one kith, for the big places the small Pokédex pictures would look soft.
 import { THREE, U } from './look.js'; import { kith, LUS } from './crew.js'; import { meshOf } from './kithmesh.js';
 const N = 512, have = new Map(); let rt = null, sc = null, cam = null, last = Promise.resolve();
 const KEEP = ['uSun', 'uSunCol', 'uSky', 'uGnd', 'uFogD', 'uEye'];
@@ -10,7 +10,7 @@ function shoot(r, d, id, lus) {
   const old = r.getRenderTarget(), cc = r.getClearColor(new THREE.Color()), ca = r.getClearAlpha(), sh = r.shadowMap.enabled, B = new Uint8Array(N * N * 4), snap = () => { r.setRenderTarget(rt); r.setClearColor(0, 0); r.clear(); r.render(sc, cam); r.readRenderTargetPixels(rt, 0, 0, N, N, B); };
   let cv = null; try { snap(); let x0 = N, x1 = 0, y0 = N, y1 = 0; for (let y = 0; y < N; y += 2) for (let x = 0; x < N; x += 2) if (B[(y * N + x) * 4 + 3] > 20) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, N - 1 - y); y1 = Math.max(y1, N - 1 - y); } const w = Math.max(x1 - x0, y1 - y0) * 1.05 + 6; cam.setViewOffset(N, N, (x0 + x1) / 2 - w / 2, (y0 + y1) / 2 - w / 2, w, w); snap();
     cv = document.createElement('canvas'); cv.width = cv.height = N; const c = cv.getContext('2d'), im = c.createImageData(N, N); for (let y = 0; y < N; y++) im.data.set(B.subarray((N - 1 - y) * N * 4, (N - y) * N * 4), y * N * 4); c.putImageData(im, 0, 0);
-  } finally { r.setRenderTarget(old); r.setClearColor(cc, ca); r.shadowMap.enabled = sh; KEEP.forEach((q, i) => U[q].value.copy(was[i])); U.uCloud.value = cl; U.uNight.value = nt; U.uLampCol.value.forEach((v, i) => v.copy(lamps[i])); sc.remove(k.group); k.mat.dispose(); k.fm?.dispose(); k.body.skeleton.dispose(); }
+  } finally { r.setRenderTarget(old); r.setClearColor(cc, ca); r.shadowMap.enabled = sh; KEEP.forEach((q, i) => U[q].value.copy(was[i])); U.uCloud.value = cl; U.uNight.value = nt; U.uLampCol.value.forEach((v, i) => v.copy(lamps[i])); sc.remove(k.group); k.mat.dispose(); k.fm?.dispose(); k.body.skeleton?.dispose(); }
   return new Promise((y) => cv.toBlob((b) => y(URL.createObjectURL(b))));
 }
 export function portrait(r, id, lus) { const key = id + (lus ? '*' : ''); let p = have.get(key); if (!p) { p = last = last.catch(() => {}).then(() => kith(id)).then((d) => shoot(r, d, id, lus)); have.set(key, p); p.catch(() => have.delete(key)); if (have.size > 24) { const [k, v] = have.entries().next().value; have.delete(k); v.then((u) => URL.revokeObjectURL(u), () => {}); } } return p; }

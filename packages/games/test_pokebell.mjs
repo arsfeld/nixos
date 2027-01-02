@@ -1,4 +1,4 @@
-// Pokébell, played without a page: all 150 Kanto Pokémon can be befriended, everything the data
+// Pokémon Kanto, played without a page: all 150 Kanto Pokémon can be befriended, everything the data
 // names exists, a band that keeps pace can win every keeper's tone, and journeys join.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
