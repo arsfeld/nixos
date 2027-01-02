@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pokébell</title>
+<meta name="description" content="Explore Kanto, befriend 150 Pokémon, win eight Gym Badges, and wake a silent bell tower.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#2b2040">
+<link rel="preload" href="fonts/baloo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/caprasimo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-s="title">
+<canvas id="stage" aria-label="The world of Pokébell"></canvas>
+<div id="touch"></div>
+<div id="stick" hidden><i></i></div>
+<div id="nums" aria-hidden="true"></div>
+<div id="target" hidden><svg viewBox="-100 -100 200 200"><circle class="o" r="92"/><circle class="i" r="92"/></svg></div>
+<div id="hud" hidden>
+  <button id="toMenu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-6 6c0 5-2 6-2 8h16c0-2-2-3-2-8a6 6 0 0 0-6-6Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><i id="pip" hidden></i></button>
+  <button id="goal"><span class="arrow"><svg viewBox="0 0 24 24"><path d="M12 2l7 18-7-5-7 5Z"/></svg></span><span class="t"></span></button>
+  <div id="clock" aria-hidden="true"><i></i></div>
+  <button id="act" hidden><span></span></button>
+  <button id="hop" aria-label="Partner"></button>
+</div>
+<div id="place" role="status" aria-live="polite"></div>
+<div id="hint" role="status" hidden></div>
+<div id="toasts" role="status"></div>
+<div id="fight" hidden></div>
+<div id="catch" hidden></div>
+<div id="tune" hidden></div>
+<div id="talk" hidden><b id="talkName"></b><p id="talkText" aria-live="polite"></p><svg id="talkGo" viewBox="0 0 24 24"><path d="M5 8h14l-7 9Z"/></svg></div>
+<div id="pick" hidden></div>
+<div id="card" hidden></div>
+<section id="sheet" hidden></section>
+<section id="title"></section>
+<div id="credits" hidden></div>
+<div id="veil" class="on"><svg viewBox="0 0 100 100"><path d="M50 14c-16 0-23 12-23 27 0 20-10 24-10 32h66c0-8-10-12-10-32 0-15-7-27-23-27Z"/><circle cx="50" cy="80" r="8"/></svg></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

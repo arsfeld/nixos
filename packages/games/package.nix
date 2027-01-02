@@ -33,6 +33,13 @@
 #                    land js/region.js; after changing the land run tools/wildbell-bake.mjs, after
 #                    changing how a creature looks tools/wildbell-icons.cjs
 #   test_wildbell.mjs  all 150 of Wildbell's creatures can be befriended, its battles can be won, and saves join
+#                    Pokébell is Wildbell reborn in Kanto: the same engine and bell story, but its 150 creatures are
+#                    Kanto's, from Bulbasaur to Mewtwo, and its land is Gen 1 Kanto — Pallet, Viridian, Pewter,
+#                    Cerulean, Vermilion, Celadon, Lavender, Fuchsia, Saffron and Cinnabar, the numbered routes and
+#                    landmarks, and all eight Gym Leaders. Names, types, stats, evolutions, moves, items, text and the
+#                    songbook art are Pokémon's (tools/pokebell-art.py builds the images from PokeAPI); sculpted bodies
+#                    are Wildbell's looks mapped to each Pokémon. Its land is js/region.js, baked by tools/pokebell-bake.mjs
+#   test_pokebell.mjs  all 150 Kanto Pokémon can be befriended, Kanto's cities, routes and Gyms exist, and saves join
 #                    Moonhare's levels are js/levels/*.js, its rules js/sim.js, js/foes.js and js/bosses.js,
 #                    its figures sculpted in tools/moonhare/ (run bake.mjs after changing one)
 #   test_moonhare.mjs  a bot can win every Moonhare level, its songs keep time, and saves join
@@ -69,7 +76,7 @@
 }: let
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./test_tilewright.mjs ./test_huefall.mjs ./test_cloverleaf.mjs ./test_nds.mjs ./test_gen1recomp.mjs ./gen1recomp ./test_emerald.mjs ./test_trestle.mjs ./test_branchline.mjs ./test_stillhour.mjs ./test_wildbell.mjs ./test_moonhare.mjs ./test_wishfall.mjs ./test_pace.mjs ./web ./library];
+    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./test_tilewright.mjs ./test_huefall.mjs ./test_cloverleaf.mjs ./test_nds.mjs ./test_gen1recomp.mjs ./gen1recomp ./test_emerald.mjs ./test_trestle.mjs ./test_branchline.mjs ./test_stillhour.mjs ./test_wildbell.mjs ./test_pokebell.mjs ./test_moonhare.mjs ./test_wishfall.mjs ./test_pace.mjs ./web ./library];
   };
   # What is fetched ends up in our public binary cache, and the project's launcher may not be
   # passed on (LICENSE.MD, term 2), so it goes before the source is stored.
@@ -104,7 +111,7 @@ in
   } ''
     cd ${src}
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_server
-    node --test test_saves.mjs test_tidebloom.mjs test_tilewright.mjs test_huefall.mjs test_cloverleaf.mjs test_nds.mjs test_gen1recomp.mjs test_emerald.mjs test_trestle.mjs test_branchline.mjs test_stillhour.mjs test_wildbell.mjs test_moonhare.mjs test_wishfall.mjs test_pace.mjs
+    node --test test_saves.mjs test_tidebloom.mjs test_tilewright.mjs test_huefall.mjs test_cloverleaf.mjs test_nds.mjs test_gen1recomp.mjs test_emerald.mjs test_trestle.mjs test_branchline.mjs test_stillhour.mjs test_wildbell.mjs test_pokebell.mjs test_moonhare.mjs test_wishfall.mjs test_pace.mjs
 
     mkdir -p $out/share/games
     cp -r server.py web library $out/share/games/

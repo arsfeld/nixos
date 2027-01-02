@@ -1,0 +1,57 @@
+// Who lives where in Kanto: [who, lowest level, highest, how common, when: d(ay) n(ight), where: w(ater)]
+export const WILD = {
+  puddle: [['pidgey', 3, 5, 9], ['rattata', 3, 5, 8], ['caterpie', 3, 5, 7], ['weedle', 3, 5, 6], ['spearow', 4, 6, 3]],
+  spit: [['pidgey', 4, 7, 6], ['rattata', 4, 7, 6], ['krabby', 5, 8, 4], ['magikarp', 4, 7, 5, '', 'w'], ['tentacool', 5, 9, 4, '', 'w']],
+  dapple: [['caterpie', 4, 7, 7], ['metapod', 5, 8, 4], ['weedle', 4, 7, 7], ['kakuna', 5, 8, 4], ['pidgey', 4, 7, 7], ['pikachu', 4, 7, 2], ['oddish', 5, 8, 4], ['bellsprout', 5, 8, 4], ['paras', 5, 8, 3], ['nidoran-f', 4, 7, 2], ['nidoran-m', 4, 7, 2]],
+  dappleN: [['caterpie', 5, 8, 7], ['weedle', 5, 8, 7], ['pikachu', 5, 8, 3], ['oddish', 5, 8, 5], ['bellsprout', 5, 8, 5], ['paras', 6, 9, 4]],
+  dappleS: [['metapod', 6, 9, 5], ['kakuna', 6, 9, 5], ['pidgey', 5, 8, 6], ['oddish', 5, 8, 5], ['bellsprout', 5, 8, 5], ['nidoran-f', 5, 8, 3], ['nidoran-m', 5, 8, 3]],
+  thorn: [['spearow', 8, 11, 8], ['rattata', 8, 10, 6], ['sandshrew', 8, 11, 6], ['ekans', 8, 10, 6], ['mankey', 8, 11, 5], ['pidgey', 8, 10, 5], ['jigglypuff', 8, 11, 4]],
+  north: [['rattata', 10, 14, 7], ['spearow', 11, 14, 7], ['ekans', 11, 14, 6], ['mankey', 11, 14, 5], ['sandshrew', 11, 14, 5], ['clefairy', 12, 15, 2]],
+  echo: [['zubat', 10, 14, 9], ['geodude', 10, 14, 8], ['sandshrew', 10, 13, 5], ['paras', 11, 14, 6], ['clefairy', 11, 14, 3], ['cubone', 11, 14, 4], ['onix', 12, 15, 2]],
+  ferry: [['pidgey', 12, 16, 6], ['rattata', 12, 15, 6], ['oddish', 13, 17, 5], ['bellsprout', 13, 17, 5], ['abra', 13, 17, 3], ['poliwag', 14, 18, 5, '', 'w']],
+  crag: [['pidgey', 12, 16, 7], ['meowth', 13, 17, 6], ['oddish', 13, 17, 6], ['bellsprout', 13, 17, 6], ['vulpix', 14, 17, 3], ['growlithe', 14, 17, 3], ['abra', 13, 17, 2], ['ponyta', 14, 17, 3], ['eevee', 14, 17, 1]],
+  shell: [['rattata', 15, 19, 7], ['spearow', 15, 18, 6], ['ekans', 15, 19, 6], ['sandshrew', 15, 18, 5], ['drowzee', 15, 19, 4], ['pidgey', 15, 18, 5], ['krabby', 16, 20, 4, '', 'w'], ['shellder', 16, 20, 3, '', 'w']],
+  lark: [['pidgey', 18, 22, 8], ['meowth', 19, 23, 6], ['growlithe', 19, 23, 5], ['vulpix', 19, 23, 5], ['abra', 18, 22, 4], ['rattata', 18, 22, 6], ['jigglypuff', 19, 22, 4], ['venonat', 19, 22, 4]],
+  larkS: [['meowth', 19, 23, 6], ['growlithe', 19, 23, 5], ['vulpix', 19, 23, 5], ['pidgey', 19, 22, 6], ['venonat', 20, 23, 4], ['drowzee', 20, 23, 3]],
+  tarnW: [['doduo', 20, 24, 8], ['rattata', 20, 24, 6], ['spearow', 20, 24, 6], ['growlithe', 20, 24, 4], ['grimer', 21, 24, 3], ['pidgey', 20, 23, 5]],
+  tarnE: [['doduo', 22, 26, 9], ['fearow', 24, 27, 2], ['rattata', 21, 25, 6], ['raticate', 24, 27, 2], ['pidgey', 21, 25, 6], ['pidgeotto', 23, 26, 2], ['grimer', 22, 26, 4], ['muk', 27, 29, 1]],
+  hoarW: [['doduo', 23, 27, 8], ['spearow', 22, 26, 6], ['rattata', 22, 26, 6], ['pidgey', 22, 26, 5], ['grimer', 23, 27, 4], ['fearow', 24, 28, 2]],
+  brow: [['kangaskhan', 22, 30, 5], ['tauros', 22, 30, 5], ['chansey', 22, 27, 4], ['scyther', 22, 29, 4], ['pinsir', 22, 29, 4], ['exeggcute', 22, 28, 6], ['rhyhorn', 22, 28, 6], ['dratini', 24, 28, 2], ['farfetchd', 22, 28, 4], ['lickitung', 23, 29, 3], ['tangela', 23, 28, 4], ['mr-mime', 24, 29, 2], ['eevee', 23, 28, 2], ['ditto', 24, 30, 4], ['hitmonlee', 24, 29, 1], ['hitmonchan', 24, 29, 1], ['parasect', 24, 28, 4], ['venomoth', 24, 28, 4]],
+  cradle: [['exeggcute', 24, 29, 7], ['exeggutor', 27, 31, 2], ['rhyhorn', 24, 29, 6], ['tauros', 25, 30, 4], ['chansey', 25, 30, 3], ['venonat', 24, 28, 5]],
+  r9: [['spearow', 18, 23, 8], ['fearow', 22, 25, 2], ['rattata', 18, 23, 6], ['raticate', 22, 25, 2], ['sandshrew', 18, 23, 5], ['nidoran-f', 18, 23, 4], ['nidoran-m', 18, 23, 4], ['ekans', 18, 23, 5], ['mankey', 18, 23, 4], ['voltorb', 19, 23, 2]],
+  r10: [['voltorb', 22, 28, 8], ['magnemite', 22, 28, 8], ['grimer', 22, 27, 5], ['spearow', 20, 25, 5], ['pidgey', 20, 25, 5], ['raticate', 22, 26, 3], ['electabuzz', 28, 32, 1]],
+  power: [['voltorb', 28, 33, 9], ['magnemite', 28, 33, 9], ['magneton', 30, 35, 4], ['electabuzz', 30, 35, 2], ['pikachu', 28, 32, 4], ['grimer', 27, 31, 4], ['jolteon', 30, 34, 1]],
+  diglett: [['diglett', 15, 22, 9], ['dugtrio', 22, 26, 3], ['zubat', 15, 20, 4]],
+  deeps: [['zubat', 20, 27, 9], ['golbat', 25, 30, 3], ['geodude', 20, 27, 8], ['graveler', 25, 30, 3], ['machop', 20, 27, 6], ['onix', 22, 28, 4], ['cubone', 22, 28, 5], ['diglett', 20, 25, 4], ['dugtrio', 25, 29, 2]],
+  cerulean: [['golbat', 50, 58, 6], ['graveler', 50, 56, 6], ['rhyhorn', 50, 56, 5], ['rhydon', 54, 60, 2], ['golduck', 50, 56, 5], ['slowbro', 50, 56, 4], ['ditto', 50, 56, 4], ['snorlax', 52, 58, 2], ['chansey', 52, 58, 2], ['wigglytuff', 50, 56, 3], ['hypno', 50, 56, 3], ['poliwrath', 50, 56, 1]],
+  melt: [['pidgey', 28, 34, 7], ['pidgeotto', 32, 37, 3], ['pidgeot', 38, 42, 1], ['oddish', 28, 34, 6], ['gloom', 32, 37, 3], ['venonat', 28, 34, 6], ['venomoth', 33, 38, 2], ['bellsprout', 28, 34, 6], ['weepinbell', 32, 37, 3], ['drowzee', 28, 34, 5], ['hypno', 34, 38, 2], ['rattata', 28, 33, 5], ['raticate', 33, 37, 2], ['spearow', 28, 34, 5], ['fearow', 33, 37, 2], ['ekans', 28, 34, 5], ['arbok', 33, 38, 2], ['sandshrew', 28, 34, 5], ['sandslash', 33, 38, 2], ['gastly', 30, 36, 3], ['haunter', 36, 40, 1], ['mr-mime', 36, 40, 1], ['snorlax', 34, 38, 1]],
+  works: [['porygon', 30, 35, 4], ['voltorb', 28, 33, 6], ['magnemite', 28, 33, 6], ['grimer', 28, 33, 6], ['meowth', 28, 33, 6], ['koffing', 28, 33, 5], ['electabuzz', 30, 35, 2], ['hitmonlee', 30, 34, 1], ['hitmonchan', 30, 34, 1]],
+  ash: [['tentacool', 25, 35, 8, '', 'w'], ['tentacruel', 30, 36, 2, '', 'w'], ['magikarp', 20, 30, 8, '', 'w'], ['gyarados', 30, 36, 2, '', 'w'], ['horsea', 25, 32, 6, '', 'w'], ['seadra', 30, 36, 2, '', 'w'], ['staryu', 25, 32, 6, '', 'w'], ['starmie', 30, 36, 2, '', 'w'], ['shellder', 25, 32, 6, '', 'w'], ['cloyster', 30, 36, 2, '', 'w'], ['krabby', 25, 32, 6, '', 'w'], ['kingler', 30, 36, 2, '', 'w'], ['slowpoke', 25, 32, 6], ['slowbro', 30, 36, 2], ['psyduck', 25, 32, 6], ['golduck', 30, 36, 2], ['seel', 25, 32, 6], ['dewgong', 30, 36, 2]],
+  cove: [['seel', 25, 32, 7], ['dewgong', 30, 36, 3], ['staryu', 25, 32, 6, '', 'w'], ['starmie', 30, 36, 2, '', 'w'], ['goldeen', 25, 32, 6, '', 'w'], ['seaking', 30, 36, 2, '', 'w'], ['horsea', 25, 32, 5, '', 'w'], ['seadra', 30, 36, 2, '', 'w'], ['krabby', 25, 32, 5], ['kingler', 30, 36, 2], ['omanyte', 25, 34, 4, '', 'w'], ['omastar', 30, 36, 2, '', 'w'], ['kabuto', 25, 34, 3, '', 'w'], ['kabutops', 30, 36, 2, '', 'w'], ['slowpoke', 25, 32, 5], ['slowbro', 30, 36, 2], ['vaporeon', 30, 34, 1]],
+  vault: [['seel', 40, 48, 6], ['dewgong', 44, 50, 4], ['golbat', 40, 48, 5], ['golduck', 42, 48, 4], ['slowbro', 42, 48, 4], ['cloyster', 44, 50, 4], ['starmie', 44, 50, 4], ['gyarados', 44, 50, 3], ['dragonair', 44, 50, 2], ['tentacruel', 44, 50, 3], ['kingler', 44, 50, 3]],
+  scorch: [['pidgey', 26, 32, 7], ['pidgeotto', 30, 35, 3], ['pidgeot', 36, 40, 1], ['rattata', 26, 32, 6], ['raticate', 31, 36, 2], ['tangela', 28, 35, 5], ['oddish', 28, 34, 5], ['gloom', 32, 37, 2], ['venonat', 28, 34, 4], ['venomoth', 34, 38, 2]],
+  scorchE: [['pidgey', 27, 33, 6], ['pidgeotto', 31, 36, 3], ['tangela', 28, 35, 6], ['oddish', 28, 34, 5], ['venonat', 29, 35, 5], ['venomoth', 34, 38, 2]],
+  mourn: [['pidgey', 26, 32, 6], ['rattata', 26, 32, 6], ['gastly', 28, 34, 5], ['gloom', 30, 36, 4], ['venonat', 28, 34, 5], ['venomoth', 34, 38, 2], ['tangela', 28, 34, 4]],
+  mournE: [['gastly', 29, 35, 6], ['haunter', 35, 39, 2], ['gloom', 30, 36, 5], ['venonat', 29, 35, 5], ['tangela', 29, 35, 4]],
+  toll: [['doduo', 28, 34, 7], ['dodrio', 38, 43, 2], ['nidoran-f', 28, 34, 5], ['nidorina', 32, 37, 3], ['nidoran-m', 28, 34, 5], ['nidorino', 32, 37, 3], ['mankey', 28, 34, 5], ['primeape', 34, 39, 2], ['spearow', 28, 34, 5], ['fearow', 34, 39, 2], ['rattata', 28, 33, 5], ['raticate', 34, 39, 2], ['machop', 30, 36, 4], ['machoke', 36, 41, 2], ['onix', 30, 36, 3], ['arbok', 35, 40, 2], ['sandslash', 34, 39, 2], ['gastly', 30, 36, 3], ['eevee', 30, 35, 1], ['charmander', 30, 36, 3], ['charmeleon', 36, 41, 2], ['snorlax', 34, 38, 1]],
+  kettle: [['onix', 35, 42, 7], ['graveler', 35, 42, 7], ['golem', 42, 48, 2], ['machop', 35, 41, 6], ['machoke', 39, 44, 4], ['machamp', 44, 48, 1], ['arbok', 37, 43, 4], ['sandslash', 37, 43, 4], ['primeape', 37, 43, 4], ['golbat', 37, 43, 4], ['rhyhorn', 37, 43, 4], ['rhydon', 42, 47, 2], ['magmar', 40, 46, 2], ['aerodactyl', 40, 46, 2], ['charmander', 35, 41, 3], ['charmeleon', 39, 44, 2], ['charizard', 44, 48, 1], ['flareon', 40, 45, 1]],
+  spire: [['ditto', 45, 52, 6], ['hypno', 46, 53, 4], ['exeggutor', 46, 53, 4], ['nidorino', 46, 53, 4], ['nidorina', 46, 53, 3], ['hitmonchan', 46, 53, 2], ['hitmonlee', 46, 53, 2], ['arbok', 46, 52, 3], ['raichu', 48, 54, 2], ['dragonair', 48, 54, 2], ['jynx', 46, 52, 2]],
+  swan: [['slowpoke', 20, 28, 8], ['slowbro', 28, 34, 2], ['pidgey', 18, 24, 5], ['rattata', 18, 24, 5], ['goldeen', 20, 28, 6, '', 'w'], ['poliwag', 20, 28, 6, '', 'w']],
+  vaultI: [['krabby', 20, 28, 6], ['staryu', 20, 28, 5, '', 'w'], ['drowzee', 22, 28, 4], ['horsea', 20, 28, 5, '', 'w']],
+  gannet: [['seel', 22, 30, 6], ['magikarp', 20, 28, 8, '', 'w'], ['gyarados', 28, 34, 2, '', 'w'], ['tentacool', 22, 30, 4, '', 'w']],
+  sea: [['tentacool', 24, 34, 8, '', 'w'], ['magikarp', 20, 30, 8, '', 'w'], ['gyarados', 28, 36, 4, '', 'w'], ['horsea', 24, 32, 7, '', 'w'], ['seadra', 30, 36, 3, '', 'w'], ['staryu', 24, 32, 6, '', 'w'], ['starmie', 30, 36, 3, '', 'w'], ['squirtle', 24, 30, 2, '', 'w'], ['wartortle', 30, 35, 2, '', 'w'], ['blastoise', 36, 40, 1, '', 'w'], ['goldeen', 24, 32, 6, '', 'w'], ['seaking', 30, 36, 3, '', 'w'], ['shellder', 24, 32, 6, '', 'w'], ['cloyster', 30, 36, 3, '', 'w'], ['krabby', 24, 32, 6, '', 'w'], ['kingler', 30, 36, 3, '', 'w'], ['slowpoke', 24, 32, 6, '', 'w'], ['slowbro', 30, 36, 3, '', 'w'], ['psyduck', 24, 32, 6, '', 'w'], ['golduck', 30, 36, 3, '', 'w'], ['seel', 24, 32, 6, '', 'w'], ['dewgong', 30, 36, 3, '', 'w'], ['poliwag', 24, 32, 6, '', 'w'], ['poliwhirl', 30, 36, 3, '', 'w'], ['poliwrath', 36, 40, 1, '', 'w'], ['dratini', 30, 38, 2, '', 'w'], ['dragonair', 36, 42, 1, '', 'w'], ['dragonite', 44, 48, 1, '', 'w']],
+  indigoLake: [['magikarp', 4, 20, 9, '', 'w'], ['poliwag', 10, 24, 5, '', 'w'], ['goldeen', 10, 24, 5, '', 'w'], ['dratini', 18, 28, 2, '', 'w']],
+};
+// Correct names for two species written with spacing above
+for (const k in WILD) for (const w of WILD[k]) w[0] = w[0].replace(/ /g, '');
+// Only one of each, each in its own place; see scenes for how they are met
+export const GREAT = {
+  moltres: { map: 'kettle', x: 22, z: 40, lv: 50 },
+  articuno: { map: 'vault', x: 0, z: -58, lv: 50 },
+  lapras: { map: 'over', x: -170, z: 440, lv: 50 },
+  zapdos: { map: 'spire', x: 50, z: -58, lv: 56 },
+  mewtwo: { map: 'cerulean', x: 0, z: -58, lv: 65 },
+};
+// A place's own list for this hour and this ground; water only when one can be on it
+export function draw(area, hour, water, rnd = Math.random) { const night = hour < 5.6 || hour > 20, L = (WILD[area] || []).filter((w) => (w[5] === 'w') === !!water && (!w[4] || (w[4] === 'n') === night)), sum = L.reduce((a, w) => a + w[3], 0); let p = rnd() * sum; for (const w of L) { p -= w[3]; if (p <= 0) return { id: w[0], lv: w[1] + Math.floor(rnd() * (w[2] - w[1] + 1)) }; } return null; }
+export const homes = (id) => Object.entries(WILD).filter(([, L]) => L.some((w) => w[0] === id)).map(([k]) => k);

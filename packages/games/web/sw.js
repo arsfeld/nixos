@@ -2,8 +2,8 @@
 // shows on the next visit; the cache answers only when galactica cannot.
 const CACHE = 'games-1';
 const SHELL = ['/', '/games.js', '/sync.js', '/pace.js', '/manifest.webmanifest', '/icons/icon.svg',
-  '/fonts/titan-one.woff2', '/wishfall/fonts/fraunces.woff2', '/wishfall/fonts/figtree.woff2', '/tidebloom/fonts/kavoon.woff2', '/catchwork/fonts/marcellus.woff2', '/sunholm/fonts/shrikhand.woff2', '/tilewright/fonts/bungee.woff2', '/cloverleaf/fonts/overpass.woff2', '/trestle/fonts/national-park.woff2', '/branchline/fonts/hammersmith-one.woff2', '/stillhour/fonts/grenze.woff2', '/wildbell/fonts/caprasimo.woff2', '/moonhare/fonts/bagel.woff2', '/rillwork/fonts/fell.woff2',
-  ...['rillwork', 'huefall', 'wishfall', 'tidebloom', 'catchwork', 'sunholm', 'hairpin', 'tilewright', 'cloverleaf', 'trestle', 'branchline', 'stillhour', 'wildbell', 'moonhare', 'unicorn', 'nds', 'gen1recomp', 'emerald'].flatMap((g) => [`/art/${g}-wide.webp`, `/art/${g}-icon.webp`])];
+  '/fonts/titan-one.woff2', '/wishfall/fonts/fraunces.woff2', '/wishfall/fonts/figtree.woff2', '/tidebloom/fonts/kavoon.woff2', '/catchwork/fonts/marcellus.woff2', '/sunholm/fonts/shrikhand.woff2', '/tilewright/fonts/bungee.woff2', '/cloverleaf/fonts/overpass.woff2', '/trestle/fonts/national-park.woff2', '/branchline/fonts/hammersmith-one.woff2', '/stillhour/fonts/grenze.woff2', '/wildbell/fonts/caprasimo.woff2', '/pokebell/fonts/caprasimo.woff2', '/moonhare/fonts/bagel.woff2', '/rillwork/fonts/fell.woff2',
+  ...['rillwork', 'huefall', 'wishfall', 'tidebloom', 'catchwork', 'sunholm', 'hairpin', 'tilewright', 'cloverleaf', 'trestle', 'branchline', 'stillhour', 'wildbell', 'pokebell', 'moonhare', 'unicorn', 'nds', 'gen1recomp', 'emerald'].flatMap((g) => [`/art/${g}-wide.webp`, `/art/${g}-icon.webp`])];
 const FONTS = ['https://fonts.googleapis.com', 'https://fonts.gstatic.com'];
 
 self.addEventListener('install', (e) => {

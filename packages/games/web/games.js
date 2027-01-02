@@ -209,6 +209,18 @@
       },
       home: 'body[data-s=title]',
     },
+    pokebell: {
+      key: 'pokebell.v1',
+      // Wildbell reborn in Kanto: all ten cities, eight Gyms and 150 Pokémon; journeys join the same way.
+      merge: (a, b) => GAMES.stillhour.merge(a, b),
+      guest: (a, b) => GAMES.stillhour.guest(a, b),
+      progress: (s) => {
+        const j = (s.slots || []).filter((q) => q?.at).sort((x, y) => y.when - x.when)[0]; if (!j) return;
+        const got = Object.values(j.book || {}).filter((b) => b[1]).length;
+        return [`${got} of 150 Pokémon${j.f?.end ? ', and the tower rings' : ''}`, got / 150];
+      },
+      home: 'body[data-s=title]',
+    },
     moonhare: {
       key: 'moonhare.v1',
       // For each level: every bell either side has won, the best time and the most moonberries. What
