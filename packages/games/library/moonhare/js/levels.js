@@ -12,10 +12,10 @@ import { PARS } from './levels/pars.js';
 export const WORLDS = [
   { id: 'meadow', name: 'The Long Meadow', need: 0, levels: meadow, about: 'Soft ground and windmills' },
   { id: 'shoals', name: 'Lantern Shoals', need: 4, levels: shoals, about: 'Warm water, and what lives in it' },
-  { id: 'cogs', name: 'The Great Clock', need: 10, levels: cogs, about: 'Everything here keeps time' },
-  { id: 'ember', name: 'Ember Reach', need: 18, levels: ember, about: 'Mind your feet' },
-  { id: 'frost', name: 'The Hush', need: 27, levels: frost, about: 'Ice, and a great deal of quiet' },
-  { id: 'nest', name: 'The Thieving Nest', need: 36, levels: nest, about: 'Where the bells went' },
+  { id: 'cogs', name: 'The Great Clock', need: 9, levels: cogs, about: 'Everything here keeps time' },
+  { id: 'ember', name: 'Ember Reach', need: 15, levels: ember, about: 'Mind your feet' },
+  { id: 'frost', name: 'The Hush', need: 22, levels: frost, about: 'Ice, and a great deal of quiet' },
+  { id: 'nest', name: 'The Thieving Nest', need: 30, levels: nest, about: 'Where the bells went' },
 ];
 export const LEVELS = WORLDS.flatMap((w) => w.levels.map((l) => Object.assign(l, { world: w.id, par: PARS[l.id] || 120, special: !!(l.trial || l.boss) })));
 export const level = (id) => LEVELS.find((l) => l.id === id);

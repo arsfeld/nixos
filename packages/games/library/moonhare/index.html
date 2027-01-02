@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Moonhare</title>
+<meta name="description" content="Leap between little planets and win back the stolen bells.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#2a1c4a">
+<link rel="preload" href="fonts/caprasimo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-s="load">
+<canvas id="stage" aria-label="Moonhare"></canvas>
+<div id="pad" aria-hidden="true">
+  <div id="stick"><i></i></div>
+  <button id="dash" tabindex="-1"><svg viewBox="0 0 48 48"><path d="M7 17h17M4 25h18M9 33h13"/><path class="f" d="M26 12l16 12.500L26 37c4-8 4-17 0-25Z"/></svg></button>
+  <button id="jump" tabindex="-1"><svg viewBox="0 0 48 48"><path class="f" d="M17 27C10 20 9 8 13 5c5 0 9 9 9 17h4c0-8 4-17 9-17 4 3 3 15-4 22 4 3 5 7 4 10-2 5-20 5-22 0-1-3 0-7 4-10Z"/></svg></button>
+</div>
+<div id="hud" hidden>
+  <div id="life" role="img"></div>
+  <div id="count"><svg viewBox="0 0 24 24"><path class="b" d="M12 7c4-3 9 0 8 5-1 6-5 9-8 9s-7-3-8-9c-1-5 4-8 8-5Z"/><path class="l" d="M12 7c0-3 2-5 5-5 0 3-2 5-5 5Z"/></svg><b>0</b></div>
+  <div id="track" hidden></div>
+  <div id="power" hidden><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="20"/><circle class="k" cx="24" cy="24" r="20" pathLength="1"/></svg></div>
+</div>
+<div id="clock" hidden></div>
+<div id="keys" hidden>
+  <button id="toMap" aria-label="Star chart"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.500"/><path d="M3 15c4 4 15 1 18-6-2-2-5-2-7-1.500M3 15c0-2 1.500-3.500 3.500-4.800"/></svg></button>
+  <button id="toPause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8.500 6v12M15.500 6v12"/></svg></button>
+</div>
+<div id="boss" hidden><b></b><div></div></div>
+<div id="card" role="status"></div>
+<button id="say" tabindex="-1" hidden><b></b><span></span></button>
+<div id="toast" role="status"></div>
+<section id="title" hidden>
+  <h1>Moonhare</h1>
+  <div class="go"><button class="btn big" id="play">Play</button><button class="btn plain" id="opts">Settings</button></div>
+</section>
+<div id="tale" hidden><p></p><button class="btn plain" id="skip">Skip</button></div>
+<div id="shade" hidden><section id="sheet" role="dialog" aria-modal="true"></section></div>
+<div id="iris"></div>
+<div id="load"><i></i></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

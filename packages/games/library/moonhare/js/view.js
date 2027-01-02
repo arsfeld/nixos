@@ -5,7 +5,7 @@ import { V, Q, facing, clamp, lerp, ss, rng } from './solid.js';
 import { BEAT } from './sim.js';
 import { landGeometry } from './land.js';
 import { Sky } from './sky.js';
-import { Fx, glowMat, PUFF, STAR, RING, PETAL, FLAME, SOFT } from './fx.js';
+import { Fx, glowMat, PUFF, STAR, RING, PETAL, SWIRL, SOFT } from './fx.js';
 import { Actor, poseFoe, poseNpc } from './actors.js';
 import { poseBoss } from './bossview.js';
 import { Hero } from './hero.js';
@@ -21,6 +21,7 @@ class Crowd {
   free() { this.scene.remove(this.m); this.m.dispose(); }
 }
 
+const DOOR = { meadow: [0x8fd860, 0xe8ff9a], shoals: [0x38c8d8, 0xffd8b0], cogs: [0xe89a40, 0xffe09a], ember: [0xff5a30, 0xffb84a], frost: [0x70b0ff, 0xe8f8ff], nest: [0x9a60ff, 0xffb0f0] };
 export class View {
   constructor(r) {
     this.r = r; this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(52, 1, .12, 900); this.sky = new Sky(r); this.scene.add(this.sky.mesh); this.sky.mesh.material.uniforms.uPost = U.uPost; this.land = new T.Group(); this.scene.add(this.land); this.mats = { solid: terrain(), see: terrain({ see: 1 }) };
@@ -96,7 +97,10 @@ export class View {
         case 'boulder': { if (!o.spin) o.spin = new Q(); if (o.roll && o.roll.lengthSq() > 1e-8 && o.roll.length() < 2) { const u = o.axis ? C.copy(o.p).sub(o.c).normalize() : Y; A.crossVectors(u, o.roll).normalize(); o.spin.premultiply(q.setFromAxisAngle(A, o.roll.length() / o.r)); } if (o.r < .05) break; this.crowd(o.model || 'boulder').add(o.p, o.spin, o.r); if (l < 30 && random() < dt * 9 && !o.float) { const u = o.axis ? C.copy(o.p).sub(o.c).normalize() : Y; f.dust(A.copy(o.p).addScaledVector(u, -o.r), u, 1, 1.5, new T.Color(this.theme.stone[1]).getHex(), .2); } break; }
         case 'jet': { this.crowd('spout').add(o.p, o.q, 1); const H = o.high, cold = o.cold; if (o.warn && random() < dt * 30) f.add({ p: A.copy(o.p).addScaledVector(o.up, .5), v: o.up.clone().multiplyScalar(2.5), life: .5, size: [.1, .3], type: PUFF, col: cold ? 0xe0f4ff : 0x8a7a80, a: .7 }); if (o.k > .02) { const n = Pace.weak ? 4 : 7; for (let i = 0; i < n; i++) { const u = ((t * 2.6 + i / n) % 1); f.sprite(A.copy(o.p).addScaledVector(o.up, .4 + u * H * o.k).add(C.set(sin(t * 13 + i * 2), cos(t * 11 + i), sin(t * 9 + i)).multiplyScalar(.09)), (.38 + .4 * sin(u * PI)) * (.4 + .6 * o.k), cold ? (u < .4 ? 0xffffff : 0x90d8ff) : u < .3 ? 0xffe070 : u < .65 ? 0xff9030 : 0xe04828, .85 * (1 - u * .55), SOFT, .75); } C.copy(o.up).multiplyScalar(H * o.k * .45); f.sprite(A.copy(o.p).addScaledVector(o.up, .3 + H * o.k * .45), .5, cold ? 0xc0ecff : 0xffb040, .6, SOFT, .8, 0, C); } break; }
         case 'draft': if (r) { r.b.fan.rotation.y += dt * 9; r.m.visible = l < 90; } if (l < 60 && random() < dt * 8) { const a = random() * 2 * PI, d = sqrt(random()) * o.wide; A.set(cos(a) * d, .3, sin(a) * d).applyQuaternion(o.q).add(o.p); f.add({ p: A, v: o.up.clone().multiplyScalar(o.power * .9), life: o.high / o.power * .8, size: [.06, .03], type: SOFT, col: 0xe0f8ff, add: 1, drag: .1, long: .07, a: .6 }); } break;
-        case 'npc': { let a = this.people.get(o); if (!a) this.people.set(o, (a = new Actor(this.scene, o.model))); a.size = (o.scale || 1) * g; a.m.visible = l < 80; if (a.m.visible) poseNpc(a, o, w, dt); break; }
+        case 'hung': q.copy(o.q).multiply(q2.setFromAxisAngle(A.set(0, 0, 1), sin(t * 1.6 + o.ph) * .16)); this.crowd('bell').add(o.p, q, .8); f.sprite(A.copy(o.p).addScaledVector(o.up, .4), 1.1, 0xffc860, .3); break;
+        case 'door': { // a ring of wind with its world's light in it
+          this.crowd('hoop', o.open ? 'lit' : 'dim').add(o.p, o.q, 1.15); B.copy(o.p).addScaledVector(o.up, 1.95); const c = DOOR[o.world]; if (o.open) { const near = o.inside ? 1.35 : 1; f.sprite(B, 2.5 * near, c[0], .5 + .06 * sin(t * 2.4), SOFT, .25); f.sprite(B, 1.62, c[0], .55, SWIRL, .3, t * .7); f.sprite(B, 1.25, c[1], .4, SWIRL, .6, t * 1.2); f.sprite(B, .8 * near, 0xffffff, .3); if (l < 40 && random() < dt * 7) { const a = random() * 2 * PI; f.add({ p: A.set(cos(a) * 1.25, 1.95 + sin(a) * 1.25, 0).applyQuaternion(o.q).add(o.p), v: C.copy(o.fwd).multiplyScalar(random() - .5).addScaledVector(o.up, .5), life: 1.1, size: [.16, 0], type: STAR, col: c[1], add: 1, drag: .3 }); } } else f.sprite(B, 1.6, 0x8a90c0, .16); break; }
+        case 'npc': { let a = this.people.get(o); if (!a) this.people.set(o, (a = new Actor(this.scene, o.model))); a.size = (o.scale || 1) * g; a.m.visible = l < 80 && !o.gone; if (a.m.visible) poseNpc(a, o, w, dt); break; }
       }
     }
     for (const s of w.solids) if (s.model && s.on) { if (s.pos.distanceTo(E) > 110) continue; const g = s.born ? back((w.t - s.born) / .5) : 1, k = s.mscale || [1, 1, 1]; this.crowd(s.model).add(s.pos, s.q, k[0] * g, k[1] * g, k[2] * g); }
