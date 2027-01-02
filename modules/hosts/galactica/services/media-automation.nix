@@ -8,6 +8,8 @@
     vars = config.media.config;
   in {
     config = {
+      sops.secrets.autobrr-oidc-env.restartUnits = ["${config.virtualisation.oci-containers.backend}-autobrr.service"];
+
       media.services.radarr = {
         port = 7878;
         container = {
@@ -59,7 +61,19 @@
         container.hardening.caps = ["DAC_OVERRIDE" "FOWNER"];
         port = 7474;
         image = "ghcr.io/autobrr/autobrr:latest";
-        container = {};
+        container = {
+          # Sign in with Authelia. The secret holds AUTOBRR__OIDC_CLIENT_SECRET and
+          # AUTOBRR__OIDC_ALLOWED_EMAIL: autobrr has a single admin user, so without the
+          # second every Authelia account would be one.
+          environment = {
+            AUTOBRR__OIDC_ENABLED = "true";
+            AUTOBRR__OIDC_ISSUER = "https://auth.arsfeld.one";
+            AUTOBRR__OIDC_CLIENT_ID = "autobrr";
+            AUTOBRR__OIDC_REDIRECT_URL = "https://autobrr.arsfeld.one/api/auth/oidc/callback";
+            AUTOBRR__OIDC_DISABLE_BUILT_IN_LOGIN = "false";
+          };
+          environmentFiles = [config.sops.secrets.autobrr-oidc-env.path];
+        };
         bypassAuth = true;
       };
 
