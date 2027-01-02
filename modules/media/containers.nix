@@ -92,6 +92,17 @@
                   If null, defaults to listenPort. Use a different value to avoid conflicts.
                 '';
               };
+              exposeAddress = lib.mkOption {
+                type = lib.types.nullOr lib.types.str;
+                default = null;
+                example = "127.0.0.1";
+                description = ''
+                  Host address to publish the port on; null publishes on all of them.
+                  Set it to loopback, with the service's `host` to match, when the app
+                  trusts Authelia's Remote-User header, which any client that skips
+                  Caddy could forge.
+                '';
+              };
               image = lib.mkOption {
                 type = lib.types.str;
                 default = "ghcr.io/linuxserver/${config.name}";
@@ -432,7 +443,8 @@
                     environmentFiles = container.environmentFiles;
                     ports = let
                       exposePort = config.media.gateway.services.${name}.port;
-                      portMapping = "${toString exposePort}:${toString container.listenPort}";
+                      address = lib.optionalString (container.exposeAddress != null) "${container.exposeAddress}:";
+                      portMapping = "${address}${toString exposePort}:${toString container.listenPort}";
                     in
                       lib.optional (container.listenPort != null) portMapping;
                     volumes =

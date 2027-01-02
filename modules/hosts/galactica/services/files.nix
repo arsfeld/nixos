@@ -12,6 +12,24 @@
     # "Pixel 3 XL" device (SZQ2JJJ…) still exists in the GUI config attached to the
     # legacy `photosync` folder, and is not this one.
     pixelDeviceId = "AHQ2BZC-LKGTOWG-PGKTKBV-6INI2Z6-O4RFQ5Q-ZN32AX3-R6KDSF6-WRHPNAT";
+
+    # Filebrowser keeps its users and login method in its database, so set them there
+    # before each start. It then signs in whoever Authelia's Remote-User header names.
+    # Its one account was "admin"; renaming it to Alex's login keeps its settings.
+    # An unknown name gets an account over every file, so auth.nix admits only alex.
+    filebrowserAuth = pkgs.writeTextFile {
+      name = "filebrowser-authelia";
+      executable = true;
+      text = ''
+        #!/usr/bin/with-contenv bash
+        fb() { s6-setuidgid abc filebrowser -c /config/settings.json "$@" >/dev/null; }
+        fb users find alex 2>/dev/null || fb users update admin --username alex
+        fb config set \
+          --auth.method=proxy \
+          --auth.header=Remote-User \
+          --auth.logoutPage='https://auth.${vars.domain}/logout'
+      '';
+    };
   in {
     media.services.syncthing = {port = 8384;};
 
@@ -25,8 +43,13 @@
       container.hardening.caps = ["CHOWN" "DAC_OVERRIDE" "FOWNER" "SETUID" "SETGID" "NET_BIND_SERVICE"];
       port = 8080;
       image = "filebrowser/filebrowser:s6";
+      # Loopback only: it believes the Remote-User header, so nothing may reach it past Caddy.
+      host = "127.0.0.1";
       container = {
         exposePort = 38080;
+        exposeAddress = "127.0.0.1";
+        # Not in `volumes`, which would give the store path a tmpfiles rule.
+        extraOptions = ["--volume=${filebrowserAuth}:/custom-cont-init.d/30-authelia:ro"];
         configDir = null;
         volumes = [
           "${vars.dataDir}/files:/srv"

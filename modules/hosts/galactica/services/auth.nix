@@ -91,6 +91,16 @@
               domain = ["games.${domain}"];
               policy = "bypass";
             }
+            {
+              # Filebrowser trusts this login and gives any new name every file (files.nix).
+              domain = ["filebrowser.${domain}"];
+              policy = "one_factor";
+              subject = ["user:alex"];
+            }
+            {
+              domain = ["filebrowser.${domain}"];
+              policy = "deny";
+            }
           ];
         };
         notifier = {
