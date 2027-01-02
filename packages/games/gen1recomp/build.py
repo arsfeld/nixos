@@ -22,9 +22,56 @@ TAKE = ["main.lua", "LICENSE.MD", "src", "data", "assets", "tools/rom_manifest*.
 # Small changes where the game leans on threads or a desktop's clock. A missing one stops the build.
 CHANGES = {
     # Without a sound thread a song's first buffers hold up the picture; the rest follow a frame apart.
-    "src/core/ChipAudio.lua": ("local MUSIC_FILL_INITIAL = 4", "local MUSIC_FILL_INITIAL = 1"),
+    "src/core/ChipAudio.lua": [("local MUSIC_FILL_INITIAL = 4", "local MUSIC_FILL_INITIAL = 1")],
+    # Queueable sources cannot be looped. The chip player handles its own looping; skipping the
+    # call keeps the browser's audio exception from escaping Lua pcall.
+    "src/core/Music.lua": [
+        ("    pcall(src.setLooping, src, wantLoop)", "    if not isChip then pcall(src.setLooping, src, wantLoop) end"),
+    ],
     # The browser sets the pace. Waiting here as well would only burn time.
-    "main.lua": ("local paced = pacingEnabled()", "local paced = false"),
+    "main.lua": [
+        ("local paced = pacingEnabled()", "local paced = false"),
+        # SDL sends a synthesized istouch mouse twin beside every browser touch. The mouseTouch
+        # path would feed that twin into the touch controls as well, so each tap fired twice (the
+        # hotbar opened and closed in the same tap). Real mice have istouch false and still work.
+        (
+            '  if mouseTouch then\n'
+            '    -- the mouse is standing in for a finger: the touch path owns it, and\n'
+            '    -- feeding the same press back in as a mouse pointer would double it\n'
+            '    if Game and button == 1 then Game:touchpressed("mouse", x, y) end\n'
+            '    return\n'
+            '  end',
+            '  if mouseTouch then\n'
+            '    -- the mouse is standing in for a finger: the touch path owns it, and\n'
+            '    -- feeding the same press back in as a mouse pointer would double it\n'
+            '    if istouch then return end\n'
+            '    if Game and button == 1 then Game:touchpressed("mouse", x, y) end\n'
+            '    return\n'
+            '  end',
+        ),
+        (
+            '  if mouseTouch then\n'
+            '    if Game and button == 1 then Game:touchreleased("mouse", x, y) end\n'
+            '    return\n'
+            '  end',
+            '  if mouseTouch then\n'
+            '    if istouch then return end\n'
+            '    if Game and button == 1 then Game:touchreleased("mouse", x, y) end\n'
+            '    return\n'
+            '  end',
+        ),
+        (
+            '  if mouseTouch then\n'
+            '    if Game and love.mouse.isDown(1) then Game:touchmoved("mouse", x, y) end\n'
+            '    return\n'
+            '  end',
+            '  if mouseTouch then\n'
+            '    if istouch then return end\n'
+            '    if Game and love.mouse.isDown(1) then Game:touchmoved("mouse", x, y) end\n'
+            '    return\n'
+            '  end',
+        ),
+    ],
 }
 OVERLAY = {
     "conf.lua": "conf.lua", "web/bit.lua": "bit.lua", "web/compat.lua": "compat.lua", "web/guard.lua": "guard.lua",
@@ -67,10 +114,11 @@ def main(source: Path, lovejs: Path, out: Path) -> None:
             if rel.endswith(".lua"):
                 body = plain(body)
             if rel in CHANGES:
-                old, new = (text.encode() for text in CHANGES[rel])
-                if body.count(old) != 1:
-                    sys.exit(f"{rel} no longer has: {old.decode()}")
-                body = body.replace(old, new)
+                for old, new in CHANGES[rel]:
+                    old, new = old.encode(), new.encode()
+                    if body.count(old) != 1:
+                        sys.exit(f"{rel} no longer has: {old.decode()}")
+                    body = body.replace(old, new)
             z.writestr(zipfile.ZipInfo(rel, (1980, 1, 1, 0, 0, 0)), body, zipfile.ZIP_DEFLATED)
 
     for name in ("love.js", "love.wasm"):

@@ -942,7 +942,10 @@ and `vendor/patches/` the changes. The core reserves 1 GiB of WebAssembly memory
 
 Gen1Recomp (`packages/games/gen1recomp/`, see its README) is built from the upstream source, not vendored. Its launcher is
 proprietary, so `package.nix` deletes it from the fetched source before that reaches the public cache: keep that when updating.
-Players add their own cartridge file, which stays in their browser (IndexedDB) and never reaches the server; only saves do.
+Shared `.gb`/`.gbc` cartridges in `/var/lib/games/roms` on galactica are listed with their SHA-1 at
+`/api/gen1recomp/roms` and served at `/gen1recomp/roms/<name>`; the launcher offers any that match a
+supported USA revision. Players can still add their own cartridge file, which stays in their browser
+(IndexedDB) and never reaches the server; only saves do.
 **Never put a cartridge file, or anything extracted from one, in this repo or the nix store.**
 Pokémon Emerald (`library/emerald/`) is pokeemerald-wasm: the pret/pokeemerald decompilation compiled
 straight to WebAssembly, with no ROM or emulator; `packages/pokeemerald` builds it from the pinned source

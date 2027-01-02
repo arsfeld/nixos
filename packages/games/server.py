@@ -14,8 +14,9 @@ it, with the time and no user or address, to <saves>/.pace.jsonl, which is kept 
 
 /login is the one page Authelia guards: getting past it means being signed in.
 
-/roms, when given, holds shared .nds files anyone may download through /api/nds/roms
-and /nds/roms/<name>; only their saves belong to a user. Fast-resume emulator snapshots
+/roms, when given, holds shared game files anyone may download: .nds through /api/nds/roms
+and /nds/roms/<name>, and .gb/.gbc cartridges through /api/gen1recomp/roms and
+/gen1recomp/roms/<name>; only their saves belong to a user. Fast-resume emulator snapshots
 (gzipped by the browser) go to /api/nds/state/<game code>, one per signed-in user and game.
 
     server.py --web DIR --library DIR --saves DIR [--roms DIR] [--port N]
@@ -193,25 +194,36 @@ class Handler(BaseHTTPRequestHandler):
         saves = self.server.saves
         return {g: saves.read(user, g) | {"played": saves.played(user, g)} for g in self.server.games}
 
-    def roms_list(self):
+    def roms_list(self, prefix, suffixes, digest=False):
         root = self.server.roms
         if not root or not root.is_dir():
             return []
-        roms = [
-            {"name": p.name, "url": "/nds/roms/" + quote(p.name, safe=""), "size": p.stat().st_size}
-            for p in root.iterdir()
-            if p.is_file() and p.suffix.lower() == ".nds"
-        ]
+        roms = []
+        for p in root.iterdir():
+            if not p.is_file() or p.suffix.lower() not in suffixes:
+                continue
+            rom = {
+                "name": p.name,
+                "url": f"/{prefix}/roms/" + quote(p.name, safe=""),
+                "size": p.stat().st_size,
+            }
+            if digest:
+                sha = hashlib.sha1()
+                with p.open("rb") as f:
+                    while chunk := f.read(1 << 16):
+                        sha.update(chunk)
+                rom["sha1"] = sha.hexdigest()
+            roms.append(rom)
         return sorted(roms, key=lambda r: r["name"].casefold())
 
-    def rom(self, rel):
+    def rom(self, rel, suffixes):
         root = self.server.roms
         if not root:
             return self.reply(404, {"error": "not found"})
         try:
             base = root.resolve()
             target = (base / rel).resolve()
-            if not target.is_relative_to(base) or target.suffix.lower() != ".nds" or not target.is_file():
+            if not target.is_relative_to(base) or target.suffix.lower() not in suffixes or not target.is_file():
                 return self.reply(404, {"error": "not found"})
             size = target.stat().st_size
         except (OSError, ValueError):
@@ -266,9 +278,13 @@ class Handler(BaseHTTPRequestHandler):
             saves = self.saves_of(user) if user else {}
             return self.reply(200, {"user": user, "saves": saves})
         if path == "/api/nds/roms":
-            return self.reply(200, {"roms": self.roms_list()})
+            return self.reply(200, {"roms": self.roms_list("nds", {".nds"})})
         if path.startswith("/nds/roms/"):
-            return self.rom(path[len("/nds/roms/"):])
+            return self.rom(path[len("/nds/roms/"):], {".nds"})
+        if path == "/api/gen1recomp/roms":
+            return self.reply(200, {"roms": self.roms_list("gen1recomp", {".gb", ".gbc"}, digest=True)})
+        if path.startswith("/gen1recomp/roms/"):
+            return self.rom(path[len("/gen1recomp/roms/"):], {".gb", ".gbc"})
         if path.startswith("/api/nds/state/"):
             return self.get_state(path[len("/api/nds/state/"):])
         if path == "/login":

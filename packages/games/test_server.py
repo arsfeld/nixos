@@ -1,3 +1,4 @@
+import hashlib
 import http.client
 import json
 import tempfile
@@ -25,6 +26,7 @@ class ServerTest(unittest.TestCase):
         self.roms = root / "roms"
         self.roms.mkdir()
         (self.roms / "Pokémon Test (U).nds").write_bytes(b"rom-data")
+        (self.roms / "Pokémon Test (U).gbc").write_bytes(b"cart-data")
         (self.roms / "notes.txt").write_text("not a rom")
         self.srv = server.Server(
             ("127.0.0.1", 0), root / "web", root / "library", self.saves, roms=self.roms
@@ -155,6 +157,30 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(self.ask("GET", "/nds/roms/notes.txt", user=None)[0], 404)
         self.assertEqual(self.ask("GET", "/nds/roms/%2e%2e/saves/x.nds", user=None)[0], 404)
         self.assertEqual(self.ask("GET", "/nds/roms/missing.nds", user=None)[0], 404)
+
+    def test_shared_gen1recomp_cartridges_are_listed_and_served(self):
+        status, _, out = self.ask("GET", "/api/gen1recomp/roms", user=None)
+        self.assertEqual(status, 200)
+        roms = json.loads(out)["roms"]
+        self.assertEqual(
+            roms,
+            [{
+                "name": "Pokémon Test (U).gbc",
+                "url": "/gen1recomp/roms/Pok%C3%A9mon%20Test%20%28U%29.gbc",
+                "size": 9,
+                "sha1": hashlib.sha1(b"cart-data").hexdigest(),
+            }],
+        )
+        status, headers, body = self.ask("GET", roms[0]["url"], user=None)
+        self.assertEqual((status, body), (200, b"cart-data"))
+        self.assertEqual(headers["Content-Type"], "application/octet-stream")
+        self.assertEqual(headers["Content-Length"], "9")
+        status, headers, body = self.ask("HEAD", roms[0]["url"], user=None)
+        self.assertEqual((status, headers["Content-Length"], body), (200, "9", b""))
+        self.assertEqual(self.ask("GET", "/gen1recomp/roms/notes.txt", user=None)[0], 404)
+        self.assertEqual(self.ask("GET", "/gen1recomp/roms/%2e%2e/saves/x.gbc", user=None)[0], 404)
+        self.assertEqual(self.ask("GET", "/gen1recomp/roms/missing.gbc", user=None)[0], 404)
+        self.assertEqual(self.ask("GET", "/gen1recomp/roms/Pok%C3%A9mon%20Test%20%28U%29.nds", user=None)[0], 404)
 
     def test_fast_resume_states_stay_per_user(self):
         binary = {"Content-Type": "application/octet-stream"}

@@ -77,6 +77,21 @@ end
 
 -- Runs once the rest of LÖVE is loaded, before the game is.
 function guard.modules()
+  -- Web reports the whole window as safe area; the page passes CSS env() insets so the touch
+  -- overlay clears the status bar / Dynamic Island and home indicator.
+  local function inset(name)
+    local n = tonumber(os.getenv(name))
+    return n and n > 0 and math.floor(n) or 0
+  end
+  local safeLeft, safeTop = inset("SAFE_LEFT"), inset("SAFE_TOP")
+  local safeRight, safeBottom = inset("SAFE_RIGHT"), inset("SAFE_BOTTOM")
+  if love.window and love.graphics and safeLeft + safeTop + safeRight + safeBottom > 0 then
+    love.window.getSafeArea = function()
+      local ww, wh = love.graphics.getDimensions()
+      return safeLeft, safeTop,
+        math.max(1, ww - safeLeft - safeRight), math.max(1, wh - safeTop - safeBottom)
+    end
+  end
   local there = function(name) return love.filesystem.getInfo(name, "file") ~= nil end
   local function named(module, ...)
     for _, name in ipairs({ ... }) do

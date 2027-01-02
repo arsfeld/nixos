@@ -13,6 +13,7 @@
   };
   const HOME = '/home/web_user/love/pokemon-love2d';
   const files = Gen1Files, { local } = files;
+  const shared = {};
 
   const fail = (text) => { $('error').textContent = text; $('error').hidden = !text; };
   const left = sessionStorage.getItem('gen1recomp.error');
@@ -21,12 +22,12 @@
   async function list() {
     const have = new Set(await local.keys().catch(() => []));
     $('carts').replaceChildren(...Object.entries(CARTS).map(([id, [name, colour]]) => {
-      const b = document.createElement('button'), ready = have.has('rom:' + id);
+      const b = document.createElement('button'), own = have.has('rom:' + id), ready = own || shared[id];
       b.className = ready ? 'cart' : 'cart empty';
       b.style = '--c:' + colour;
       b.dataset.game = id;
       b.innerHTML = `<b>${name}</b><span>${ready ? 'Play' : 'Add this cartridge'}</span>`;
-      b.onclick = () => (ready ? play(id) : $('rom').click());
+      b.onclick = () => (ready ? play(id, own ? null : shared[id]) : $('rom').click());
       return b;
     }));
   }
@@ -53,18 +54,33 @@
     if (!r.ok) throw new Error(`${url} could not be loaded`);
     return new Uint8Array(await r.arrayBuffer());
   };
+
+  async function loadShared() {
+    try {
+      const r = await fetch('/api/gen1recomp/roms');
+      if (!r.ok) return;
+      const { roms } = await r.json();
+      for (const rom of Array.isArray(roms) ? roms : []) {
+        const game = Object.keys(CARTS).find((id) => CARTS[id][2].includes(rom.sha1));
+        if (game && !shared[game]) shared[game] = rom.url;
+      }
+    } catch {}
+  }
   const script = (src) => new Promise((done, no) => {
     const s = document.createElement('script');
     s.src = src; s.onload = done; s.onerror = () => no(new Error(`${src} could not be loaded`));
     document.body.append(s);
   });
 
-  async function play(game) {
+  async function play(game, fromLibrary) {
     fail('');
     $('title').hidden = true; $('stage').hidden = false;
     try {
       const [love, rom, made, saves] = await Promise.all([
-        bytesOf('game.love'), local.get('rom:' + game), local.get('made:' + game).then((m) => m && files.unbundle(m)), files.all(), script('love.js')]);
+        bytesOf('game.love'),
+        local.get('rom:' + game).then((own) => own || (fromLibrary ? bytesOf(fromLibrary) : null)),
+        local.get('made:' + game).then((m) => m && files.unbundle(m)), files.all(), script('love.js')]);
+      if (!rom) throw new Error(`${CARTS[game][0]} is not available in this browser.`);
       start(game, love, rom, made, saves);
     } catch (e) { stopped(e.message); }
   }
@@ -80,11 +96,27 @@
   let keep = async () => {};
 
   function start(game, love, rom, made, saves) {
-    const dpr = Math.min(devicePixelRatio || 1, 2), canvas = $('canvas');
-    const size = () => [Math.round(innerWidth * dpr), Math.round(innerHeight * dpr)];
+    const canvas = $('canvas');
+    // CSS env() reports the notch / Dynamic Island / home-indicator insets; LÖVE's web window is
+    // sized in CSS pixels, so these are already in the units SafeArea expects.
+    const safe = (() => {
+      const probe = document.createElement('div');
+      probe.style.cssText = 'position:fixed;top:0;left:0;visibility:hidden;pointer-events:none;' +
+        'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+      document.body.append(probe);
+      const cs = getComputedStyle(probe), px = (s) => Math.round(parseFloat(s) || 0);
+      const out = { top: px(cs.paddingTop), right: px(cs.paddingRight), bottom: px(cs.paddingBottom), left: px(cs.paddingLeft) };
+      probe.remove();
+      return out;
+    })();
     // The game works out its own sound, sample by sample; phones get fewer of them.
     const touch = matchMedia('(pointer:coarse)').matches;
-    const env = { WEB_WIDTH: size()[0], WEB_HEIGHT: size()[1], POKEPORT_TOUCH: touch ? '1' : '0', POKEPORT_AUDIO_RATE: touch ? 16000 : 22050, POKEPORT_NO_DISCORD: '1' };
+    const env = {
+      WEB_WIDTH: Math.round(innerWidth), WEB_HEIGHT: Math.round(innerHeight),
+      SAFE_TOP: String(safe.top), SAFE_RIGHT: String(safe.right),
+      SAFE_BOTTOM: String(safe.bottom), SAFE_LEFT: String(safe.left),
+      POKEPORT_TOUCH: touch ? '1' : '0', POKEPORT_AUDIO_RATE: touch ? 16000 : 22050, POKEPORT_NO_DISCORD: '1',
+    };
     const say = (text, done) => { $('what').textContent = text; $('bar').style.width = 100 * (done || 0) + '%'; };
     say(made ? 'Starting' : 'Reading the cartridge, once');
     let FS;
@@ -158,4 +190,5 @@
   }
 
   list();
+  loadShared().then(list);
 }

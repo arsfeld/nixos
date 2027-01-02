@@ -29,6 +29,7 @@ function love.conf(t)
   t.window.width = tonumber(env.WEB_WIDTH) or 1024
   t.window.height = tonumber(env.WEB_HEIGHT) or 768
   t.window.minwidth, t.window.minheight = 1, 1
-  t.window.resizable, t.window.highdpi = true, false
+  -- Retina web canvases: LÖVE's window is sized in CSS units and draws at devicePixelRatio.
+  t.window.resizable, t.window.highdpi = true, true
   t.modules.sensor = nil
 end
