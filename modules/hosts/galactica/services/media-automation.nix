@@ -1,4 +1,4 @@
-# Media automation services: *arr stack, Autobrr, Flaresolverr, Pinchflat
+# Media automation services: *arr stack, Flaresolverr, Pinchflat
 {
   configurations.nixos.galactica.module = {
     config,
@@ -8,8 +8,6 @@
     vars = config.media.config;
   in {
     config = {
-      sops.secrets.autobrr-oidc-env.restartUnits = ["${config.virtualisation.oci-containers.backend}-autobrr.service"];
-
       media.services.radarr = {
         port = 7878;
         container = {
@@ -50,29 +48,6 @@
         container = {
           # Disabled 2026-10-25 for CVE-2026-111497 (Brotli OOB write): see radarr.
           enable = false;
-        };
-        bypassAuth = true;
-      };
-
-      media.services.autobrr = {
-        # Probe-verified: root process writes /config owned by media (5000) and failed with EACCES without caps.
-        # DAC_OVERRIDE: write dirs/files owned by another uid.
-        # FOWNER: precautionary alongside DAC_OVERRIDE (not individually shown necessary).
-        container.hardening.caps = ["DAC_OVERRIDE" "FOWNER"];
-        port = 7474;
-        image = "ghcr.io/autobrr/autobrr:latest";
-        container = {
-          # Sign in with Authelia. The secret holds AUTOBRR__OIDC_CLIENT_SECRET and
-          # AUTOBRR__OIDC_ALLOWED_EMAIL: autobrr has a single admin user, so without the
-          # second every Authelia account would be one.
-          environment = {
-            AUTOBRR__OIDC_ENABLED = "true";
-            AUTOBRR__OIDC_ISSUER = "https://auth.arsfeld.one";
-            AUTOBRR__OIDC_CLIENT_ID = "autobrr";
-            AUTOBRR__OIDC_REDIRECT_URL = "https://autobrr.arsfeld.one/api/auth/oidc/callback";
-            AUTOBRR__OIDC_DISABLE_BUILT_IN_LOGIN = "false";
-          };
-          environmentFiles = [config.sops.secrets.autobrr-oidc-env.path];
         };
         bypassAuth = true;
       };

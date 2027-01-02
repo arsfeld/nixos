@@ -19,7 +19,6 @@
                   ghcr.io/taxel/plextraktsync'';
   in {
     media.services.komga = {port = komgaPort;};
-    media.services.lidarr = {port = 8686;};
     media.services.tautulli = {port = 8181;};
     media.services.headphones = {port = headphonesPort;};
     media.services.resilio = {port = 9000;};
@@ -44,12 +43,6 @@
           "${vars.configDir}/fileflows/temp:/temp"
         ];
       };
-    };
-
-    services.lidarr = {
-      enable = true;
-      user = vars.user;
-      group = vars.group;
     };
 
     services.komga = {
