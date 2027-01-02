@@ -29,6 +29,10 @@
 #   test_trestle.mjs  every Trestle crossing has a bridge that holds and stars that can be won
 #                    Stillhour's story is js/story.js, its places js/maps.js, its numbers js/data.js
 #   test_stillhour.mjs  Stillhour's battles can be won at the level the story brings you to, and saves join
+#                    Wildbell's creatures are js/data.js, its people js/cast.js, its story js/scenes.js, its
+#                    land js/region.js; after changing the land run tools/wildbell-bake.mjs, after
+#                    changing how a creature looks tools/wildbell-icons.cjs
+#   test_wildbell.mjs  all 150 of Wildbell's creatures can be befriended, its battles can be won, and saves join
 #   test_branchline.mjs  a bot can win every Branchline region, no railway jams, track and stations built by
 #                        hand can be undone, and saves come back
 #   test_wishfall.mjs  every newer Wishfall board can be won, and old boards and daily boards stay put
@@ -62,7 +66,7 @@
 }: let
   src = lib.fileset.toSource {
     root = ./.;
-    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./test_tilewright.mjs ./test_huefall.mjs ./test_cloverleaf.mjs ./test_nds.mjs ./test_gen1recomp.mjs ./gen1recomp ./test_emerald.mjs ./test_trestle.mjs ./test_branchline.mjs ./test_stillhour.mjs ./test_wishfall.mjs ./test_pace.mjs ./web ./library];
+    fileset = lib.fileset.unions [./server.py ./test_server.py ./test_saves.mjs ./test_tidebloom.mjs ./test_tilewright.mjs ./test_huefall.mjs ./test_cloverleaf.mjs ./test_nds.mjs ./test_gen1recomp.mjs ./gen1recomp ./test_emerald.mjs ./test_trestle.mjs ./test_branchline.mjs ./test_stillhour.mjs ./test_wildbell.mjs ./test_wishfall.mjs ./test_pace.mjs ./web ./library];
   };
   # What is fetched ends up in our public binary cache, and the project's launcher may not be
   # passed on (LICENSE.MD, term 2), so it goes before the source is stored.
@@ -97,7 +101,7 @@ in
   } ''
     cd ${src}
     PYTHONDONTWRITEBYTECODE=1 python3 -m unittest test_server
-    node --test test_saves.mjs test_tidebloom.mjs test_tilewright.mjs test_huefall.mjs test_cloverleaf.mjs test_nds.mjs test_gen1recomp.mjs test_emerald.mjs test_trestle.mjs test_branchline.mjs test_stillhour.mjs test_wishfall.mjs test_pace.mjs
+    node --test test_saves.mjs test_tidebloom.mjs test_tilewright.mjs test_huefall.mjs test_cloverleaf.mjs test_nds.mjs test_gen1recomp.mjs test_emerald.mjs test_trestle.mjs test_branchline.mjs test_stillhour.mjs test_wildbell.mjs test_wishfall.mjs test_pace.mjs
 
     mkdir -p $out/share/games
     cp -r server.py web library $out/share/games/

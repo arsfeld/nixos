@@ -1,0 +1,2 @@
+// How much ground each building takes: width, depth, 1 if round, 0 if it has no door path.
+export const SIZE = { cottage: [8, 6.6], way: [11, 8], foundry: [11, 9], tower: [5.5, 5.5], well: [2.6, 2.6, 1, 0], hall: [13, 10], treehouse: [7.4, 7.4, 1], stonehouse: [8.6, 7], boathouse: [8, 7.4], light: [6, 6, 1], mill: [7.4, 7.4, 1], chalet: [9, 7.6], townhouse: [8, 7.6], shop: [14, 9], fountain: [7, 7, 1, 0], forge: [10, 8], crooked: [7.6, 6.8] };
