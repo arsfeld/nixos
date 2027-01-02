@@ -146,6 +146,16 @@
       progress: (s) => { const n = Object.values(s.done || {}).filter((d) => d.s).length; return n && [`${n} of 42 events`, n / 42]; },
       home: 'body[data-s=title]',
     },
+    westbound: {
+      key: 'westbound.v1',
+      // The best of each race from either side; what is done opens places and wins cars, so nothing is spent.
+      merge: (a, b) => ({
+        ...b, ...a, long: max(a.long, b.long), seen: { ...b.seen, ...a.seen }, paint: { ...b.paint, ...a.paint },
+        done: union(a.done, b.done, (x = {}, y = {}) => ({ m: max(x.m, y.m), n: max(x.n, y.n), ...((x.all || y.all) && { all: 1 }), t: Math.min(x.t || 1e9, y.t || 1e9) })),
+      }),
+      progress: (s) => count(s.done) && [`${count(s.done)} of 40 races`, count(s.done) / 40],
+      home: 'body[data-s=title]',
+    },
     tilewright: {
       key: 'tilewright.v1',
       merge: (a, b) => {

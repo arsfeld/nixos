@@ -22,6 +22,7 @@
 @font-face{font-family:Bungee;src:url(/tilewright/fonts/bungee.woff2) format("woff2");font-display:swap}
 @font-face{font-family:Overpass;src:url(/cloverleaf/fonts/overpass.woff2) format("woff2");font-weight:500 900;font-display:swap}
 @font-face{font-family:"Hammersmith One";src:url(/branchline/fonts/hammersmith-one.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Dela Gothic One";src:url(/westbound/fonts/dela.woff2) format("woff2");font-display:swap}
 @font-face{font-family:"National Park";src:url(/trestle/fonts/national-park.woff2) format("woff2");font-weight:400 800;font-display:swap}
 @font-face{font-family:Grenze;src:url(/stillhour/fonts/grenze.woff2) format("woff2");font-weight:100 900;font-display:swap}
 @font-face{font-family:Caprasimo;src:url(/wildbell/fonts/caprasimo.woff2) format("woff2");font-display:swap}
@@ -78,6 +79,9 @@ h2{font:400 clamp(34px,4.6vw,88px)/1 var(--face);letter-spacing:var(--ls,0)}
 #hairpin h2{text-shadow:.04em .04em 0 #ee5a44,.075em .075em 0 #3d1c3b}
 #hairpin .t{background:linear-gradient(90deg,#2b2238b0,#2b223800 62%)}
 #hairpin .p{text-shadow:0 1px 8px #2b2238,0 0 3px #2b2238}
+#westbound{--ink:#fff6e4;--bg:#6b2f7c;--face:"Dela Gothic One",system-ui,sans-serif;--ls:-.02em}
+#westbound h2{font-size:clamp(28px,3.5vw,66px)}
+#westbound .t{background:linear-gradient(90deg,#3a1f5cd0 10%,#3a1f5c00 60%)}
 #tilewright{--ink:#12274f;--bg:#f3c13c;--face:Bungee,system-ui,sans-serif;--ls:-.02em}
 #tilewright h2{font-size:clamp(28px,3.7vw,72px)}
 #cloverleaf{--ink:#14462f;--bg:#c6d6a4;--face:Overpass,system-ui,sans-serif;--ls:-.03em}
@@ -125,6 +129,7 @@ main a:focus-visible{outline:4px solid var(--ink);outline-offset:-10px}
   main a:first-child{min-height:272px}
   main a:first-child .t{padding-top:calc(env(safe-area-inset-top,0px) + 62px)}
   h2{font-size:clamp(34px,10.6vw,92px)}
+  #westbound h2{font-size:clamp(26px,7.6vw,70px)}
   #tilewright h2{font-size:clamp(25px,7.8vw,72px)}
   #gen1recomp h2{font-size:clamp(28px,8.4vw,74px)}
   #emerald h2{font-size:clamp(27px,7.4vw,64px)}
@@ -150,6 +155,7 @@ main a:focus-visible{outline:4px solid var(--ink);outline-offset:-10px}
 <a id="catchwork" href="/catchwork/"><img src="/art/catchwork-wide.webp" alt="" loading="lazy"><div class="t"><h2>Lodestar</h2><p class="d">Work out where every star in the sky is hiding</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
 <a id="sunholm" href="/sunholm/"><img src="/art/sunholm-wide.webp" alt="" loading="lazy"><div class="t"><h2>Sunholm</h2><p class="d">Build a sunny island town, from cabins to towers</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
 <a id="hairpin" href="/hairpin/"><img src="/art/hairpin-wide.webp" alt="" loading="lazy"><div class="t"><h2>Hairpin</h2><p class="d">Race twisty postcard roads, one corner at a time</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
+<a id="westbound" href="/westbound/"><img src="/art/westbound-wide.webp" alt="" loading="lazy"><div class="t"><h2>Westbound</h2><p class="d">An arcade race round the world after the setting sun</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
 <a id="tilewright" href="/tilewright/"><img src="/art/tilewright-wide.webp" alt="" loading="lazy"><div class="t"><h2>Tilewright</h2><p class="d">Follow the number clues to lay a picture in tiles</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
 <a id="cloverleaf" href="/cloverleaf/"><img src="/art/cloverleaf-wide.webp" alt="" loading="lazy"><div class="t"><h2>Cloverleaf</h2><p class="d">Draw the roads of a growing city and keep it moving</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>
 <a id="trestle" href="/trestle/"><img src="/art/trestle-wide.webp" alt="" loading="lazy"><div class="t"><h2>Trestle</h2><p class="d">Design a bridge, then send the traffic over it</p><p class="p" hidden></p><div class="m" hidden><i></i></div></div></a>

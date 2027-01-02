@@ -876,7 +876,7 @@ and disks, system load, every service, activity, backups and jobs. Rust and Svel
 ### Games (galactica)
 
 `https://games.arsfeld.one` is an installable homepage for browser games made as Claude
-artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Trestle, building bridges and driving over them; Branchline, building a railway and making it pay; Stillhour, an isometric role-playing game; Wildbell, a 3D adventure about befriending 150 creatures; Pokébell, a copy of Wildbell with Pokémon assets; Moonhare, a 3D platformer on little planets; Cotton Candy Unicorn, catching clouds for small children, folder `unicorn`, drawings made by `tools/unicorn-art.cjs`; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device; Gen1Recomp, a LÖVE desktop remake of the Game Boy and Game Boy Color Pokémon games; Pokémon Emerald, its decompilation compiled to WebAssembly and played with no emulator).
+artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Westbound, an arcade race round the world after the setting sun; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Trestle, building bridges and driving over them; Branchline, building a railway and making it pay; Stillhour, an isometric role-playing game; Wildbell, a 3D adventure about befriending 150 creatures; Pokébell, a copy of Wildbell with Pokémon assets; Moonhare, a 3D platformer on little planets; Cotton Candy Unicorn, catching clouds for small children, folder `unicorn`, drawings made by `tools/unicorn-art.cjs`; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device; Gen1Recomp, a LÖVE desktop remake of the Game Boy and Game Boy Color Pokémon games; Pokémon Emerald, its decompilation compiled to WebAssembly and played with no emulator).
 **Anyone can play**; signing in (Authelia, through `/login`) is optional and keeps progress on
 the server. Package `packages/games`, module
 `modules/hosts/galactica/services/games.nix`. Games are copied in unchanged under `library/`;
@@ -899,6 +899,9 @@ Lodestar's puzzles (`library/catchwork/js/puzzles.js`) are generated and each ha
 answer; `js/logic.js` holds the solver, so check any new puzzle with `Logic` before adding it.
 Sunholm's rules (`library/sunholm/js/sim.js`) run without a page, so balance changes can be tried
 from Node; an island's shape comes from its seed, so changing `world.js` breaks towns already built.
+Westbound (`library/westbound/`) is wholly original, so keep other racers' names, cars and tunes out of it. Races are `js/data.js`, each road grown from its seed by `js/track.js`,
+so changing that file changes every road; rules (`js/sim.js`) run without a page and `js/bot.js` drives them, so balance can be measured from Node. The look of each place is `js/places.js`, tunes
+`js/songs.js`. Saves go by place and race number and by car id, so only add at the end and never rename a car.
 Hairpin's circuits (`library/hairpin/js/tracks.js`) are rings of corners from which the road, scenery,
 rivals' line and star times are all worked out; saves are keyed by event number, so never reorder them.
 How fast its rivals are, and what a result pays, is `js/rules.js`; with `js/sim.js` it runs from Node, so balance can be measured.
