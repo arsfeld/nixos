@@ -45,6 +45,8 @@
       image = "filebrowser/filebrowser:s6";
       # Loopback only: it believes the Remote-User header, so nothing may reach it past Caddy.
       host = "127.0.0.1";
+      # Not open: the vhost below asks Authelia itself, for everything but share links.
+      bypassAuth = true;
       container = {
         exposePort = 38080;
         exposeAddress = "127.0.0.1";
@@ -58,6 +60,25 @@
         ];
       };
     };
+
+    # Share links open without a login; everything else asks Authelia, whose rule admits
+    # only alex. `route` keeps the order as written: a visitor's own Remote-User must be
+    # gone before anything else, because Filebrowser signs in whoever it names.
+    services.caddy.virtualHosts."filebrowser.${vars.domain}".extraConfig = ''
+      route {
+        request_header -Remote-*
+        @private not path_regexp ^/(share/[A-Za-z0-9_=-]+(/.*)?|api/public/(dl|share)/.*|static/.*)$
+        forward_auth @private 127.0.0.1:9091 {
+          uri /api/authz/forward-auth?authelia_url=https://auth.${vars.domain}
+          header_up X-Forwarded-Method {method}
+          header_up X-Forwarded-Proto {scheme}
+          header_up X-Forwarded-Host {host}
+          header_up X-Forwarded-Uri {uri}
+          header_up X-Original-URL {scheme}://{host}{uri}
+          copy_headers Remote-User
+        }
+      }
+    '';
 
     users.users.syncthing.extraGroups = ["media"];
 
