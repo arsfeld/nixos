@@ -57,7 +57,6 @@
                 "radarr.${domain}"
                 "sonarr.${domain}"
                 "prowlarr.${domain}"
-                "lidarr.${domain}"
                 "jackett.${domain}"
               ];
               policy = "bypass";
@@ -151,7 +150,6 @@
     media.services.users = {};
 
     sops.secrets.dex-clients-tailscale-secret = {};
-    sops.secrets.dex-clients-qui-secret = {};
     sops.secrets.lldap-env.mode = "0444";
     sops.secrets.lldap-password.mode = "0400";
     sops.secrets.authelia-secrets.mode = "0444";
@@ -175,12 +173,6 @@
             name = "Tailscale";
             redirectURIs = ["https://login.tailscale.com/a/oauth_response"];
             secretFile = config.sops.secrets.dex-clients-tailscale-secret.path;
-          }
-          {
-            id = "qui";
-            name = "Qui";
-            redirectURIs = ["https://qui.arsfeld.one/api/auth/oidc/callback"];
-            secretFile = config.sops.secrets.dex-clients-qui-secret.path;
           }
         ];
         staticPasswords = [

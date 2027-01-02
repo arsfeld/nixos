@@ -62,10 +62,6 @@
       category = "Downloads";
       icon = "di:jackett";
     };
-    autobrr = {
-      category = "Downloads";
-      icon = "di:autobrr";
-    };
     bitmagnet = {
       category = "Downloads";
       icon = "di:bitmagnet";
@@ -92,10 +88,6 @@
       category = "Management";
       icon = "di:sonarr";
     };
-    lidarr = {
-      category = "Management";
-      icon = "di:lidarr";
-    };
     bazarr = {
       category = "Management";
       icon = "di:bazarr";
@@ -107,10 +99,6 @@
     fileflows = {
       category = "Management";
       icon = "di:fileflows";
-    };
-    qui = {
-      category = "Management";
-      icon = "di:qbittorrent";
     };
 
     # Files
@@ -201,10 +189,6 @@
     netdata = {
       category = "System";
       icon = "di:netdata";
-    };
-    beszel = {
-      category = "System";
-      icon = "di:beszel";
     };
     ntfy = {
       category = "System";
