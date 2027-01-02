@@ -18,7 +18,7 @@
       enable = true;
       config = {
         DOMAIN = "https://vault.${mediaDomain}";
-        SIGNUPS_ALLOWED = true;
+        SIGNUPS_ALLOWED = false;
         ROCKET_ADDRESS = "0.0.0.0";
         ROCKET_PORT = port;
         USE_SENDMAIL = true;
