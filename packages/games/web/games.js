@@ -209,6 +209,21 @@
       },
       home: 'body[data-s=title]',
     },
+    moonhare: {
+      key: 'moonhare.v1',
+      // For each level: every bell either side has won, the best time and the most moonberries. What
+      // has been seen adds up; the settings and the scarf come from this browser.
+      merge: (a, b) => {
+        const lv = { ...b.lv }; for (const [k, x] of Object.entries(a.lv || {})) { const y = lv[k]; lv[k] = y ? { b: x.b | y.b, t: Math.min(x.t || Infinity, y.t || Infinity), n: max(x.n || 0, y.n || 0) } : x; }
+        for (const k in lv) if (!isFinite(lv[k].t)) delete lv[k].t;
+        return { ...b, ...a, lv, seen: { ...b.seen, ...a.seen }, at: max(a.at || 0, b.at || 0) };
+      },
+      progress: (s) => {
+        const n = Object.values(s.lv || {}).reduce((q, l) => q + (l.b & 1) + (l.b >> 1 & 1) + (l.b >> 2 & 1), 0);
+        return n ? [`${n} of 90 bells${s.seen?.end ? ', and the Belfry rings' : ''}`, n / 90] : undefined;
+      },
+      home: 'body[data-s=title]',
+    },
     branchline: {
       key: 'branchline.v1',
       // A railway cannot be joined from two halves, so each region keeps whichever was saved last.

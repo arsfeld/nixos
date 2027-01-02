@@ -876,7 +876,7 @@ and disks, system load, every service, activity, backups and jobs. Rust and Svel
 ### Games (galactica)
 
 `https://games.arsfeld.one` is an installable homepage for browser games made as Claude
-artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Trestle, building bridges and driving over them; Branchline, building a railway and making it pay; Stillhour, an isometric role-playing game; Wildbell, a 3D adventure about befriending 150 creatures; Cotton Candy Unicorn, catching clouds for small children, folder `unicorn`, drawings made by `tools/unicorn-art.cjs`; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device; Gen1Recomp, a LÖVE desktop remake of the Game Boy and Game Boy Color Pokémon games; Pokémon Emerald, its decompilation compiled to WebAssembly and played with no emulator).
+artifacts (Rillwork, Huefall, Wishfall) or for it (Tidebloom, an idle coral reef; Lodestar, a star-placing logic puzzle, folder and save key `catchwork`; Sunholm, an island town builder; Hairpin, grip racing; Tilewright, number pictures in glazed tiles; Cloverleaf, drawing roads for a growing city; Trestle, building bridges and driving over them; Branchline, building a railway and making it pay; Stillhour, an isometric role-playing game; Wildbell, a 3D adventure about befriending 150 creatures; Moonhare, a 3D platformer on little planets; Cotton Candy Unicorn, catching clouds for small children, folder `unicorn`, drawings made by `tools/unicorn-art.cjs`; Nintendo DS, a browser emulator running ds-anywhere's melonDS WASM core with ROMs kept on the device; Gen1Recomp, a LÖVE desktop remake of the Game Boy and Game Boy Color Pokémon games; Pokémon Emerald, its decompilation compiled to WebAssembly and played with no emulator).
 **Anyone can play**; signing in (Authelia, through `/login`) is optional and keeps progress on
 the server. Package `packages/games`, module
 `modules/hosts/galactica/services/games.nix`. Games are copied in unchanged under `library/`;
@@ -927,6 +927,9 @@ Kith, moves and items are `js/data.js`, where they live `js/wild.js`, trainers a
 (`js/battle.js`) run without a page. Their bodies are sculpted from `js/looks.js`, and the songbook's pictures are baked from them: after changing one run
 `node tools/wildbell-icons.cjs`. The land is `js/region.js`, baked into `world/*.bin`: after changing it run `node tools/wildbell-bake.mjs`, both from `packages/games`. Saves go by
 kith id, trainer id and flag name, so never rename one. An `Actor` is thenable, so never `await` one; await its `ready`.
+Moonhare (`library/moonhare/`) is wholly original too, so keep other games' names, characters and levels out of it. Its rules (`js/sim.js`, `js/hero.js`) run without a
+page, and `js/bot.js` plays them: `test_moonhare.mjs` fails if a level can't be won or its swift bell can't be reached. Levels are `js/levels/*.js`, their swift times
+`js/levels/pars.js`, tunes `js/songs.js`. Models are sculpted in `tools/moonhare/` and baked into `models.bin`. Saves go by level id, so never rename one.
 Cotton Candy Unicorn is for a small child: nothing to read, no way to lose. Its prizes and friends are `items` and `pals` in
 `tools/unicorn-art.cjs`; a save names them (`have`, `wear`, `friends`), so never rename one.
 The DS emulator (`library/nds/`) lists the shared `.nds` ROMs in `/var/lib/games/roms` on galactica (copied there on
