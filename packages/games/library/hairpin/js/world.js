@@ -226,7 +226,7 @@ export function buildWorld(T, pi, opt = {}) {
     const k = new Kit(); for (const j of T.jumps) for (let q = -8; q < 0; q++) { const a = (j + q + N) % N, b = (a + 1) % N; for (let e = 0; e < 8; e++) { const l0 = -HALF + e * HALF / 4, l1 = l0 + HALF / 4, A = (i, l) => [X[i] - tz[i] * l, Y[i] + .05, Z[i] + tx[i] * l]; if ((e + q + 80) % 2) k.quad(A(a, l0), A(a, l1), A(b, l1), A(b, l0), q > -3 ? '#fff6e6' : L.kerb[0]); } } if (T.jumps.length) { const m = new THREE.Mesh(bad(k.build()), bad(propMat({ polygonOffset: true, polygonOffsetFactor: -3 }))); m.receiveShadow = true; group.add(m); } }
 
   // ---- sky, with layered hills on the horizon
-  const skyM = bad(new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: false, uniforms: { ...sky, c0: { value: c(L.sky[0]) }, c1: { value: c(L.sky[1]) }, c2: { value: c(L.sky[2]) }, c3: { value: c(L.sky[3]) }, cD: { value: c(L.disc) }, cC: { value: c(L.cloud) }, cL: { value: c(L.cloudLo) }, h0: { value: c(L.far0) }, h1: { value: c(L.far1) }, uR: { value: L.discR }, uStars: { value: L.stars || 0 }, uAur: { value: L.aurora || 0 }, uKind: { value: pi } },
+  const skyM = bad(new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { ...sky, c0: { value: c(L.sky[0]) }, c1: { value: c(L.sky[1]) }, c2: { value: c(L.sky[2]) }, c3: { value: c(L.sky[3]) }, cD: { value: c(L.disc) }, cC: { value: c(L.cloud) }, cL: { value: c(L.cloudLo) }, h0: { value: c(L.far0) }, h1: { value: c(L.far1) }, uR: { value: L.discR }, uStars: { value: L.stars || 0 }, uAur: { value: L.aurora || 0 }, uKind: { value: pi } },
     vertexShader: 'varying vec3 d; void main(){ d = position; vec4 p = projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.); gl_Position = p.xyww; }',
     fragmentShader: `varying vec3 d; uniform vec3 c0,c1,c2,c3,cD,cC,cL,h0,h1; uniform float uR,uStars,uAur,uKind; ${GLSL.fogPars} ${GLSL.hash}
     float hill1(float a, float s, float k){ float n = vn(vec2(a*s+k, k))*.62 + vn(vec2(a*s*2.7+k*3., k))*.28 + vn(vec2(a*s*7.+k, 2.))*.1; if (uKind > 1.5 && uKind < 2.5) n = floor(n*4.+.5)/4.*.8 + n*.16; if (uKind > .5 && uKind < 1.5) n *= .22; if (uKind > 4.5) n = .2 + .5*h21(vec2(floor(a*s*9.), k)); return n; }
@@ -243,7 +243,8 @@ export function buildWorld(T, pi, opt = {}) {
       c = mix(c, mix(h1, hz, .45), aa((k1-y)*300.)); c = mix(c, mix(h0, hz, .5+.4*smoothstep(.05,0.,y)), aa((k2-y)*300.));
       if (uKind > 4.5) { vec2 g = vec2(a*190., y*230.); float w = step(.62, h21(floor(g)))*step(.25,fract(g.x))*step(.3,fract(g.y))*step(y,k2-.004)*step(0.,y); c = mix(c, vec3(1.,.68,.3), w*.75); }
       c = mix(c, hz, smoothstep(.012, -.03, y)); gl_FragColor = vec4(c, 1.);\n#include <colorspace_fragment>\n }` }));
-  const dome = new THREE.Mesh(bad(new THREE.SphereGeometry(10, 32, 24)), skyM); dome.frustumCulled = false; dome.renderOrder = -10; group.add(dome);
+  const dome = new THREE.Mesh(bad(new THREE.SphereGeometry(10, 32, 24)), skyM); dome.frustumCulled = false; dome.renderOrder = 10; // last, so that only the sky that shows is worked out
+  group.add(dome);
 
   // ---- light
   const lin = (s, k) => new THREE.Color(s).multiplyScalar(k), sun = new THREE.DirectionalLight(lin(L.light, L.li), PI), hemi = new THREE.HemisphereLight(lin(L.amb, L.am), lin(L.gnd, L.am), PI); group.add(sun, sun.target, hemi);

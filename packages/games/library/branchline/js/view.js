@@ -6,7 +6,7 @@ import { PAD, FINE, W, LEVEL, fbm, hash, clamp, step } from './land.js';
 import { Way, DX, DY, LEN, key, opp, kindAt } from './rail.js';
 import { MAIN, CAR, LOCO, YEAR } from './sim.js';
 import { Traffic } from './cars.js';
-import { Geo, ENGINE, SMOKE, WAGONS, LOADS, LOADY, HOUSES, WORKS, TREES, stationModel, signalModel, armModel, wheelModel, pumpModel } from './models.js';
+import { Geo, ENGINE, SMOKE, WAGONS, LOADS, LOADY, HOUSES, WORKS, TREES, SAPLINGS, stationModel, signalModel, armModel, wheelModel, pumpModel } from './models.js';
 
 const { min, max, floor, hypot, PI, sin, cos, abs, atan2, exp, sqrt, round } = Math;
 export const HUES = ['#c8402f', '#22577a', '#d98e1f', '#2f7d5b', '#7a3e6d', '#1f8a94', '#8c4a2f', '#4a5a9c', '#a8324e', '#5f7a2c'];
@@ -21,9 +21,15 @@ const LOOK = {
 };
 const col = (c) => new T.Color(c), lerp = (a, b, t) => a + (b - a) * t;
 
+// Loose triangles sorted into squares of the map, so that those out of sight are not drawn.
+function parts(g, size = 15) {
+  const p = g.attributes.position.array, C = new Map(), at = g.attributes; for (let i = 0; i < p.length; i += 9) { const k = floor((p[i] + PAD) / size) * 99 + floor((p[i + 2] + PAD) / size); (C.get(k) || C.set(k, []).get(k)).push(i / 9); }
+  return [...C.values()].map((list) => { const q = new T.BufferGeometry(); for (const k in at) { const { array: a, itemSize: n } = at[k], m = n * 3, b = new Float32Array(list.length * m); list.forEach((t, i) => b.set(a.subarray(t * m, t * m + m), i * m)); q.setAttribute(k, new T.BufferAttribute(b, n)); } q.computeBoundingSphere(); return q; });
+}
+
 // Shared by every material: haze that thickens away from the middle of the view, and the year.
-const air = { uHaze: { value: col('#fff') }, uMid: { value: new T.Vector3() }, uFar: { value: 40 }, uTime: { value: 0 }, uFall: { value: 0 }, uCold: { value: 0 }, uShade: { value: col('#88a') } };
-const PARS = 'uniform vec3 uHaze, uMid, uShade; uniform float uFar, uTime, uFall, uCold; varying vec3 vW;\nfloat h21(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }\nfloat vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + 1.), f.x), f.y); }';
+const GRAIN = Pace.noise(T), air = { ...(GRAIN && { uVn: GRAIN }), uHaze: { value: col('#fff') }, uMid: { value: new T.Vector3() }, uFar: { value: 40 }, uTime: { value: 0 }, uFall: { value: 0 }, uCold: { value: 0 }, uShade: { value: col('#88a') } };
+const PARS = 'uniform vec3 uHaze, uMid, uShade; uniform float uFar, uTime, uFall, uCold; varying vec3 vW;\nfloat h21(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x * 7.13); }\n' + (GRAIN ? GRAIN.glsl : 'float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + 1.), f.x), f.y); }');
 function mat({ pars = '', vpars = '', vmain = '', vcolor = '', body = '', after = '', key: k = '', u = {}, ...o } = {}) {
   const m = new T.MeshLambertMaterial({ vertexColors: true, ...o });
   m.onBeforeCompile = (s) => {
@@ -77,7 +83,7 @@ export class View {
     // the hill stands over the mouth of a tunnel
     for (const n of rail.nodes.values()) if (n.kind === 'g' || n.kind === 'b') for (let d = 0; d < 8; d++) { if (!n.out[d] || this.next(n, d)?.kind !== 't') continue; const ux = DX[d] / LEN[d], uy = DY[d] / LEN[d], q = LEN[d] / 2, e = this.edge(n, d, this.next(n, d)), B = this.arm(n, d) ? .86 : .62; near(n.x, n.y, 3.2, (x, y, o) => { const u = x * ux + y * uy - q, v = abs(x * uy - y * ux); if (u < -.42) return; if (u < .1 ? v < B : u < .36 && v < .5) { hv[o] = min(n.z, e) - .2; return; } if (tw[o] > .9 && u < -.1) return; const f = (1 - step(1.05, 2.3, v)) * (1 - step(.9, 2.6, u)) * step(-.35, .2, u); if (f > 0) hv[o] = max(hv[o], lerp(hv[o], e + 3.7, f)); }); }
     const p = this.ground.geometry.attributes.position, nn = this.ground.geometry.attributes.normal; for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const o = j * W + i; p.array[o * 3 + 1] = hv[o] * LEVEL; const a = hv[j * W + max(0, i - 1)], b = hv[j * W + min(W - 1, i + 1)], c = hv[max(0, j - 1) * W + i], d = hv[min(W - 1, j + 1) * W + i], x = (a - b) * LEVEL, z = (c - d) * LEVEL, y = 2 / FINE, l = sqrt(x * x + y * y + z * z); nn.array[o * 3] = x / l; nn.array[o * 3 + 1] = y / l; nn.array[o * 3 + 2] = z / l; }
-    p.needsUpdate = nn.needsUpdate = true;
+    p.needsUpdate = nn.needsUpdate = true; for (const { geometry: { boundingSphere: s }, at: [a, b] } of this.fields) { let l = 1e9, h = -1e9; for (let j = b; j <= min(W - 1, b + 28); j++) for (let i = a; i <= min(W - 1, a + 28); i++) { const y = hv[j * W + i]; if (y < l) l = y; if (y > h) h = y; } s.center.set((a + 14) / FINE - PAD, (l + h) / 2 * LEVEL, (b + 14) / FINE - PAD); s.radius = hypot(14 / FINE * Math.SQRT2, (h - l) / 2 * LEVEL); }
   }
   next(n, d) { return this.sim.rail.next(n, d); }
   levels(x, y) { const a = clamp((x + PAD) * FINE, 0, W - 1.001), b = clamp((y + PAD) * FINE, 0, W - 1.001), i = floor(a), j = floor(b), f = a - i, g = b - j, h = this.hv, o = j * W + i; return (h[o] * (1 - f) + h[o + 1] * f) * (1 - g) + (h[o + W] * (1 - f) + h[o + W + 1] * f) * g; }
@@ -104,7 +110,8 @@ export class View {
         c = mix(c, uSand * vec3(.93, .9, .86), smoothstep(.3, .75, t.b + (n - .5) * .5) * .42);
         float rd = t.r * 1.6, aa = fwidth(rd) + .01; c = mix(c, c * .74, (1. - smoothstep(.155, .2 + aa, rd)) * .6); c = mix(c, uSand * (1. + fine * .07), (1. - smoothstep(.14 - aa, .14 + aa, rd)) * .97); c *= 1. - .07 * (1. - smoothstep(.0, .025 + aa, abs(rd - .06)));
         c = mix(c, vec3(.94, .95, .96), uCold * ${L.snow ? '0.' : '.5'} * smoothstep(.35, .6, n + lv * .03)); diffuseColor.rgb = c;` });
-    this.ground = new T.Mesh(g, m); this.ground.receiveShadow = true; this.ground.frustumCulled = false; this.world.add(this.ground);
+    this.ground = new T.Mesh(g, m); this.fields = []; // in squares that share their corners, so that those out of sight cost nothing
+    for (let b = 0; b < W - 1; b += 28) for (let a = 0; a < W - 1; a += 28) { const ix = [], q = new T.BufferGeometry(); for (let j = b; j < min(W - 1, b + 28); j++) for (let i = a; i < min(W - 1, a + 28); i++) { const o = (j * (W - 1) + i) * 6; for (let e = 0; e < 6; e++) ix.push(idx[o + e]); } q.setAttribute('position', g.attributes.position); q.setAttribute('normal', g.attributes.normal); q.setIndex(new T.BufferAttribute(new Uint16Array(ix), 1)); q.boundingSphere = new T.Sphere(); const o = new T.Mesh(q, m); o.receiveShadow = true; o.at = [a, b]; this.fields.push(o); this.world.add(o); }
   }
   // Lanes, fields and town ground, as a picture laid over the land.
   paint() {
@@ -143,7 +150,8 @@ export class View {
       const ck = `${k}${floor((X + PAD) / 23)}.${floor((Y + PAD) / 23)}`, size = (k === 'rock' ? .7 + c * 9 : .78 + hash(i, j, 84) * .55) * (w > .55 ? 1 : .9), set = k === 'rock' ? [L.rock, L.top] : k === 'cactus' ? ['#6f8f55', '#809a5c'] : k === 'fir' ? L.fir : L.oak;
       (C.get(ck) || C.set(ck, { k, t: [] }).get(ck)).t.push({ x: X, y: Y, s: min(size, 1.5), r: b * 7, c: set[floor(hash(i, j, 85) * set.length)], v: hash(i, j, 86) });
     }
-    for (const c of C.values()) { const m = c.m = new T.InstancedMesh(G[c.k], sway, c.t.length); m.castShadow = true; m.receiveShadow = true; m.setColorAt(0, CC.set('#fff')); this.world.add(m); }
+    const plain = Pace.weak ? Object.fromEntries(kinds.map((k) => [k, SAPLINGS[k] ? this.model('tree-' + k + '-', () => SAPLINGS[k]().build()) : G[k]])) : G;
+    for (const c of C.values()) { c.g = [G[c.k], plain[c.k]]; const m = c.m = new T.InstancedMesh(G[c.k], sway, c.t.length); m.castShadow = true; m.receiveShadow = true; m.setColorAt(0, CC.set('#fff')); this.world.add(m); }
   }
   placeTrees() {
     const { block, at } = this.sim.rail, busy = (x, y) => { const X = round(x), Y = round(y); if (X < 0 || Y < 0 || X >= N || Y >= N) return false; if (block[Y * N + X]) return true; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const a = at.get((Y + j) * N + X + i); if (a && a.some((n) => n.kind !== 't') && hypot(X + i - x, Y + j - y) < .95) return true; } return false; };
@@ -191,7 +199,7 @@ export class View {
       if (n.kind !== 't' && !n.st) for (let d = 0; d < 8; d++) if (n.out[d]) { const q = this.next(n, d); if (q?.kind === 't') this.portal(work, soil, n, d, this.edge(n, d, q), this.arm(n, d) ? 1 : .7); }
     }
     for (const q of this.sim.roads.cross) this.crossing(work, q); for (const s of stations) this.throats(bed, iron, work, s); this.laid = (this.laid || 0) + 1; this.signals();
-    const add = (g, m, cast = true) => { const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; o.frustumCulled = false; G.add(o); }; this.bedMat ||= mat({ key: 'bed', side: T.DoubleSide, vpars: 'attribute vec3 uvk; varying vec3 vU;', vmain: 'vU = uvk;', pars: 'varying vec3 vU;', body: 'float a = vU.z > .5 ? abs(vU.x) : abs(abs(vU.x) - .17); float s = (1. - smoothstep(.082, .088, a)) * step(fract(vU.y / .088), .5); if (vU.z > 1.5 && s < .5) discard; float g = h21(floor(vW.xz * 38.)) * .16 + .9; diffuseColor.rgb = mix(diffuseColor.rgb * g, vec3(.17, .12, .1), s);' });
+    const add = (whole, m, cast = true) => { for (const g of parts(whole)) { const o = new T.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; G.add(o); } }; this.bedMat ||= mat({ key: 'bed', side: T.DoubleSide, vpars: 'attribute vec3 uvk; varying vec3 vU;', vmain: 'vU = uvk;', pars: 'varying vec3 vU;', body: 'float a = vU.z > .5 ? abs(vU.x) : abs(abs(vU.x) - .17); float s = (1. - smoothstep(.082, .088, a)) * step(fract(vU.y / .088), .5); if (vU.z > 1.5 && s < .5) discard; float g = h21(floor(vW.xz * 38.)) * .16 + .9; diffuseColor.rgb = mix(diffuseColor.rgb * g, vec3(.17, .12, .1), s);' });
     if (near.size) bed.dip(near, cell, (x, z) => this.y(x, z) + .03);
     if (bed.p.length) { add(bed.build(), this.bedMat, false); add(iron.build(), this.solid, false); if (work.p.length) add(work.build(), this.solid); if (soil.p.length) add(soil.build(), this.ground.material, false); }
     for (const s of stations) { const g = this.model(`station${s.size}${this.sim.region.look}`, () => stationModel(s.size, this.sim.region.look)), m = new T.Mesh(g, this.solid); m.position.set(s.x, s.z * LEVEL + .01, s.y); if (s.o) m.rotation.y = s.p.x < s.x ? PI / 2 : -PI / 2; else if (s.p.y > s.y) m.rotation.y = PI; m.castShadow = m.receiveShadow = true; G.add(m); }
@@ -364,7 +372,7 @@ export class View {
   }
   aim(dt) {
     const a = this.at, t = this.to, k = 1 - exp(-dt * (this.glide > 0 ? 4.5 : 11)); this.glide = max(0, (this.glide || 0) - dt); t.d = clamp(t.d, this.low || 7, this.high()); t.x = clamp(t.x, 2, N - 2); t.y = clamp(t.y, 2, N - 2); a.x += (t.x - a.x) * k; a.y += (t.y - a.y) * k; a.d += (t.d - a.d) * k; a.yaw += (t.yaw - a.yaw) * k; a.h += (max(0, this.y(a.x, a.y)) - a.h) * k * .4; this.place();
-    air.uMid.value.set(a.x, 0, a.y); air.uFar.value = this.fog || a.d * .9 + 16; this.near = a.d < 42; const R = min(34, a.d * .62 + 3), s = this.sun, tex = R * 2 / 2048, X = round(a.x / tex / 8) * tex * 8, Y = round(a.y / tex / 8) * tex * 8; s.target.position.set(X, a.h, Y); s.position.set(X - 17, a.h + 18, Y + 7); s.target.updateMatrixWorld(); const q = s.shadow.camera; if (abs(this.R - R) > R * .04 || !this.R) { this.R = R; q.left = q.bottom = -R; q.right = q.top = R; q.near = 1; q.far = 70; q.updateProjectionMatrix(); }
+    air.uMid.value.set(a.x, 0, a.y); air.uFar.value = this.fog || a.d * .9 + 16; this.near = a.d < 42; if (Pace.weak) for (const { m, g } of this.chunks.values()) if (m.visible) m.geometry = g[+(m.boundingSphere.distanceToPoint(this.cam.position) > 13)]; const R = min(34, a.d * .62 + 3), s = this.sun, tex = R * 2 / 2048, X = round(a.x / tex / 8) * tex * 8, Y = round(a.y / tex / 8) * tex * 8; s.target.position.set(X, a.h, Y); s.position.set(X - 17, a.h + 18, Y + 7); s.target.updateMatrixWorld(); const q = s.shadow.camera; if (abs(this.R - R) > R * .04 || !this.R) { this.R = R; q.left = q.bottom = -R; q.right = q.top = R; q.near = 1; q.far = 70; q.updateProjectionMatrix(); }
   }
   project(x, y, h = 0) { P3.set(x, h, y).project(this.cam); return [(P3.x + 1) / 2 * this.w, (1 - P3.y) / 2 * this.h, P3.z]; }
   ray(px, py) { // the land under a point of the screen

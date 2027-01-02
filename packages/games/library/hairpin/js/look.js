@@ -3,14 +3,16 @@
 import * as THREE from './three.module.min.js';
 export { THREE };
 
+const grain = Pace.noise(THREE);
 export const sky = { // shared by every material; a place fills it in
+  ...(grain && { uVn: grain }),
   uFog: { value: new THREE.Color() }, uFogSun: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) },
   uFar: { value: 600 }, uTime: { value: 0 }, uGlow: { value: 0 },
 };
 const FOG_V = `vec3 vf = (modelMatrix * vec4(transformed, 1.0)).xyz;`;
 const hash = `
 float h21(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
+${grain ? grain.glsl : 'float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }'}
 float aa(float x){ return clamp(x / max(fwidth(x), 1e-5) + .5, 0., 1.); }`;
 export const GLSL = { hash,
   fogPars: `uniform vec3 uFog, uFogSun, uSun; uniform float uFar, uTime, uGlow;

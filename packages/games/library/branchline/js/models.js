@@ -176,4 +176,10 @@ export const TREES = {
   cactus: () => { const g = new Geo(); g.cyl(0, 0, 0, .035, .03, .3, '#fff', { n: 6 }); g.bar([0, .14, 0], [.09, .16, 0], .022, '#fff', 5); g.bar([.09, .15, 0], [.09, .25, 0], .022, '#fff', 5); g.bar([0, .1, 0], [-.08, .12, 0], .02, '#fff', 5); g.bar([-.08, .11, 0], [-.08, .19, 0], .02, '#fff', 5); return g; },
   rock: () => { const g = new Geo(); g.ball(0, .03, 0, .11, '#fff', .7, 0); g.ball(.1, .02, .05, .07, '#eee', .7, 0); return g; },
 };
+// The same trees with a quarter of the faces, for a slow chip once they are small on the screen.
+export const SAPLINGS = {
+  fir: () => { const g = new Geo(); g.cyl(0, 0, 0, .025, .02, .12, '#6a4a38', { n: 3 }); g.cyl(0, .09, 0, .18, 0, .33, '#fff', { n: 5, soft: false }); g.cyl(0, .27, 0, .14, 0, .3, '#fff', { n: 5, soft: false }); return g; },
+  oak: () => { const g = new Geo(); g.cyl(0, 0, 0, .03, .022, .18, '#6a4a38', { n: 3 }); g.ball(.02, .29, .01, .215, '#fff', .87, 0); return g; },
+  tall: () => { const g = new Geo(); g.cyl(0, 0, 0, .025, .02, .14, '#6a4a38', { n: 3 }); g.ball(0, .36, 0, .135, '#fff', 2, 0); return g; },
+};
 void abs; void min;

@@ -41,6 +41,30 @@ test('a slow chip nobody listed is found out as it plays', () => {
 test('fewer pixels are taken back when it is not pixels that are slow', () => {
   const d = device({ chip: 'Unknown' }); d.play(20, () => .024); assert.equal(d.dpr, 1.5);
 });
+// A screen that refreshes `rate` times a second: a frame is shown at the first refresh after its
+// `cost(n)` milliseconds are over, and the next one starts there.
+function screen({ rate = 90, cost, store = new Map(), chip = TABLET }) {
+  let now = 0, queue = [], n = 0, last = 0, busy = 0; const shown = [], page = {
+    devicePixelRatio: 1.75, innerWidth: 686, innerHeight: 1037, location: { pathname: '/hairpin/' }, navigator: {}, performance: { now: () => now }, Date: { now: () => 20000 * 864e5 }, addEventListener() {}, Blob,
+    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }, requestAnimationFrame: (f) => queue.push(f),
+    document: { hidden: false, createElement: () => ({ getContext: () => ({ RENDERER: 1, getExtension: () => null, getParameter: () => chip }) }) },
+  };
+  page.window = page.globalThis = page; vm.runInNewContext(CODE, page); page.Pace.dpr(2);
+  const frame = (t) => { page.requestAnimationFrame(frame); if (last) { page.Pace.tick((t - last) / 1000); shown.push(t - last); } last = t; busy = t + cost(n++); }; page.requestAnimationFrame(frame);
+  return { store, run(s) { shown.length = 0; for (const end = now + s * 1000; now < end;) { now += 1000 / rate; if (now < busy) continue; const q = queue; queue = []; for (const f of q) f(now); } return shown.slice(); } };
+}
+const spread = (a) => new Set(a.slice(-200).map(Math.round)).size;
+test('a slow chip that cannot keep up draws evenly, and remembers the beat', () => {
+  const cost = (n) => (n % 3 ? 18 : 28), d = screen({ cost }), s = d.run(20); assert.ok(spread(s.slice(0, 150)) > 1); assert.equal(spread(s), 1); assert.ok(Math.abs(s.at(-1) - 1000 / 30) < 1);
+  const again = screen({ cost, store: d.store }).run(5); assert.equal(spread(again), 1);
+});
+test('the beat quickens when the game gets lighter, and is not kept retrying when it does not', () => {
+  let ms = 30; const d = screen({ cost: () => ms }); d.run(30); const long = d.run(600); assert.ok(long.filter((t) => Math.abs(t - 1000 / 30) > 1).length < long.length * .05);
+  ms = 6; assert.ok(d.run(2000).at(-1) < 12);
+});
+test('a fast device is never held to a beat', () => {
+  const s = screen({ rate: 60, chip: 'Apple GPU', cost: (n) => (n % 40 ? 5 : 20) }).run(60); assert.ok(s.filter((t) => t < 17).length > s.length * .9);
+});
 test('the report says how it ran', () => {
   const d = device({ chip: TABLET }); d.play(40, () => .02); const r = d.sent[0];
   assert.equal(r.game, 'trestle'); assert.equal(r.p50, 20); assert.equal(r.p95, 20); assert.equal(r.chip, TABLET); assert.ok(JSON.stringify(r).length < 1000);

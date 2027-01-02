@@ -37,7 +37,7 @@ export class World {
         float k = smoothstep(cover, cover + .13, n) * smoothstep(.015, .17, y) * (1. - .55 * smoothstep(.5, .9, y)); float light = clamp(.62 + (n - n2) * 5., 0., 1.); vec3 cl = mix(cb, ca, light) + lit * pow(s, 6.) * .35; col = mix(col, cl, k * .9);
         col += lit * (pow(s, 6.) * .16 + pow(s, 60.) * .35) * (1. - night * .8); float disc = smoothstep(${p.night ? '.9994, .9996' : '.9988, .9992'}, s); col = mix(col, night > .5 ? vec3(.95, .97, 1.) : vec3(1.6, 1.45, 1.2), disc * (1. - k * .8));
         col = mix(hazeAt(r, 20. + y * 200.), col, smoothstep(-.03, .13, y)); gl_FragColor = vec4(col, 1.); #include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`.replace(' #include <tone', '\n#include <tone') });
-    const o = this.dome = new T.Mesh(new T.SphereGeometry(1, 48, 32), m); o.frustumCulled = false; o.renderOrder = -10; this.root.add(o);
+    const o = this.dome = new T.Mesh(new T.SphereGeometry(1, 48, 32), m); o.frustumCulled = false; o.renderOrder = 10; this.root.add(o);
   }
 
   // ---------------------------------------------------------------- land

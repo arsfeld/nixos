@@ -124,7 +124,7 @@ export async function makeScene(canvas) {
 
   // ---- the water itself ----
   const backdrop = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    depthTest: false, depthWrite: false, uniforms: U, vertexShader: 'varying vec2 q; void main(){ q=uv; gl_Position=vec4(position.xy,1.,1.); }',
+    depthWrite: false, uniforms: U, vertexShader: 'varying vec2 q; void main(){ q=uv; gl_Position=vec4(position.xy,1.,1.); }',
     fragmentShader: `varying vec2 q; uniform sampler2D caus; ${WATER}
       void main(){ vec3 c=water(q); float asp=res.x/res.y; vec2 s=vec2((q.x-.36)*asp,1.18-q.y);
         float an=atan(s.x,s.y); float r=texture2D(caus,vec2(an*.42+time*.006,.31+time*.003)).r*.6+texture2D(caus,vec2(an*.8-time*.009,.72)).r*.5;
@@ -134,7 +134,7 @@ export async function makeScene(canvas) {
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }` }));
-  backdrop.frustumCulled = false; backdrop.renderOrder = -10; scene.add(backdrop);
+  backdrop.frustumCulled = false; backdrop.renderOrder = 10; scene.add(backdrop);
   const shafts = new THREE.Group();
   const shaftM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: U,
     vertexShader: 'attribute float seed; varying vec2 q; varying float s; void main(){ q=uv; s=seed; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
