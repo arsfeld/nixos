@@ -64,7 +64,7 @@
               config.sops.secrets.ohdio-env.path
             ];
           };
-          bypassAuth = true;
+          # No bypassAuth: ohdio has no login of its own.
         };
       }
 

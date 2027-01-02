@@ -27,12 +27,13 @@
         };
       };
 
+      # No login of their own: Authelia is all that guards bazarr and prowlarr, and their
+      # pages hand out an admin API key. Keep both off bypassAuth.
       media.services.bazarr = {
         port = 6767;
         container = {
           mediaVolumes = true;
         };
-        bypassAuth = true;
       };
 
       media.services.prowlarr = {
@@ -40,7 +41,6 @@
         container = {
           exposePort = 9696;
         };
-        bypassAuth = true;
       };
 
       media.services.jackett = {
