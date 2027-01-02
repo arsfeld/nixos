@@ -43,21 +43,32 @@ void main() { vec3 transformed = position, objectNormal = normal;
   mat4 sm = mat4(0.); sm += skinWeight.x * boneMatX; sm += skinWeight.y * boneMatY; sm += skinWeight.z * boneMatZ; sm += skinWeight.w * boneMatW; objectNormal = (bindMatrixInverse * sm * bindMatrix * vec4(objectNormal, 0.)).xyz;
   vec3 wp = (modelMatrix * vec4(transformed, 1.)).xyz, wn = normalize((modelMatrix * vec4(objectNormal, 0.)).xyz); ${SHADOW}
   vN = wn; vP = wp; vCol = lin(tint.rgb); vC1 = lin(mark1.rgb); vC2 = lin(mark2.rgb); vK = vec3(tint.a, mark1.a, mark2.a); gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.); }`;
-const SKINF = `varying vec3 vN, vP, vCol, vC1, vC2; varying vec3 vK; uniform vec4 uFlash; uniform vec3 uShift; uniform float uRim, uFade, uSheen;
+const SKINF = `varying vec3 vN, vP, vCol, vC1, vC2; varying vec3 vK; uniform vec4 uFlash; uniform vec3 uShift; uniform float uRim, uFade, uSheen, uToon;
 vec3 turnHue(vec3 c, float a) { const vec3 k = vec3(.57735); float s = sin(a), q = cos(a); return max(vec3(0.), c * q + cross(k, c) * s + k * dot(k, c) * (1. - q)); }
 void main() { if (uFade < 1. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > uFade) discard;
   float w1 = max(fwidth(vK.y), .004), w2 = max(fwidth(vK.z), .004); vec3 c = vCol; if (vK.y > .01) c = mix(c, vC1, smoothstep(.502 - w1, .502 + w1, vK.y)); if (vK.z > .01) c = mix(c, vC2, smoothstep(.502 - w2, .502 + w2, vK.z));
   if (uShift.x != 0.) c = mix(vec3(dot(c, vec3(.3, .6, .1))), turnHue(c, uShift.x), uShift.y) * uShift.z;
-  vec3 n = normalize(vN), v = normalize(uEye - vP); float sh = getShadowMask(), fr = 1. - max(0., dot(n, v)); vec3 o = lit(c, n, sh, vP, .42); float up = n.y * .5 + .5;
+  vec3 n = normalize(vN), v = normalize(uEye - vP); float sh = getShadowMask(), fr = 1. - max(0., dot(n, v)); vec3 o;
+  if (uToon > .5) { // people are painted in two flat tones, as in a cartoon
+    float b = smoothstep(.0, .07, dot(n, uSun) + .06) * min(sh, clouds(vP)); vec3 amb = mix(uGnd, uSky, .62);
+    o = c * (amb * mix(vec3(.94, .88, 1.02), vec3(1.), b) + uSunCol * (.2 + .68 * b) + lamps(vP, n)) + c * (uSunCol * .1 + uSky * .16 + .03); o += (c * .6 + .2) * uSunCol * smoothstep(.66, .74, fr) * smoothstep(.1, .3, dot(n, uSun)) * .16 * sh;
+    o = mix(o, c * 1.9, vK.x); o = mix(o, uFlash.rgb, uFlash.a); gl_FragColor = vec4(tone(haze(o, vP)), 1.); return; }
+  o = lit(c, n, sh, vP, .42); float up = n.y * .5 + .5;
   o += (c * .7 + .3) * uSky * pow(fr, 3.2) * (.35 + .65 * up) * uRim; o += uSunCol * c * pow(fr, 2.5) * max(0., dot(n, uSun) + .25) * .32 * sh; o += c * (c * .5 + .5) * (uSunCol * .15 + uSky * .22 + .04) * max(0., dot(n, v)); vec3 h = normalize(uSun + v); o += uSunCol * uSheen * pow(max(0., dot(n, h)), 26.) * sh;
   o = mix(o, c * (1.15 + .25 * sin(uTime * 7. + vP.y * 9.)) * 1.5, vK.x); o = mix(o, uFlash.rgb, uFlash.a); gl_FragColor = vec4(tone(haze(o, vP)), 1.); }`;
-const skinBase = shader({ vertex: SKINV, fragment: SKINF, uniforms: { uFlash: v(new THREE.Vector4(1, 1, 1, 0)), uShift: v(new THREE.Vector3(0, 1, 1)), uRim: v(.9), uFade: v(1), uSheen: v(.05), uBreath: v(0) } });
+const skinBase = shader({ vertex: SKINV, fragment: SKINF, uniforms: { uFlash: v(new THREE.Vector4(1, 1, 1, 0)), uShift: v(new THREE.Vector3(0, 1, 1)), uRim: v(.9), uFade: v(1), uSheen: v(.05), uToon: v(0), uBreath: v(0) } });
 const faceBase = shader({ lights: false, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   vertex: `#include <skinning_pars_vertex>\nattribute vec4 cell; varying vec2 vU; varying vec3 vN, vP; uniform vec4 uMood; void main() { vec3 transformed = position;\n#include <skinbase_vertex>\n#include <skinning_vertex>\n vec3 n = (bindMatrixInverse * boneMatX * bindMatrix * vec4(normal, 0.)).xyz; vN = normalize((modelMatrix * vec4(n, 0.)).xyz); vP = (modelMatrix * vec4(transformed, 1.)).xyz; float col = cell.y > 1.5 ? uMood.y : uMood.x; vU = (vec2(col, 2. - cell.y) + cell.zw * .98 + .01) / vec2(4., 3.); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`,
   fragment: `varying vec2 vU; varying vec3 vN, vP; uniform sampler2D map; uniform vec4 uFlash; uniform float uFade; void main() { if (uFade < 1. && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > uFade) discard; vec4 t = texture2D(map, vU); if (t.a < .02) discard; vec3 c = lin(t.rgb), n = normalize(vN); float d = clamp(dot(n, uSun) * .5 + .5, 0., 1.); vec3 o = c * (mix(uGnd, uSky, n.y * .5 + .5) + uSunCol * d * .8 * clouds(vP) + lamps(vP, n)) + c * .12; o = mix(o, uFlash.rgb, uFlash.a); gl_FragColor = vec4(tone(haze(o, vP)), t.a); }`,
   uniforms: { map: v(null), uMood: v(new THREE.Vector4(0, 0, 0, 0)), uFlash: v(new THREE.Vector4(1, 1, 1, 0)), uFade: v(1) } });
 const own = (base, keys) => { const m = base.clone(); m.uniforms = { ...base.uniforms }; for (const k of keys) { const q = base.uniforms[k].value; m.uniforms[k] = v(q?.clone ? q.clone() : q); } for (const k in U) m.uniforms[k] = U[k]; return m; };
-export const skinMat = () => own(skinBase, ['uFlash', 'uShift', 'uRim', 'uFade', 'uSheen', 'uBreath']);
+export const skinMat = (toon) => { const m = own(skinBase, ['uFlash', 'uShift', 'uRim', 'uFade', 'uSheen', 'uBreath', 'uToon']); if (toon) m.uniforms.uToon.value = 1; return m; };
+// the ink line round a person: the body again, a little fatter, seen from the inside
+const inkBase = shader({ lights: false, side: THREE.BackSide, uniforms: { uFade: v(1) },
+  vertex: `#include <skinning_pars_vertex>\nattribute vec4 tint, mark1; varying vec3 vP, vCol; void main() { vec3 transformed = position;\n#include <skinbase_vertex>\n#include <skinning_vertex>\n  mat4 sm = boneMatX * skinWeight.x + boneMatY * skinWeight.y + boneMatZ * skinWeight.z + boneMatW * skinWeight.w; vec3 n = normalize((modelMatrix * (bindMatrixInverse * sm * bindMatrix * vec4(normal, 0.))).xyz); vP = (modelMatrix * vec4(transformed, 1.)).xyz; float l = length(vP - uEye); vP += n * (mark1.a > .006 ? -.002 : min(.0016 * l, .009)); vCol = lin(tint.rgb); vec4 q = viewMatrix * vec4(vP, 1.); q.z -= .004; gl_Position = mark1.a > .002 && mark1.a < .006 ? vec4(2., 2., 2., 1.) : projectionMatrix * q; }`,
+  fragment: `varying vec3 vP, vCol; uniform float uFade; void main() { if (uFade < .99) discard; vec3 c = vCol * vec3(.17, .11, .14) + vec3(.006, .003, .007); gl_FragColor = vec4(tone(haze(c * (uSky + uSunCol * .6), vP)), 1.); }` });
+export const INK = { far: 24 }; // metres within which people have one; main sets it lower for slow screens
+export const inkMat = () => own(inkBase, ['uFade']);
 export const faceMat = (map) => { const m = own(faceBase, ['uMood', 'uFlash', 'uFade']); m.uniforms.map = v(map); return m; };
 // Textured Pokémon models: the same light, haze and flash as clay bodies, with an atlas texture.
 const MODELV = `varying vec3 vN, vP; varying vec2 vUv;
@@ -87,6 +98,7 @@ export const standMat = (o = {}) => shader({ vertex: STANDV(o.inst, o.sway), fra
 
 // ---- textures for faces: eyes open, shut, smiling and wincing, and four mouths
 export function faceTex(f) {
+  if (f.folk) return folkTex(f);
   const S = 128, c = document.createElement('canvas'); c.width = S * 4; c.height = S * 3; const g = c.getContext('2d'); g.lineCap = g.lineJoin = 'round';
   const dark = f.dark || '#2a1a2c', iris = f.iris || '#4a2c22', st = f.style || 'round', white = f.white || '#fffdf6';
   const el = (x, y, a, b, col) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); };
@@ -117,4 +129,34 @@ export function faceTex(f) {
   }
   const t = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; return t;
 }
+// People's faces, drawn as in a cartoon: tall bright irises under a thick lash, a thin brow, and a small mouth
+function folkTex(f) {
+  const S = 128, c = document.createElement('canvas'); c.width = S * 4; c.height = S * 3; const g = c.getContext('2d'); g.lineCap = g.lineJoin = 'round'; const ink = '#2b1a22', st = f.style, brow = mixHex(f.hair, '#2b1a22', .38), iris = f.iris;
+  const el = (x, y, a, b, col) => { g.fillStyle = col; g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); }, line = (w, col, k) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); k(); g.stroke(); }, shape = (col, k) => { g.fillStyle = col; g.beginPath(); k(); g.closePath(); g.fill(); };
+  for (const r of [0, 1]) for (let q = 0; q < 4; q++) {
+    g.save(); g.beginPath(); g.rect(q * S, r * S, S, S); g.clip(); g.translate(q * S + S / 2, r * S + S / 2 + 8); if (r) g.scale(-1, 1); // drawn as the eye on the right of the page, whose outer corner is on the right
+    const B = f.brow, by = q === 3 ? [-38, -52] : B === 'cross' || st === 'fierce' ? [-42, -57] : B === 'sad' ? [-58, -47] : B === 'flat' ? [-51, -50] : q === 2 ? [-54, -55] : [-52, -52];
+    shape(brow, () => { g.moveTo(-32, by[0] + 3); g.quadraticCurveTo(4, min2(by) - 8, 42, by[1] + 3); g.quadraticCurveTo(4, min2(by) - 1, -32, by[0] + 9); });
+    if (f.kid || f.lash) { const k = g.createRadialGradient(8, 50, 2, 8, 50, 22); k.addColorStop(0, '#ff7a6a55'); k.addColorStop(1, '#ff7a6a00'); g.fillStyle = k; g.fillRect(-20, 30, 60, 30); }
+    if (q === 1) { shape(ink, () => { g.moveTo(-34, 14); g.quadraticCurveTo(4, 38, 44, 10); g.quadraticCurveTo(4, 27, -34, 14); }); if (f.lash) line(4, ink, () => { g.moveTo(38, 15); g.lineTo(48, 20); }); }
+    else if (q === 2) shape(ink, () => { g.moveTo(-34, 24); g.quadraticCurveTo(4, -28, 44, 22); g.quadraticCurveTo(4, -12, -34, 24); });
+    else if (q === 3) line(7, ink, () => { g.moveTo(34, -12); g.lineTo(-24, 10); g.lineTo(34, 28); });
+    else {
+      const sl = st === 'sleepy', fi = st === 'fierce', top = sl ? -10 : fi ? -20 : f.lash ? -36 : -32, x0 = -33, y0 = sl ? 4 : fi ? 2 : 0, x1 = 41, y1 = sl ? 2 : fi ? -18 : -5, low = f.kid ? 42 : 38, cx = 1;
+      const eye = () => { g.beginPath(); g.moveTo(x0, y0 + 6); g.quadraticCurveTo(cx - 20, top, cx + 3, top); g.quadraticCurveTo(x1 - 8, top + 2, x1 - 2, y1 + 4); g.quadraticCurveTo(x1 - 2, low - 8, 20, low); g.quadraticCurveTo(-4, low + 4, -20, low - 6); g.quadraticCurveTo(x0 - 1, 24, x0, y0 + 6); };
+      g.save(); eye(); g.clip(); g.fillStyle = '#fffdf8'; g.fillRect(-64, -64, 128, 128); const rx = f.kid ? 24 : 21.5, ry = f.kid ? 36 : 33, iy = 7; el(cx, iy, rx, ry, mixHex(iris, '#1c1020', .72)); const k = g.createLinearGradient(0, iy - ry, 0, iy + ry); k.addColorStop(0, mixHex(iris, '#1c1020', .7)); k.addColorStop(.42, iris); k.addColorStop(1, mixHex(iris, '#ffffff', .5)); el(cx, iy, rx - 2.6, ry - 2.6, k);
+      el(cx, iy - 1, rx * .42, ry * .46, mixHex(iris, '#160c1a', .85)); el(cx, iy + ry * .62, rx * .55, ry * .2, '#ffffff38'); g.fillStyle = '#3a204444'; g.fillRect(-64, top - 2, 128, 15); g.restore();
+      const hx = r ? 9 : -9; el(cx + hx, iy - 14, 8, 10.5, '#fff'); el(cx - hx * .9, iy + 15, 4.2, 5, '#ffffffdd');
+      shape(ink, () => { g.moveTo(x0 - 4, y0 + 12); g.quadraticCurveTo(cx - 22, top - 7, cx + 3, top - 7); g.quadraticCurveTo(x1 - 4, top - 6, x1 + 8, y1 - (f.lash ? 7 : 1)); g.quadraticCurveTo(x1 + 1, y1 + 2, x1 + 1, y1 + 13); g.quadraticCurveTo(x1 - 9, top + 6, cx + 3, top + 2.5); g.quadraticCurveTo(cx - 17, top + 3, x0 - 4, y0 + 12); });
+      if (f.lash) line(4, ink, () => { g.moveTo(x1 - 4, y1 - 6); g.lineTo(x1 + 11, y1 - 15); }); line(2.6, ink + 'b0', () => { g.moveTo(-14, low - 1); g.quadraticCurveTo(6, low + 4, 24, low - 2); }); line(2.2, ink + '70', () => { g.moveTo(-18, top - 7); g.quadraticCurveTo(6, top - 15, 30, top - 7); });
+    } g.restore();
+  }
+  const M = f.mouth, lip = mixHex(f.skin, '#4a1420', .72); for (let q = 0; q < 4; q++) {
+    g.save(); g.beginPath(); g.rect(q * S, 2 * S, S, S); g.clip(); g.translate(q * S + S / 2, 2 * S + S / 2); const curve = (w, d, t = 6) => line(t, lip, () => { g.moveTo(-w, -d * .4); g.quadraticCurveTo(0, d, w, -d * .4); }), open = (w, h) => { shape('#8e2f3a', () => { g.moveTo(-w, -18); g.quadraticCurveTo(0, -8, w, -18); g.bezierCurveTo(w * .8, h, -w * .8, h, -w, -18); }); g.save(); g.clip(); el(0, h * .62, w * .55, h * .34, '#ef8a86'); g.fillStyle = '#fffaf4'; g.fillRect(-w * .7, -20, w * 1.4, 11); g.restore(); line(5, lip, () => { g.moveTo(-w, -18); g.quadraticCurveTo(0, -8, w, -18); }); };
+    if (q === 1) open(28, 42); else if (q === 2) curve(20, -14); else if (q === 3) line(6, lip, () => { g.moveTo(-22, 2); g.quadraticCurveTo(-11, -12, 0, 2); g.quadraticCurveTo(11, 14, 22, 2); });
+    else if (M === 'open') open(24, 30); else if (M === 'flat') curve(17, 1); else if (M === 'frown') curve(19, -13); else if (M === 'wide') curve(32, 20); else if (M === 'o') el(0, 0, 10, 15, '#8e2f3a'); else if (M === 'cat') line(6, lip, () => { g.moveTo(-24, -6); g.quadraticCurveTo(-12, 14, 0, -4); g.quadraticCurveTo(12, 14, 24, -6); }); else curve(23, 15); g.restore();
+  }
+  const t = new THREE.CanvasTexture(c); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; return t;
+}
+const min2 = (a) => Math.min(a[0], a[1]), mixHex = (a, b, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - t) + parseInt(b.slice(i, i + 2), 16) * t).toString(16).padStart(2, '0')).join('');
 const lighten = (h, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(h.slice(i, i + 2), 16) * (1 - t) + 255 * t).toString(16).padStart(2, '0')).join('');

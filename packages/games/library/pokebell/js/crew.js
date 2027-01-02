@@ -1,5 +1,5 @@
 // Bodies, ready to use: asks the worker for each one once and keeps the latest.
-import { THREE, U } from './look.js';
+import { THREE, U, INK } from './look.js';
 import { meshOf, geoOf } from './kithmesh.js';
 import { Anim } from './anim.js';
 import { BY } from './data.js';
@@ -28,7 +28,7 @@ export class Actor {
   update(dt, g) {
     this.fade = damp(this.fade, this.show, 7, dt); this.group.visible = this.fade > .02 && !!this.m && !this.hide; if (!this.m) return; const t = this.an.t; this.yaw = turn(this.yaw, this.want, this.sp > 3 ? 11 : 8, dt); if (this.hop > 0 || this.vy) { this.hop += this.vy * dt; this.vy -= 15 * dt; if (this.hop <= 0) { this.hop = 0; this.vy = 0; this.an.play('land'); } }
     const y = this.y = g ? damp(this.y, g(this.x, this.z), abs(this.y - g(this.x, this.z)) > 3 ? 99 : 16, dt) : this.y; this.group.position.set(this.x, y + this.lift + this.hop + (this.base || 0), this.z); this.group.rotation.y = this.yaw; if (this.group.visible) this.an.update(dt, this.still ? 0 : this.sp);
-    const u = this.m.mat.uniforms; u.uFade.value = this.fade; if (this.fa > .01) { this.fa = damp(this.fa, 0, 7, dt); u.uFlash.value.set(this.fc.r, this.fc.g, this.fc.b, this.fa); } else if (u.uFlash.value.w) u.uFlash.value.w = 0; if (this.m.fm) { this.m.fm.uniforms.uFade.value = this.fade; this.m.fm.uniforms.uFlash.value.copy(u.uFlash.value); }
+    const u = this.m.mat.uniforms; u.uFade.value = this.fade; if (this.fa > .01) { this.fa = damp(this.fa, 0, 7, dt); u.uFlash.value.set(this.fc.r, this.fc.g, this.fc.b, this.fa); } else if (u.uFlash.value.w) u.uFlash.value.w = 0; if (this.m.ink) { const e = U.uEye.value; this.m.ink.visible = this.fade > .99 && hypot(e.x - this.x, e.y - this.y, e.z - this.z) < INK.far; } if (this.m.fm) { this.m.fm.uniforms.uFade.value = this.fade; this.m.fm.uniforms.uFlash.value.copy(u.uFlash.value); }
     if (this.hatm) this.hatm.visible = this.fade > .5;
   }
   face(x, z) { this.want = atan2(x - this.x, z - this.z); return this; }
@@ -37,5 +37,5 @@ export class Actor {
   mid(v = new THREE.Vector3()) { return v.set(this.x, this.y + this.lift + (this.base || 0) + this.h * .5, this.z); }
   // something worn on the head
   hat(k) { if (this.hatm) { this.hatm.removeFromParent(); this.hatm = null; } if (!k || k === 'none' || !this.m) return; import('./hats.js').then((h) => { if (this.dead) return; const b = this.m.bones.head || this.m.bones.hips; this.hatm = h.hat(k, this.m.data); b.add(this.hatm); }); }
-  dispose() { if (this.dead) return; this.dead = true; this.q.uses--; this.group.removeFromParent(); if (this.m) { this.m.mat.dispose(); this.m.fm?.dispose(); this.m.body.skeleton?.dispose(); } }
+  dispose() { if (this.dead) return; this.dead = true; this.q.uses--; this.group.removeFromParent(); if (this.m) { this.m.mat.dispose(); this.m.fm?.dispose(); this.m.ink?.material.dispose(); this.m.body.skeleton?.dispose(); } }
 }

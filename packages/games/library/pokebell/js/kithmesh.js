@@ -1,5 +1,5 @@
 // A sculpted body as a three.js mesh with its bones.
-import { THREE, skinMat, faceMat, faceTex } from './look.js';
+import { THREE, skinMat, inkMat, faceMat, faceTex } from './look.js';
 import { Anim } from './anim.js';
 import { modelMesh } from './models.js';
 const made = new WeakMap();
@@ -10,7 +10,8 @@ export function meshOf(d) {
   if (d.model) return modelMesh(d);
   const { m, f, tex } = geoOf(d), group = new THREE.Group(), bones = d.bones.map((b) => { const o = new THREE.Bone(); o.name = b.n; return o; }), by = {};
   d.bones.forEach((b, i) => { const p = b.p >= 0 ? d.bones[b.p].at : [0, 0, 0]; bones[i].position.set(b.at[0] - p[0], b.at[1] - p[1], b.at[2] - p[2]); b.p >= 0 ? bones[b.p].add(bones[i]) : group.add(bones[i]); by[b.n] = bones[i]; bones[i].userData.rest = bones[i].position.clone(); });
-  const skel = new THREE.Skeleton(bones, d.bones.map((b) => new THREE.Matrix4().makeTranslation(-b.at[0], -b.at[1], -b.at[2]))), mat = skinMat(), body = new THREE.SkinnedMesh(m, mat); body.bind(skel, new THREE.Matrix4()); group.add(body); let face = null, fm = null;
+  const skel = new THREE.Skeleton(bones, d.bones.map((b) => new THREE.Matrix4().makeTranslation(-b.at[0], -b.at[1], -b.at[2]))), mat = skinMat(d.folk), body = new THREE.SkinnedMesh(m, mat); body.bind(skel, new THREE.Matrix4()); group.add(body); let face = null, fm = null, ink = null;
+  if (d.folk) { ink = new THREE.SkinnedMesh(m, inkMat()); ink.bind(skel, new THREE.Matrix4()); ink.userData.face = true; group.add(ink); }
   if (f) { fm = faceMat(tex); face = new THREE.SkinnedMesh(f, fm); face.bind(skel, new THREE.Matrix4()); face.userData.face = true; face.renderOrder = 2; group.add(face); }
-  const m2 = { group, bones: by, body, face, mat, fm, data: d }; m2.test = (name, t, sp = 0) => { const a = new Anim(m2); a.t = 3; a.ph = 0; a.blink = 9; if (name === 'fly') a.up = 1; if (name === 'sleep') a.sleep = 1; if (name === 'walk') sp = 1.4; if (name === 'run') sp = 7; for (let i = 0; i < 40; i++) a.update(.02, sp); if (!/^(walk|run|idle|fly|sleep)$/.test(name)) a.play(name); for (let i = 0; i < t * 50; i++) a.update(.02, sp); }; return m2;
+  const m2 = { group, bones: by, body, face, ink, mat, fm, data: d }; m2.test = (name, t, sp = 0) => { const a = new Anim(m2); a.t = 3; a.ph = 0; a.blink = 9; if (name === 'fly') a.up = 1; if (name === 'sleep') a.sleep = 1; if (name === 'walk') sp = 1.4; if (name === 'run') sp = 7; for (let i = 0; i < 40; i++) a.update(.02, sp); if (!/^(walk|run|idle|fly|sleep)$/.test(name)) a.play(name); for (let i = 0; i < t * 50; i++) a.update(.02, sp); }; return m2;
 }

@@ -15,7 +15,8 @@ import { Ground } from './library/pokebell/js/world.js';
 import { goal, ZONES, GREATS } from './library/pokebell/js/scenes.js';
 import { BARS, OPENS, span, closed, isOpen, barred, lid } from './library/pokebell/js/gates.js';
 import { areaAt, HOUSES } from './library/pokebell/js/region.js';
-import { spot } from './library/pokebell/js/cast.js';
+import { spot, LOOK } from './library/pokebell/js/cast.js';
+import { person, passer, STYLES } from './library/pokebell/js/people.js';
 import { next as way } from './library/pokebell/js/route.js';
 import { gunzipSync } from 'node:zlib';
 runInThisContext(readFileSync(new URL('./web/games.js', import.meta.url), 'utf8'));
@@ -125,4 +126,12 @@ test('journeys join: the later copy of each, and a guest’s go only where there
   const m = merge(a, b); assert.deepEqual(m.slots.map((s) => s?.id ?? null), ['a', 'b', null]); assert.equal(m.slots[0].when, 9);
   assert.deepEqual(progress(m), ['30 of 150 Pokémon', 0.2]); assert.ok(!progress({ slots: [null, null, null] }));
   assert.equal(merge(guest({ slots: [j('g', 99), null, null] }, b), b).slots.filter((s) => s.id === 'g').length, 0);
+});
+
+test('everyone in the cast can be drawn, and cheaply', () => {
+  const all = [...Object.values(LOOK), ...Object.values(TRAINERS).map((t) => t.look).filter((l) => l && typeof l === 'object'), ...STYLES.flatMap((style) => [{ style, kid: 1 }, { style, hat: 'cap', skirt: '#a33' }]), ...Array.from({ length: 30 }, (_, i) => passer(i))];
+  for (const o of all) {
+    const d = person(o), n = d.pos.length / 3, who = JSON.stringify(o); assert.ok(d.tris < 9000, who); assert.ok(d.pos.every(Number.isFinite), who); assert.ok(d.idx.every((i) => i < n), who);
+    for (let i = 0; i < n; i++) assert.equal(d.sw[i * 4] + d.sw[i * 4 + 1] + d.sw[i * 4 + 2] + d.sw[i * 4 + 3], 255, who);
+  }
 });

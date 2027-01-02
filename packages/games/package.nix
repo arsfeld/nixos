@@ -39,7 +39,8 @@
 #                    landmarks, and all eight Gym Leaders. Names, types, stats, evolutions, moves, items, text and the
 #                    songbook art are Pokémon's (tools/pokebell-art.py builds the images from PokeAPI); sculpted bodies
 #                    are Wildbell's looks mapped to each Pokémon. Its land is js/region.js, baked by tools/pokebell-bake.mjs
-#   test_pokebell.mjs  all 150 Kanto Pokémon can be befriended, Kanto's cities, routes and Gyms exist, and saves join
+#   test_pokebell.mjs  all 150 Kanto Pokémon can be befriended, Kanto's cities, routes and Gyms exist,
+#                    Kanto opens in story order at fair levels (js/gates.js), everyone in the cast can be drawn, and saves join
 #                    Moonhare's levels are js/levels/*.js, its rules js/sim.js, js/foes.js and js/bosses.js,
 #                    its figures sculpted in tools/moonhare/ (run bake.mjs after changing one)
 #   test_moonhare.mjs  a bot can win every Moonhare level, its songs keep time, and saves join
